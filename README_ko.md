@@ -45,7 +45,7 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
 
 - 네이티브 push/pop 전환, 뒤로 버튼, 취소 가능한 가장자리 스와이프, 뒤로 버튼 길게 누르기 메뉴, 선택한 탭 다시 누르기
 - 탭별 독립 백스택과 화면 상태 유지, 선택된 탭 위에 여는 공유 화면
-- 내비게이션 바 제목, 접히는 큰 제목, 이미지 바 버튼, 배지·주요 액션, 활성 상태와 배지를 갖는 메뉴 항목, 하단 툴바, `UISearchController` 검색
+- 내비게이션 바 제목, 접히는 큰 제목, 이미지 바 버튼, 배지·주요 액션, 활성 상태와 배지를 갖는 메뉴 항목, 하단 툴바, `UISearchController` 검색, 탭 바 검색 탭(`UISearchTab`)
 - Compose 이미지 기반 탭 아이콘, 내비게이션 강조색과 선택 탭 색 지정
 - UIKit 스크롤 물리, 바운스, 상태 바 탭으로 맨 위 이동, 키보드 여백
 - Navigation 3 decorator를 통한 저장 가능 상태와 엔트리별 ViewModel 관리, 선택적인 iOS scene 상태 복원
@@ -451,7 +451,7 @@ NativeNavigationFrame(
 
 | API | 역할 |
 | --- | --- |
-| `NativeStack`, `NativeTabs`, `NativeTab` | 스택, 탭, 탭별 스택의 공통 선언 |
+| `NativeStack`, `NativeTabs`, `NativeTab`, `NativeSearchTab`, `NativeTabRole` | 스택, 탭, 탭별 스택, 검색 탭의 공통 선언 |
 | `NativeNavigationScope<T>` | `otherPlatforms`에 전달하는 decorated 엔트리와 바 데이터 |
 | `NativeNavigationFrame`, `LocalNativeScreen` | 앱 전역 providers·frame과 네이티브 화면 여부 |
 | `nativeScreen`, `NavEntry.nativeTitle`, `nativeLargeTitle`, `nativeHidesTabBar`, `nativeTitleImage` | 엔트리 메타데이터와 접근자 |
@@ -517,6 +517,32 @@ NativeTabs(
 탭 아이콘에도 Compose `Painter`를 사용할 수 있습니다: `NativeTab(title = "Home", backStack = home, image = homePainter, selectedImage = selectedHomePainter)`. 호스트가 탭 표시 전에 두 이미지를 최대 25×25pt로 준비하고 UIKit template tint를 적용합니다. `image`는 `systemImage`보다 우선하며, `selectedImage`를 생략하면 기본 이미지를 사용합니다. 기존 SF Symbols 생성자와 trailing `onBack` 람다도 유지합니다.
 
 `NativeTabBarTint(color) { NativeTabs(...) { ... } }`로 선택 탭 아이콘·제목 색을 지정할 수 있습니다. 색상이 바뀌면 기존 탭 바에 반영하고, `Color.Unspecified`는 시스템 기본색을 복원합니다. 비선택 탭 색과 바 외형은 UIKit 기본값을 유지합니다.
+
+#### 검색 탭
+
+`NativeSearchTab(backStack)`은 자기 백스택을 가진 검색 탭입니다. 검색 필드는 루트 화면에서 `NativeSearchBar`로 선언합니다.
+
+```kotlin
+val search = rememberNavBackStack(navigationConfiguration, SearchRoute)
+
+NativeTabs(
+    tabs = listOf(
+        NativeTab("Home", systemImage = "house", backStack = home),
+        NativeTab("Settings", systemImage = "gearshape", backStack = settings),
+        NativeSearchTab(search),
+    ),
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    prominentTab = 2,
+    entryProvider = entryProvider,
+) { MaterialChrome() }
+```
+
+- iOS에서는 `UISearchTab`이 됩니다. 탭 제목과 아이콘은 시스템의 지역화된 제목과 돋보기를 사용합니다. `title`과 `systemImage`는 다른 플랫폼에서만 씁니다.
+- `NativeTabs`에는 검색 탭을 하나만 둘 수 있습니다. 마지막 탭으로 선언합니다.
+- `prominentTab`은 탭 바가 강조할 탭의 인덱스입니다. iOS 27 이상에서 검색 탭을 강조하면 탭 묶음 밖의 원형 버튼으로 표시합니다. iOS 27 미만에서는 무시합니다.
+- `NativeSearchTab(search, automaticallyActivatesSearch = true)`는 iOS 26 이상에서 검색 탭을 고르는 즉시 검색 필드를 활성화합니다. 검색을 닫으면 UIKit이 이전 탭으로 돌아가며 `onTabSelected`를 호출합니다. 이때 `prominentTab`이 `null`이면 iOS 27 이상에서 이 검색 탭을 강조합니다. iOS 26 미만에서는 무시합니다.
+- Android·Desktop·Web에서는 `NativeNavigationScope.tabs`의 `role`(`NativeTabRole.Search`)과 `prominentTab`을 사용해 앱이 직접 그립니다.
 
 <a id="navigation-tint"></a>
 
@@ -884,7 +910,8 @@ CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Des
 
 알려진 제약은 다음과 같습니다.
 
-- 런타임 OS 버전 분기를 두지 않습니다. 탭 바 최소화, `bottomAccessory`, 직접 만드는 glass 효과, 검색 탭 등 iOS 26 전용 기능은 노출하지 않습니다.
+- iOS 26 이상에서만 적용되는 동작은 그보다 낮은 버전에서 무시되거나 기존 모양으로 표시됩니다. 네이티브 FAB는 iOS 26 이상에서 glass 버튼, 그 아래에서 filled 버튼입니다. `NativeBarSubtitle`은 iOS 26 이상에서 내비게이션 바 부제목, 그 아래에서 `prompt`입니다. `NativeSearchTab`의 `automaticallyActivatesSearch`는 iOS 26 이상, `NativeTabs`의 `prominentTab`은 iOS 27 이상에서만 적용됩니다.
+- 탭 바 최소화, `bottomAccessory`, 직접 만드는 glass 효과는 아직 제공하지 않습니다.
 - 탭은 루트에서만 사용합니다. 로그인·메인 흐름은 루트 선언을 바꾸며, 중첩 탭과 내비게이션 모달 API는 지원하지 않습니다.
 - iOS는 `otherPlatforms`를 실행하지 않으므로 안의 `NavDisplay` 전환 설정과 `sceneStrategy`는 적용되지 않습니다. 모든 엔트리는 push되는 전체 화면입니다. 다이얼로그·바텀시트는 내비게이션 엔트리 대신 화면 내용 안에서 띄웁니다.
 - 이전 화면의 큰 제목이 접힌 상태에서 가장자리 스와이프로 돌아가면, push된 화면의 큰 제목이 인라인 제목과 겹칠 수 있습니다. UIKit 동작이며 큰 제목은 스택 루트에서만 사용하는 것을 권장합니다.

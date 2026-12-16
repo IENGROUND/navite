@@ -44,6 +44,7 @@ import zone.ien.navite.NativeBarSubtitle
 import zone.ien.navite.NativeBarText
 import zone.ien.navite.NativeFloatingActionButton
 import zone.ien.navite.NativePullToRefresh
+import zone.ien.navite.NativeSearchBar
 import zone.ien.navite.isNativeFloatingActionButtonAvailable
 import zone.ien.navite.nativeContentPadding
 import zone.ien.navite.rememberNativeScroll
@@ -122,6 +123,33 @@ fun SettingsScreen(
         Text(text = "새 업데이트 ${pendingUpdates}건")
         Button(onClick = onClearUpdates, enabled = pendingUpdates > 0) {
             Text(text = "업데이트 모두 확인")
+        }
+    }
+}
+
+@Composable
+fun SearchScreen(onOpenDetail: (Int) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    // iOS: 검색 탭 루트의 UISearchController. 다른 플랫폼에서는 앱의 Material 바가 그린다.
+    NativeSearchBar(query = query, onQueryChange = { query = it }, placeholder = "결과 검색")
+    val results = remember(query) {
+        val text = query.trim()
+        (0 until 50).filter { text.isEmpty() || "Result $it".contains(text, ignoreCase = true) }
+    }
+    val state = rememberLazyListState()
+    val scroll = rememberNativeScroll(state, background = MaterialTheme.colorScheme.surface)
+    LazyColumn(
+        state = state,
+        userScrollEnabled = scroll.userScrollEnabled,
+        contentPadding = scroll.contentPadding,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(results.size, key = { results[it] }) { index ->
+            val id = results[index]
+            ListItem(
+                headlineContent = { Text(text = "Result $id") },
+                modifier = Modifier.clickable { onOpenDetail(id) },
+            )
         }
     }
 }

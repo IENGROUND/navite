@@ -153,7 +153,7 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
   UIKit 방식은 klib 하나로 끝난다.
 - **백스택의 주인**: Kotlin 백스택(Navigation 3)을 주인으로 두는 구조(6.3장)를 `setViewControllers`로 바로 반영할 수 있다. SwiftUI는 Kotlin 상태를 Swift `@Observable` 모델로 옮기는 연결 코드가 더 필요하다.
 - **네이티브 동작**: `TabView`와 `NavigationStack`도 같은 시스템 탭 바와 내비게이션 바를 쓴다. 뒤로 버튼, 전환 애니메이션, 가장자리 스와이프, Liquid Glass 자동 적용은 두 방식이 같다.
-- **SwiftUI 전용 기능**: SwiftUI 쪽 이점으로 꼽히는 `.tabBarMinimizeBehavior` 같은 기능은 iOS 26 전용이라, OS 버전 분기를 두지 않는 방침(6.4장)상 어차피 쓰지 않는다.
+- **SwiftUI 전용 기능**: SwiftUI 쪽 이점으로 꼽히는 `.tabBarMinimizeBehavior` 같은 iOS 26 기능은 UIKit에도 같은 API(`UITabBarController.tabBarMinimizeBehavior` 등)가 있다. 도입할 때는 6.4장의 버전 처리 규칙을 따른다.
 
 **감수하는 비용과 대응**
 - SwiftUI의 path 바인딩이 대신해 주던 일을 직접 구현해야 한다. 백스택 diff, 스와이프 도중 취소 처리, 전환 중 들어온 요청의 대기열이 여기에 해당한다. 이 로직은 UIKit에 의존하지 않는 순수 Kotlin으로 분리하고 `commonTest`로 검증한다(8장).
@@ -161,14 +161,16 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
 
 **UIKit 구현 지침**
 - 화면은 엔트리마다 `ComposeUIViewController`를 하나씩 두고, 엔트리 고유 키와 컨트롤러를 매핑해 재사용한다.
-- 상세 화면의 탭 바 숨김은 `UITabBarController.setTabBarHidden(_:animated:)`로 처리한다. 하단 탭 바는 상세 화면을 열 때 숨긴다. 복귀 중에는 현재 UIKit 탭 항목으로 만든 비대화형 탭 바를 이전 화면에 붙이고, 전환을 마치면 실제 탭 바로 교체한다. 탭이 보이는 화면의 하단 안전 영역은 `additionalSafeAreaInsets`로 전환 중 유지한다. 전환을 취소하면 현재 화면에 맞춰 탭 바 표시 상태를 복원한다. iPad의 상단 탭 바는 UIKit 표시 애니메이션을 사용한다.
+- 상세 화면의 탭 바 숨김은 `UITabBarController.setTabBarHidden(_:animated:)`로 처리한다. 하단 탭 바는 상세 화면을 열 때 숨긴다. 복귀 중에는 현재 UIKit 탭 항목으로 만든 비대화형 탭 바를 이전 화면에 붙이고, 전환을 마치면 실제 탭 바로 교체한다. 탭 하나를 따로 표시하는 탭 바(iOS 26 이상 검색 탭, iOS 27 이상 강조 탭)는 같은 탭 구성의 미리보기용 `UITabBarController`로 그린다(`TabBarPreview.kt`, 7장 2026-12-16). 탭이 보이는 화면의 하단 안전 영역은 `additionalSafeAreaInsets`로 전환 중 유지한다. 전환을 취소하면 현재 화면에 맞춰 탭 바 표시 상태를 복원한다. iPad의 상단 탭 바는 UIKit 표시 애니메이션을 사용한다.
 - 타이틀은 `navigationItem.title`, toolbar는 `navigationItem`의 bar button item 또는 `toolbarItems`로 구성한다. 버튼 동작은 selector 대신 `UIAction` 클로저로 연결한다.
 - 네이티브에서 시작된 pop(뒤로 버튼, 스와이프)은 `UINavigationControllerDelegate`의 `navigationController(_:didShow:animated:)`에서 감지한다. 인터랙티브 전환은 `transitionCoordinator`로 완료 여부를 확인한다.
-- 최소 지원 버전이 18.2이므로 iOS 18에서 추가된 UIKit API(`UITab`, `UITabGroup`, `UITabBarController.tabs`)는 쓸 수 있다.
+- 최소 지원 버전이 18.2이므로 iOS 18에서 추가된 UIKit API(`UITab`, `UITabGroup`, `UITabBarController.tabs`)는 쓸 수 있다. `NativeTabs`는 `UITabBarController.tabs`(`UITab`, 검색 탭은 `UISearchTab`)로 탭을 만든다(7장 2026-12-16).
+  - 이 방식에서 `UITabBarController.viewControllers`는 `null`이다. 탭의 화면은 `UITab.viewController`와 `selectedViewController`로 찾는다.
+  - Kotlin/Native에서 Objective-C 객체를 `===`로 비교하면 같은 객체도 다르다고 나올 수 있다. `UITab`과 컨트롤러는 `==`(`isEqual:`)로 비교한다.
 
 **구현에 필요한 확인된 사실**
-- Kotlin 2.4.21의 `platform.UIKit` 바인딩은 iOS 26.4 SDK에서 생성됐다. 바인딩에는 `UITabBarController.tabBarMinimizeBehavior`, `bottomAccessory`, `UIGlassEffect` 같은 iOS 26 API도 들어 있다. 하지만 OS 버전 분기를 두지 않기로 했으므로(6.4장, 7장) 이 API들은 쓰지 않는다.
-- Kotlin에는 Swift의 `#available`이 없다. 컴파일러는 18.2보다 나중에 나온 API 호출을 막아 주지 않으므로, UIKit API를 쓸 때마다 Apple 문서에서 도입 버전을 확인한다.
+- Kotlin 2.4.21과 2.5.0의 `platform.UIKit` 바인딩은 iOS 26.4 SDK에서 생성됐다. 바인딩에는 `UITabBarController.tabBarMinimizeBehavior`, `bottomAccessory`, `UIGlassEffect` 같은 iOS 26 API도 들어 있다. 이 API들은 6.4장 규칙에 따라 `Ios26.kt`에서만 부른다. Kotlin 2.5.0 바인딩으로는 iOS 27 API인 `UITabBarController.prominentTabIdentifier`도 컴파일된다(2026-12-16 확인).
+- Kotlin에는 Swift의 `#available`이 없다. 컴파일러는 18.2보다 나중에 나온 API 호출을 막아 주지 않으므로, UIKit API를 쓸 때마다 SDK 헤더나 Apple 문서에서 도입 버전을 확인한다. 같은 클래스 안에서도 속성마다 도입 버전이 다를 수 있다. 예: `UITab`은 iOS 18.0이지만 `UITab.selectedImage`는 26.1이다.
 
 **참고한 공식 구현 (SwiftUI 기반)**
 - JetBrains 공식 가이드와 KotlinConf `lg-nav` 브랜치(10장 참고)는 같은 구조의 SwiftUI 셸을 사용한다.
@@ -206,11 +208,26 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
 
 ### 6.4 iOS 버전 처리
 
-- **OS 버전 분기를 두지 않는다.** iOS 18.2에서 쓸 수 있는 API만 사용하고, 지원하는 모든 버전에서 같은 코드 경로로 동작한다. 런타임 OS 버전 검사(`isOperatingSystemAtLeastVersion`, `systemVersion` 비교 등)로 동작을 나누지 않는다.
+- **내비게이션의 기본 경로는 하나다.** 탭, 스택, 화면 전환, 스크롤 연동은 iOS 18.2에서 쓸 수 있는 API로 만들고, 지원하는 모든 버전에서 같은 코드 경로로 동작한다. iOS 26 미만에서도 Compose 내비게이션으로 대체하지 않는다.
+- **18.2보다 나중에 나온 UIKit API는 `Ios26.kt`에서만 부른다** (2026-12-16 결정, 7장).
+  - Kotlin/Native에는 Swift `#available` 같은 컴파일 검사가 없다. 바인딩이 iOS 26.4 SDK로 만들어져 iOS 26 API도 컴파일되지만, iOS 18에서 그 셀렉터를 부르면 `unrecognized selector`로 크래시가 난다.
+  - 그래서 OS 버전 확인(`isIos26` 등)과 이런 API 호출을 `iosMain`의 `Ios26.kt` 한 파일에 둔다. 다른 파일은 `Ios26.kt`의 함수만 부르고 OS 버전을 직접 비교하지 않는다. 버전 비교가 흩어지지 않고, iOS 18.x에서 확인할 범위가 이 파일로 좁혀진다.
+  - iOS 26 전용 클래스(예: `UITabAccessory`)를 iOS 18에서 참조만 해도 문제가 되는지는 아직 확인하지 않았다. 그런 클래스를 도입할 때 iOS 18.x 시뮬레이터에서 확인한다.
+- **공개 API는 OS 버전과 상관없이 선언한다.** iOS 26 전용 옵션은 그보다 낮은 버전에서 조용히 무시하고, KDoc에 적용 버전("iOS 26 이상에서만 적용")을 적는다.
+  - 대체 UI가 필요한 기능은 `isXxxAvailable`을 함께 제공해 앱이 대체 UI를 고르게 한다. 라이브러리는 대체 모양을 직접 그리지 않는다.
+  - iOS가 아닌 플랫폼에는 같은 선언을 `NativeNavigationScope`로 넘긴다. 라이브러리는 그 플랫폼의 UI를 그리지 않는다(6.2장).
 - iOS 26 이상: 앱을 iOS 26 SDK 이상으로 빌드하면 시스템 바(`UITabBar`, `UINavigationBar`, `UIToolbar`)에 Liquid Glass가 자동 적용된다. 앱이 `UIDesignRequiresCompatibility`로 이를 끈 경우는 예외다. 라이브러리는 커스텀 배경이나 appearance 설정으로 이를 덮어쓰지 않는다.
-- iOS 18.2 이상 26 미만: 같은 네이티브 컨트롤러가 기존 디자인으로 동작한다. Compose 내비게이션으로 대체하는 경로는 두지 않는다.
-- iOS 26 전용 기능은 지원하지 않는다. 예: 탭 바 최소화(`tabBarMinimizeBehavior`), 탭 바 accessory(`bottomAccessory`), 직접 만드는 glass 효과(`UIGlassEffect`). 공개 API 문서에 미지원으로 명시한다. 필요해지면 7장에 새 결정을 기록한 뒤 도입한다.
-- 최소 지원 버전은 iOS 18.2다. 라이브러리 klib에는 배포 타깃이 따로 없어 빌드가 새 API 사용을 막지 못한다. 예제 앱의 Deployment Target(18.2)과 iOS 18.x 시뮬레이터 실행으로 이를 검증한다.
+- iOS 18.2 이상 26 미만: 같은 네이티브 컨트롤러가 기존 디자인으로 동작한다. iOS 26 전용 옵션은 적용되지 않는다.
+- 지금 iOS 26 이상에서만 다르게 동작하는 것(`Ios26.kt`)
+  - 네이티브 FAB(`NativeFloatingActionButton`): iOS 26 이상은 glass 버튼(`prominentGlassButtonConfiguration`), 그 아래는 filled 버튼이다.
+  - 화면 부제목(`NativeBarSubtitle`): iOS 26 이상은 `navigationItem.subtitle`, 그 아래는 `prompt`다.
+  - 바의 텍스트 라벨(`NativeBarLeadingLabel`): iOS 26 이상에서 `hidesSharedBackground`로 공유 glass 배경을 끈다.
+  - 탭 선택 이미지: iOS 26.1 이상은 `UITab.selectedImage`, 그 아래는 탭 화면의 `tabBarItem.selectedImage`다. 두 경우 모두 탭 바에 반영된다(18.5, 27.3 확인).
+  - 검색 탭의 `automaticallyActivatesSearch`(`NativeSearchTab`): iOS 26 이상에서만 적용한다.
+  - 강조 탭(`NativeTabs`의 `prominentTab`): iOS 27 이상에서 `prominentTabIdentifier`로 적용한다.
+  - 탭 하나를 따로 표시하는 탭 바(위 두 기능)의 전환용 탭 바: 미리보기용 `UITabBarController`로 그린다(6.1장).
+- 아직 도입하지 않은 iOS 26 기능: 탭 바 최소화(`tabBarMinimizeBehavior`), 탭 바 accessory(`bottomAccessory`), 직접 만드는 glass 효과(`UIGlassEffect`). 도입할 때 위 규칙을 따르고 7장에 기록한다.
+- 최소 지원 버전은 iOS 18.2다. 라이브러리 klib에는 배포 타깃이 따로 없어 빌드가 새 API 사용을 막지 못한다. 예제 앱의 Deployment Target(18.2)과 iOS 18.x 시뮬레이터 실행으로 이를 검증한다. 18.2보다 나중에 나온 API를 `Ios26.kt` 밖에서 부르지 않았는지도 함께 확인한다.
 - 특정 플랫폼이나 OS 버전에서 지원하지 않는 기능을 지원하는 것처럼 가정하지 않는다. 지원하지 않는 기능은 문서에 명시하거나 명확하게 동작을 생략한다.
 
 ### 6.5 탑바와 스크롤 연동
@@ -315,7 +332,7 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
 - **화면 메타데이터**: `nativeScreen(title, largeTitle, hidesTabBar, titleImage)`를 엔트리 metadata에 넣는다. 그러면 `navigationItem.title`, `largeTitleDisplayMode`, 탭 바 숨김 상태, `titleView`(6.7장 제목 이미지)가 적용된다. 키별로 다른 값이 필요하면 `entry<K>(metadata = { key -> ... })`를 쓴다.
   - 제목은 push 전에 정해져야 전환과 함께 보인다. 화면 상태와 무관한 제목은 metadata로 선언한다(6.7장 제목의 적용 시점).
 
-**탭 이미지**: `NativeTab(image, selectedImage)`는 Compose `Painter`를 받는다. 호스트에서 기존 이미지 변환기로 최대 25×25pt의 UIKit template 이미지로 준비해 `UITabBarItem.image`와 `selectedImage`에 전달한다. 기본 이미지는 SF Symbols보다 우선하며, 선택 이미지를 생략하면 UIKit이 기본 이미지를 사용한다. 기존 SF Symbols 생성자와 trailing `onBack` 호출은 유지한다.
+**탭 이미지**: `NativeTab(image, selectedImage)`는 Compose `Painter`를 받는다. 호스트에서 기존 이미지 변환기로 최대 25×25pt의 UIKit template 이미지로 준비해 `UITab.image`와 선택 이미지(6.4장)에 전달한다. 기본 이미지는 SF Symbols보다 우선하며, 선택 이미지를 생략하면 UIKit이 기본 이미지를 사용한다. 기존 SF Symbols 생성자와 trailing `onBack` 호출은 유지한다.
 
 **공통 선언** (commonMain `NativeNavigation.kt`)
 - `NativeStack`, `NativeTabs`, `NativeTab`은 commonMain에 있다. 그래서 앱은 루트 Composable(`App()`)을 하나만 쓴다. iOS 진입점은 `NativeNavigationViewController { App() }`, Android는 `setContent { App() }`이다.
@@ -345,7 +362,9 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
 - **UIKit → Kotlin**: 뒤로 버튼, 가장자리 스와이프, 뒤로 버튼 길게 누르기 메뉴, 탭 재탭으로 UIKit이 pop하면 `didShow`에서 사라진 화면 수만큼 `onBack()`을 호출한다.
   - 인터랙티브 pop 중에는 UIKit의 `viewControllers`가 잠시 줄어들지만, `didShow` 전에는 반영하지 않는다. 취소된 스와이프가 상태를 바꾸지 않는 이유다(실측으로 확인).
 - **전환 중 요청**: `transitionCoordinator`가 있으면 적용을 미루고, `didShow`에서 최신 목표를 적용한다. 전환 중 목표의 content key 목록이나 공유 화면 경계가 바뀌면 새 Kotlin 백스택을 우선하고, 이전 네이티브 pop의 콜백으로 새 스택을 다시 줄이지 않는다. 메타데이터만 바뀐 경우에는 네이티브 pop을 그대로 반영한다.
-- **탭**: `UITabBarControllerDelegate`의 선택은 `onTabSelected`로, Kotlin의 `selectedTab`은 `selectedIndex`로 반영한다. 둘 다 멱등이다.
+- **탭**: `UITabBarControllerDelegate`의 `didSelectTab`은 `onTabSelected`로, Kotlin의 `selectedTab`은 `UITabBarController.selectedTab`으로 반영한다. 둘 다 멱등이다.
+  - UIKit은 실행할 때 처음 보이는 탭과, iOS 18에서는 앱이 코드로 고른 탭도 delegate로 알린다. 앱이 이미 고른 탭이면 `onTabSelected`로 전달하지 않는다(`TabsLayoutTest`, 18.5에서 확인).
+  - 선택되지 않은 탭의 내비게이션 컨트롤러 뷰는 그 탭이 화면에 나올 때까지 로드하지 않는다. iOS 18은 화면에 나오기 전에 로드된 내비게이션 뷰의 바를 인라인으로 배치해, 그 탭의 큰 제목이 접힌 채 시작한다(18.5 실측). 강조색은 로드된 뷰와 바·툴바에만 넣고, 나중에 로드되는 뷰는 루트의 tint를 상속한다.
 
 **탭 위의 공유 화면** (`NativeTabs(sharedBackStack, onSharedBack)`)
 - 어느 탭에서든 여는 화면(프로필, 편집 화면 등)을 백스택 하나에 둔다. 탭 화면 전체를 바깥 `NavDisplay`로 덮던 앱(Hotpot)이 그 백스택을 그대로 쓰게 하려고 만들었다. 비어 있어도 된다.
@@ -462,7 +481,7 @@ NativeBarItems(
   - `leading`과 `trailing`은 `navigationItem`의 왼쪽·오른쪽 버튼(`UIBarButtonItem`)이 된다. 둘 다 왼쪽에서 오른쪽 순서로 선언한다.
   - 뒤로 버튼은 유지한다(`leftItemsSupplementBackButton`).
   - 버튼 동작은 `UIAction` 클로저, 메뉴는 `UIMenu`다. destructive 속성을 지원하고, `title`은 접근성 레이블이 된다.
-- **배지와 메뉴 활성 상태**: `NativeBarButton.badge`·`NativeMenuAction.badge`는 0이면 숨김, 양수이면 숫자, 음수이면 표시점이다. 바 버튼은 배지가 있을 때만 UIKit `UIButton`과 원본 색상을 보존한 배지 `UIImageView`를 `customView` 안에 배치하며, 메뉴는 `UIAction.subtitle`로 표시한다. 메뉴의 `enabled`는 disabled 속성과 클릭 시점 검사에 모두 반영한다. iOS 26 전용 배지 API와 OS 버전 분기를 사용하지 않는다.
+- **배지와 메뉴 활성 상태**: `NativeBarButton.badge`·`NativeMenuAction.badge`는 0이면 숨김, 양수이면 숫자, 음수이면 표시점이다. 바 버튼은 배지가 있을 때만 UIKit `UIButton`과 원본 색상을 보존한 배지 `UIImageView`를 `customView` 안에 배치하며, 메뉴는 `UIAction.subtitle`로 표시한다. 메뉴의 `enabled`는 disabled 속성과 클릭 시점 검사에 모두 반영한다. iOS 26 전용 배지 API는 사용하지 않는다.
 - **내비게이션 강조색**: `NativeNavigationTint(color)`가 UI 없는 호스트에서 스택·탭 내비게이션의 강조색을 공급한다. 루트·각 navigation controller의 뷰와 내비게이션 바·툴바 tint를 갱신한다. `Color.Unspecified`는 호스트의 기본색을 복원하며, 탭 선택색은 기존 `NativeTabBarTint`가 관리한다.
 - **주요 액션**: `NativeBarButton.isPrimary`는 iOS 18.2부터 지원하는 `UIBarButtonItemStyleDone`으로 전달한다. 최신 UIKit에서는 시스템의 prominent 스타일이 된다. 오른쪽 일반 액션과는 fixed-space 아이템으로 간격을 둔다.
 - **툴바**
@@ -622,6 +641,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - **설정**: `obscuresBackgroundDuringPresentation = false`, `hidesSearchBarWhenScrolling = true`, 화면에 `definesPresentationContext = true`를 준다.
 - **입력 반영**: 입력은 `UISearchResultsUpdating`으로 `onQueryChange`에 전달된다. 앱이 검색어를 바꾸면 필드 텍스트에 반영한다. 같은 값이면 쓰지 않아 커서가 튀지 않는다.
 - **모양**: 큰 타이틀 아래에 붙고, 스크롤하면 숨는다(proxy 덕분에 네이티브 동작). 검색 중에는 내비게이션 바가 올라가고 시스템 지우기·취소 버튼이 나타난다.
+- **늦게 붙는 검색 바**: 나중에 선택한 탭의 루트처럼 화면이 나온 뒤 compose되는 화면은 검색 바도 그때 붙는다. UIKit은 스크롤할 수 있는 콘텐츠 위에 나중에 붙은 검색 바를 가린 채 둔다. 화면이 맨 위에 있으면 콘텐츠 크기를 잠시 0으로 두고 바를 배치해 검색 바를 보인 채로 시작한다(`ScrollProxy.layoutTopBarAtTop`, 7장 2026-12-16). iOS 26 이상에서 검색 바가 큰 제목 아래가 아닌 다른 위치에 통합(`searchBarPlacement = integrated`)되면 화면은 맨 위에 그대로 있다.
 
 **Android와 Desktop**: 라이브러리는 아무것도 그리지 않는다. 앱이 블록의 `search`(또는 `NativeBarState.search`)를 읽어 직접 그린다(예제: `TopAppBar` 아래 `OutlinedTextField`).
 
@@ -632,7 +652,16 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 
 **한계**
 - 검색 범위(scope bar), 토큰, 별도 결과 컨트롤러는 지원하지 않는다.
-- iOS 26의 탭 바 검색 탭(`UISearchTab`)은 iOS 26 전용이라 쓰지 않는다(6.4장).
+
+**탭 바 검색 탭** (`NativeSearchTab`, 7장 2026-12-16)
+- 자기 백스택을 가진 탭이다. 검색 필드는 검색 탭 루트 화면의 `NativeSearchBar`(위 `UISearchController`)다. `NativeTabs`에 하나만 둘 수 있다.
+- iOS는 `UISearchTab`(`preferredPlacement = pinned`)이다. 제목과 아이콘은 시스템 값을 쓴다.
+- iOS 27.3: 검색 탭은 다음 중 하나일 때만 탭 묶음 밖의 원형 버튼으로 따로 표시된다(실측). 둘 다 아니면 다른 탭과 한 묶음에 일반 탭으로 들어간다. `pinned`만으로는 분리되지 않는다.
+  - `NativeTabs(prominentTab)`으로 검색 탭을 강조한다(`prominentTabIdentifier`).
+  - `automaticallyActivatesSearch`를 켜고 `prominentTab`을 비운다.
+- iOS 27.3: 검색을 활성화하면 검색 필드가 키보드 위로 내려가고 닫기 버튼이 생긴다. `automaticallyActivatesSearch`가 켜져 있으면 닫기 버튼이 UIKit을 이전 탭으로 돌려 보내고, delegate가 `onTabSelected`로 알린다.
+- iOS 18.5: 검색 탭은 일반 탭처럼 표시된다. iOS 26 이후 속성은 설정하지 않는다.
+- 검증: `SearchTabUITests`(검색어 입력, 결과 push, 뒤로가기 후 검색어 유지), `TabsLayoutTest`(iosTest).
 
 ## 7. 결정 기록
 
@@ -643,7 +672,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-11-13 | 라이브러리 이름을 `compose-swift-navigation3`로 한다. `rootProject.name`과 Maven artifactId에 쓴다. (아래 2026-11-15 결정으로 artifactId가 바뀜) | 저장소 이름과 같다. |
 | 2026-11-13 | group, 소스 패키지, Android namespace를 모두 `zone.ien.navigation`으로 한다. | Maven 좌표는 `zone.ien.navigation:navigation`이다(2026-11-15에 artifactId 변경). |
 | 2026-11-13 | 최소 지원 iOS 버전은 18.2다. | 예제 앱의 기존 Deployment Target과 같다. iOS 18 UIKit API(`UITab`, `UITabGroup`)를 쓸 수 있다. |
-| 2026-11-13 | OS 버전 분기를 두지 않는다. iOS 18.2에서 쓸 수 있는 API만 사용한다. | 코드 경로가 하나라 버전별 동작 차이와 검증 부담이 없다. Liquid Glass는 시스템이 자동 적용하므로 분기 없이도 iOS 26 요구사항을 충족한다. 대신 탭 바 최소화, `bottomAccessory` 같은 iOS 26 전용 기능은 제공하지 않는다. |
+| 2026-11-13 | OS 버전 분기를 두지 않는다. iOS 18.2에서 쓸 수 있는 API만 사용한다. (아래 2026-12-16 결정으로 바뀜) | 코드 경로가 하나라 버전별 동작 차이와 검증 부담이 없다. Liquid Glass는 시스템이 자동 적용하므로 분기 없이도 iOS 26 요구사항을 충족한다. 대신 탭 바 최소화, `bottomAccessory` 같은 iOS 26 전용 기능은 제공하지 않는다. |
 | 2026-11-13 | iOS 구현은 UIKit(`UITabBarController` + 탭별 `UINavigationController`)으로 하고, `iosMain`의 Kotlin/Native로만 제어한다. 라이브러리에 Swift 코드를 두지 않는다. | klib 하나로 배포되고 사용자가 Swift를 추가할 필요가 없다. Kotlin 백스택을 주인으로 두는 구조와 바로 맞는다. 네이티브 동작과 Liquid Glass는 SwiftUI와 같다. 대안이었던 SwiftUI(`TabView` + `NavigationStack`)는 Swift 코드를 복사하거나 별도로 배포해야 하고, 그 이점인 iOS 26 전용 modifier는 버전 분기를 두지 않아 쓰지 않는다. 비용: 백스택 diff와 인터랙티브 pop 처리를 직접 구현해야 한다. 상세 내용은 6.1장. |
 | 2026-11-13 | iOS에서 화면의 주 세로 스크롤은 proxy `UIScrollView`가 소유하고, Compose 리스트는 그 offset을 따라간다(6.5장). | 큰 타이틀이 손가락을 따라 접히는 동작은 실제 pan 제스처가 있어야 일어난다. 대안인 프로그램 offset 동기화와 드래그 상태 위장은 실험에서 실패했다. 비용: iOS에서는 주 리스트의 스크롤 물리가 Compose가 아니라 UIKit이 되고, 화면이 스크롤 상태를 라이브러리에 연결해야 한다. |
 | 2026-11-13 | 스크롤 연동 공개 API는 `rememberNativeScroll(state)`가 돌려주는 `NativeScroll(userScrollEnabled, contentPadding)`다. 화면은 이 두 값을 자기 리스트에 넘긴다. 바운스는 공통 Scaffold의 콘텐츠를 `NativeScrollContent`로 한 번 감싸 처리한다. | 화면 코드는 한 번만 작성하고, Android에서는 아무 일도 하지 않는다. 대안이었던 라이브러리 전용 `LazyColumn` 래퍼는 Compose 리스트 API 전체를 다시 노출해야 하고 Grid나 `verticalScroll`로 확장하기 어렵다. |
@@ -678,6 +707,14 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-07 | 하단 탭 바 스냅샷을 탭이 있는 화면과 함께 전환한다. | pop 완료 뒤 탭 바를 표시하면 돌아온 화면의 하단 여백이 바뀌어 FAB가 이동한다. 탭 화면은 push 중 탭 바 여백을 유지하고 pop 시작 시 이를 복원한다. 상세 화면의 탭 바 없는 여백은 화면이 스택에서 빠진 뒤 전환이 끝날 때까지 유지한다. |
 | 2026-12-07 | 하단 탭 바 스냅샷이 전환되는 동안 `setTabBarHidden`으로 UIKit 탭 바를 숨긴다. | 투명도만으로 가리던 구현에서 전환 중 화면 위의 탭 바와 이전 화면의 스냅샷이 겹쳤다. 탭 화면의 하단 여백은 해당 컨트롤러의 안전 영역으로 유지한다. |
 | 2026-12-07 | 복귀 화면에 UIKit 탭 항목으로 만든 전환용 탭 바를 붙인다. | 윈도 캡처는 화면의 버튼을 포함하고, 탭 바 자체를 캡처하면 UIKit의 비선택 탭이 빠질 수 있다. 탭 항목을 다시 표시하면 화면의 콘텐츠를 복제하지 않고 전체 항목을 복귀 화면과 함께 이동할 수 있다. |
+| 2026-12-16 | iOS 26 전용 기능을 도입한다. 공개 API는 OS 버전과 상관없이 선언하고 지원하지 않는 OS에서는 무시한다. 18.2보다 나중에 나온 UIKit API 호출과 OS 버전 확인은 `iosMain`의 `Ios26.kt` 한 파일에 모은다(6.4장). 이미 있던 분기 세 곳(FAB, 부제목, 텍스트 라벨의 공유 배경)도 이 파일로 옮긴다. | 검색 탭, 탭 바 최소화, `bottomAccessory` 같은 iOS 26 탭 바 기능을 제공하려면 버전 분기가 필요하다. 2026-11-13 결정 뒤에도 실제로는 분기가 세 곳에 생겨 있었다. Kotlin/Native는 `#available` 검사가 없어 iOS 18에서 iOS 26 셀렉터를 부르면 런타임에 크래시가 나므로, 호출 위치를 한 파일로 좁혀 검토와 iOS 18.x 검증 범위를 줄인다. 검토한 대안: 분기 없이 iOS 26 기능을 계속 빼는 방식은 요구가 생긴 기능을 막는다. 공개 API를 iOS 26에서만 노출하는 방식은 공통 코드에서 OS 버전을 알 수 없어 불가능하다. 대체 UI는 앱이 `isXxxAvailable`로 고른다. |
+| 2026-12-16 | `NativeTabs`의 탭을 `UITabBarController.tabs`(`UITab`, `UISearchTab`)로 만든다. 이전에는 `setViewControllers`와 `UITabBarItem`을 썼다. | 검색 탭(`UISearchTab`)은 `UITab` API에서만 쓸 수 있다. `UITab`은 iOS 18.0 API라 분기 없이 쓴다. 탭 재탭 pop, 배지, 선택 동기화, `setTabBarHidden`이 그대로 동작하는 것을 18.5와 27.3에서 확인했다. 주의: 이 방식에서 `viewControllers`는 `null`이고, Objective-C 객체는 `==`로 비교한다(6.1장). |
+| 2026-12-16 | 검색 탭은 `NativeSearchTab(...)` 팩토리와 `NativeTab.role`(`NativeTabRole`)로 선언한다. | 다른 플랫폼의 앱이 `NativeNavigationScope.tabs`에서 검색 탭을 구분해 그릴 수 있다. 검토한 대안: `NativeTab(..., role = Search)` 생성자 파라미터는 trailing `onBack` 람다 때문에 위치가 어색하고, 검색 탭에 쓰지 않는 `image` 등을 노출한다. |
+| 2026-12-16 | 강조할 탭은 `NativeTabs(prominentTab: Int?)`로 지정한다(iOS 27 이상). 이전 시그니처의 `NativeTabs`는 숨긴 오버로드로 남기고, `NativeNavigationScope.prominentTab`은 기본값 `null`을 둔다. | UIKit의 `prominentTabIdentifier`는 탭 바 컨트롤러 속성이고 검색 탭이 아닌 탭도 지정할 수 있다. 검토한 대안: `NativeSearchTab(prominent = ...)`은 검색 탭만 강조할 수 있고, 여러 탭이 동시에 강조를 요청할 수 있다. 1.0.0을 쓰는 라이브러리의 바이너리 호환을 위해 이전 시그니처를 `DeprecationLevel.HIDDEN`으로 유지한다. `NativeNavigationScope`는 공개 인터페이스라, 추상 멤버를 더하면 1.0.0 기준으로 이를 구현한 앱 코드(예: 미리보기용 가짜 scope)가 컴파일되지 않는다(PR #11 리뷰에서 재현). |
+| 2026-12-16 | 선택되지 않은 탭의 내비게이션 컨트롤러 뷰를 화면에 나오기 전에 로드하지 않는다. | 강조색을 넣으며 모든 탭의 `navigation.view`를 읽어 뷰가 미리 로드됐고, iOS 18.5에서 처음 선택되지 않은 탭(Settings, Search)의 큰 제목이 접힌 채 시작했다(HEAD에도 있던 문제). 로드하지 않자 큰 제목으로 시작했다. 나중에 로드되는 뷰는 루트 뷰의 tint를 상속하므로 강조색 결과는 같다. |
+| 2026-12-16 | `didSelectTab`이 앱이 이미 고른 탭을 알리면 `onTabSelected`로 전달하지 않는다. | iOS 18.5의 UIKit은 앱이 코드로 고른 탭과 실행 시 처음 보이는 탭도 delegate로 알린다. Kotlin 변경에서 생긴 delegate 이벤트를 Kotlin에 다시 보내지 않는다는 규칙(6.3장)을 지킨다. 사용자가 고른 탭과 검색 닫기 후 UIKit이 고른 이전 탭은 그대로 전달한다. |
+| 2026-12-16 | 탭 하나를 따로 표시하는 탭 바(iOS 26 이상 `automaticallyActivatesSearch` 검색 탭, iOS 27 이상 강조 탭)는 pop 중 전환용 탭 바를 미리보기용 `UITabBarController`로 그린다. 그 밖의 탭 바는 기존 탭 항목 복사본을 쓴다. | 독립 `UITabBar`는 모든 탭을 한 묶음으로 배치해, 검색 탭을 분리한 실제 탭 바와 모양이 달랐다(27.3 실측: 실제는 묶음 21pt·188pt와 원형 버튼 319pt, 복사본은 묶음 64pt·274pt). 같은 탭 구성의 탭 바 컨트롤러는 실제와 같은 배치를 그린다. 돌아오는 화면이 탭 바 높이만큼 안전 영역을 늘려 두므로, 미리보기는 창의 하단 안전 영역에 맞춰 배치한다. 검토한 대안: 탭 바 캡처는 2026-12-07 결정의 이유로 쓰지 않는다. pop이 끝난 뒤 실제 탭 바를 보이는 방식은 탭 바가 돌아오는 화면과 함께 움직이지 않는다. |
+| 2026-12-16 | 화면이 나온 뒤 맨 위에서 붙은 검색 바는 콘텐츠 크기를 잠시 0으로 두고 내비게이션 바를 배치해 보인 채로 시작한다. | iOS 18.5에서 나중에 선택한 탭(검색 탭)의 루트는 화면에 나온 뒤 compose되므로 `searchController`가 늦게 붙는다. UIKit은 스크롤할 수 있는 콘텐츠 위에 늦게 붙은 검색 바를 가린 채 둔다(순수 UIKit도 같음). 스크롤 proxy는 콘텐츠를 화면에 꼭 맞게 채우므로 항상 스크롤할 수 있다. 콘텐츠가 스크롤되지 않을 때는 UIKit이 검색 바를 보인다. 검토한 대안: `hidesSearchBarWhenScrolling = false`는 스크롤해도 검색 바가 숨지 않아 시스템 동작과 다르다. 바를 배치한 뒤 콘텐츠를 아래로 당기는 방식은 18.5에서 효과가 없었다. iOS 27.3은 검색 바를 다른 위치에 통합하므로 이 문제가 없다. |
 
 ## 9. Git과 배포
 

@@ -25,7 +25,6 @@ import platform.CoreGraphics.CGPoint
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
 import platform.CoreGraphics.CGSizeMake
-import platform.Foundation.NSProcessInfo
 import platform.UIKit.NSDirectionalEdgeInsetsMake
 import platform.UIKit.UIAction
 import platform.UIKit.UIButton
@@ -54,13 +53,10 @@ internal object UIKitFloatingActionButton : NativeFloatingActionButtonHost {
             renderNativeImage(icon, density, height = 24f, maxWidth = 24f)
                 ?.imageWithRenderingMode(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate)
         }
-        val isGlassAvailable = remember {
-            NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion >= 26 }
-        }
-        val effectPadding = if (isGlassAvailable) GlassEffectPadding else 0.0
-        val configuration = remember(label, image, tint, isGlassAvailable) {
-            val style = if (isGlassAvailable) UIButtonConfiguration.prominentGlassButtonConfiguration()
-            else UIButtonConfiguration.filledButtonConfiguration()
+        val effectPadding = if (isIos26) GlassEffectPadding else 0.0
+        val configuration = remember(label, image, tint) {
+            val style = prominentGlassButtonConfigurationIfAvailable()
+                ?: UIButtonConfiguration.filledButtonConfiguration()
             style.apply {
                 title = label
                 this.image = image

@@ -30,6 +30,37 @@ final class NavigationUITests: ExampleAppTestCase {
         expectTabBarToReturn(homeTab)
     }
 
+    /// 처음 선택되지 않은 탭도 큰 제목으로 시작한다. iOS 18은 화면에 나오기 전에 로드된 내비게이션 뷰의 바를 인라인으로 배치한다.
+    func testTabsSelectedLaterStartWithLargeTitles() {
+        launch()
+        app.tabBars.buttons["Settings"].tap()
+        let settings = app.navigationBars["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        log("CHECK Settings bar height \(settings.frame.height)")
+        XCTAssertGreaterThan(settings.frame.height, 70, "Settings 큰 제목")
+        let searchTab = app.tabBars.buttons["Search"].exists ? app.tabBars.buttons["Search"] : app.buttons["Search"].firstMatch
+        searchTab.tap()
+        let search = app.navigationBars["Search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        log("CHECK Search bar height \(search.frame.height)")
+        XCTAssertGreaterThan(search.frame.height, 70, "Search 큰 제목")
+        XCTAssertTrue(app.searchFields.firstMatch.exists, "검색 필드")
+    }
+
+    /// 선택된 탭을 다시 누르면 UIKit이 루트로 pop하고, Kotlin 백스택도 루트로 줄어든다.
+    func testRetappingTheSelectedTabPopsToRoot() {
+        launch()
+        tap("Row 3")
+        expectText("Selected item: 3", "상세")
+        app.tabBars.buttons["Home"].tap()
+        expectText("Row 3", "탭을 다시 눌러 루트")
+        tap("Row 5")
+        expectText("Selected item: 5", "새 상세")
+        tapBack()
+        expectText("Row 5", "한 번 뒤로 가면 루트")
+        XCTAssertFalse(element("Selected item: 3").exists, "이전 상세가 남지 않음")
+    }
+
     private func expectTabBarToReturn(_ tab: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: tab)
         XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed, file: file, line: line)

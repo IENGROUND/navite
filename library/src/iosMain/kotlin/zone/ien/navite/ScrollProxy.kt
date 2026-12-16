@@ -120,6 +120,9 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
     /** Set while we change the offset/size ourselves, so the change is not fed back to Compose. */
     private var adjusting = false
 
+    /** Set while [layoutTopBarAtTop] holds the content size: inset changes do not resize it. */
+    private var holdingContentSize = false
+
     /** A UIKit-driven animation (status bar scroll-to-top) is running. */
     private var nativeAnimating = false
 
@@ -255,6 +258,33 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         pinToViewport()
     }
 
+    /** Nothing is scrolled under the top bar. */
+    val isAtTop: Boolean
+        get() = nativeOffsetY <= -scrollView.adjustedContentInset.useContents { top } + OFFSET_TOLERANCE
+
+    /**
+     * Lays the top bar out ([layout]) as for content that does not scroll, then restores the content
+     * size at the new top. UIKit then shows a search bar just added below the title, instead of
+     * leaving it scrolled away as it does for scrollable content (iOS 18). Call it while [isAtTop];
+     * Compose does not follow these offset changes.
+     */
+    fun layoutTopBarAtTop(layout: () -> Unit) {
+        val size = scrollView.contentSize
+        holdingContentSize = true
+        adjusting = true
+        try {
+            scrollView.setContentSize(CGSizeMake(size.useContents { width }, 0.0))
+            layout()
+            scrollView.setContentSize(size)
+        } finally {
+            holdingContentSize = false
+            adjusting = false
+        }
+        updateInsets()
+        setNativeOffset(-insetTop)
+        pinToViewport()
+    }
+
     /** UIKit (pan, deceleration, bounce, scroll-to-top) moved: make Compose follow. */
     private fun followNativeOffset() {
         val scrollBy = scrollContent ?: return
@@ -276,6 +306,7 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
     }
 
     private fun updateContentSize(logicalOffset: Double? = null) {
+        if (holdingContentSize) return
         val viewport = viewportHeight
         if (viewport <= 0.0) return
         val reverseLayout = attachment?.reverseLayout == true

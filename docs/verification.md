@@ -58,9 +58,10 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - `xcodebuild.log`: 테스트 결과와 `[HARNESS]` 단계 표시
   - `app.log`: 앱의 시스템 로그
   - `shots/`: 약 1초 간격 스크린샷
-- 현재 테스트 목록(2026-11-17 최소 예제 기준, 총 5개)
-  - `NavigationUITests`: push·뒤로 버튼, 스와이프 취소·완료, 탭별 백스택 유지
-  - `ScrollUITests`: 탭 전환 후 스크롤 위치 유지, 가로 화면
+- 현재 테스트 목록(2026-12-16 기준, 총 11개)
+  - `NavigationUITests`(7개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 미리보기의 내비게이션 바 숨김·복원
+  - `ScrollUITests`(3개): 당겨서 새로고침과 배지, 탭 전환 후 스크롤 위치 유지, 가로 화면
+  - `SearchTabUITests`(1개): 검색 탭에서 입력, 걸러진 결과 push, 뒤로가기 후 검색어 유지
 - 아래 검증 기록은 당시의 기능 데모 예제를 기준으로 한다. 최소 예제에는 앱 내부 추적 로그를 넣지 않는다.
 - 2026-11-13 루트 전환을 추가한 뒤 13개를 실행했다.
   - iOS 18.5: 13개 모두 통과했다.
@@ -113,6 +114,15 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - 라이브러리: JVM·Android host·JS·Wasm 테스트 각각 65개와 iOS 시뮬레이터 테스트 105개가 통과했다. 기존 생성자 호환성, 이미지 교체·재사용, 비율과 크기, 메뉴 이미지, 컨트롤러 해제를 확인한다.
   - iOS 27.2(iPhone 17)와 iOS 18.5(iPhone 16): `BarItemsUITests`가 통과했다. PNG 버튼, `ImageVector` 버튼·툴바, 벡터 리소스 메뉴의 실제 터치를 확인한다.
   - 예제 Android·Desktop 빌드가 통과했다. iPhone 18 Pro 시뮬레이터와 Pixel 7a에서 최신 예제를 실행해 이미지 표시를 확인했다. PNG 검증용 투명 배경 리소스 `example_bar_icon.png`를 예제에 추가했다.
+- 2026-12-16 `NativeTabs`를 `UITab` 방식으로 바꾸고 검색 탭(`NativeSearchTab`)과 `prominentTab`을 추가했다(6.6장, 6.10장, 7장 2026-12-16). iOS 26 이상 검증은 27.x로만 했고 26.x는 실행하지 않았다.
+  - XCUITest 11개: iOS 18.5(iPhone 16)와 iOS 27.3(iPhone 17)에서 모두 통과했다.
+    - 같은 날 앞선 실행(검색 바 수정 전)에서는 18.5에서 2개(`testTabsSelectedLaterStartWithLargeTitles`, `testSearchFiltersPushesAndKeepsItsQuery`)가 검색 필드를 찾지 못해 실패했다. 나중에 붙은 검색 바가 가려진 채 시작한 문제였다. 고친 뒤 통과했다.
+  - 라이브러리 `iosSimulatorArm64Test` 143개: 18.5와 27.3에서 모두 통과했다. 새 `TabsLayoutTest`(6개)와 `SearchBarTest`(1개)를 포함한다.
+    - `TabsLayoutTest`의 두 수정(탭 뷰 미리 로드 안 함, 앱이 고른 탭 무시)과 `SearchBarTest`의 수정(`layoutTopBarAtTop`)은 각각 되돌리면 18.5에서 실패하는 것을 확인했다.
+    - iOS 18.5 테스트 환경에서는 아직 보이지 않은 탭으로 코드에서 전환하면 전환 코디네이터가 끝나지 않는 경우가 있다(순수 UIKit도 같음). 테스트는 이 경로에 기대지 않는다.
+  - Gradle: `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 70개), 예제 Android·Desktop 빌드가 통과했다.
+  - PR #11 리뷰 반영(`NativeNavigationScope.prominentTab` 기본값, `gradlew.bat` 줄바꿈 복원) 뒤 `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 71개, 1.0.0 멤버만 구현한 scope 컴파일 테스트 포함)와 iOS 컴파일이 통과했다. iOS 테스트와 XCUITest는 다시 실행하지 않았다(공통 인터페이스의 기본값만 바뀜).
+  - iPhone 18 Pro(27.3)에서 `run-sample.sh`로 최신 예제를 띄워 검색 탭이 원형 버튼으로 따로 표시되는 것을 확인했다.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

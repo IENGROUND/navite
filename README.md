@@ -45,7 +45,7 @@ Routes, back stacks, entry providers, screens, ViewModels, and the root `App()` 
 
 - Native push/pop transitions, back buttons, cancellable edge-swipe back, back-button history menus, and tab reselection.
 - Independent tab stacks with retained screen state; shared screens can be pushed above any selected tab.
-- Navigation bar titles, collapsing large titles, image bar buttons, badges and primary actions, menu items with enabled state and badges, bottom toolbars, and `UISearchController` search.
+- Navigation bar titles, collapsing large titles, image bar buttons, badges and primary actions, menu items with enabled state and badges, bottom toolbars, `UISearchController` search, and a tab bar search tab (`UISearchTab`).
 - Compose image tab icons, navigation tint, and selected-tab tint.
 - Vertical scrolling backed by UIKit physics, bounce, scroll-to-top, and keyboard insets.
 - Navigation 3 decorators for saveable state and per-entry ViewModels; optional iOS scene restoration.
@@ -451,7 +451,7 @@ Public APIs live in `zone.ien.navite`. The [common source](library/src/commonMai
 
 | API | Purpose |
 | --- | --- |
-| `NativeStack`, `NativeTabs`, `NativeTab` | Common declarations for a stack, tabs, and each tab's stack |
+| `NativeStack`, `NativeTabs`, `NativeTab`, `NativeSearchTab`, `NativeTabRole` | Common declarations for a stack, tabs, each tab's stack, and the search tab |
 | `NativeNavigationScope<T>` | Decorated entries and chrome data passed to `otherPlatforms` |
 | `NativeNavigationFrame`, `LocalNativeScreen` | App-wide providers/frame and native-screen detection |
 | `nativeScreen`, `NavEntry.nativeTitle`, `nativeLargeTitle`, `nativeHidesTabBar`, `nativeTitleImage` | Entry metadata and accessors |
@@ -517,6 +517,32 @@ This fragment extends the quick start with your `Settings` route, provider, and 
 Tab icons can also use Compose `Painter` values: `NativeTab(title = "Home", backStack = home, image = homePainter, selectedImage = selectedHomePainter)`. The host renders both images before the tab appears, fits them within 25×25pt, and uses UIKit template tint. `image` takes precedence over `systemImage`; omitting `selectedImage` uses the default tab image. The existing SF Symbols constructor and trailing `onBack` lambda remain supported.
 
 Wrap `NativeTabs` in `NativeTabBarTint(color) { ... }` to set the selected tab icon and label tint. Color changes update the existing tab bar; `Color.Unspecified` restores the system tint. Unselected tab colors and bar appearance remain controlled by UIKit.
+
+#### Search tab
+
+`NativeSearchTab(backStack)` is a search tab with its own back stack. Its root screen declares the search field with `NativeSearchBar`.
+
+```kotlin
+val search = rememberNavBackStack(navigationConfiguration, SearchRoute)
+
+NativeTabs(
+    tabs = listOf(
+        NativeTab("Home", systemImage = "house", backStack = home),
+        NativeTab("Settings", systemImage = "gearshape", backStack = settings),
+        NativeSearchTab(search),
+    ),
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    prominentTab = 2,
+    entryProvider = entryProvider,
+) { MaterialChrome() }
+```
+
+- On iOS it is a `UISearchTab`, with the system's localized title and magnifying glass icon. `title` and `systemImage` are used on other platforms only.
+- `NativeTabs` accepts at most one search tab. Declare it last.
+- `prominentTab` is the index of the tab the tab bar emphasizes. On iOS 27+ an emphasized search tab is shown apart from the other tabs as a round button. It is ignored below iOS 27.
+- `NativeSearchTab(search, automaticallyActivatesSearch = true)` activates the search field as soon as the tab is selected on iOS 26+. Closing the search returns UIKit to the previous tab and calls `onTabSelected`. With `prominentTab = null`, iOS 27+ then emphasizes this search tab. It is ignored below iOS 26.
+- On Android, Desktop, and Web, the app draws it from `NativeNavigationScope.tabs` (`role` is `NativeTabRole.Search`) and `prominentTab`.
 
 <a id="navigation-tint"></a>
 
@@ -884,7 +910,8 @@ CI runs JVM, Android host, iOS simulator, JS, and Wasm tests and builds the Andr
 
 Known boundaries:
 
-- No runtime OS-version branches. iOS 26-only features such as tab-bar minimization, `bottomAccessory`, explicit glass effects, and search tabs are not exposed.
+- Behavior that only exists on iOS 26+ is ignored or falls back to the earlier appearance below iOS 26. The native FAB is a glass button on iOS 26+ and a filled button below. `NativeBarSubtitle` is the navigation bar subtitle on iOS 26+ and the `prompt` below. `NativeSearchTab`'s `automaticallyActivatesSearch` applies on iOS 26+ only, and `NativeTabs`' `prominentTab` on iOS 27+ only.
+- Tab-bar minimization, `bottomAccessory`, and explicit glass effects are not available yet.
 - Tabs are root-only. Switch root declarations for login/main flows; nested tabs and a navigation modal API are not supported.
 - iOS never calls `otherPlatforms`, so its `NavDisplay` transition settings and `sceneStrategy` do not apply. All entries are pushed full screens. Present dialogs and bottom sheets within screen content instead of making them navigation entries.
 - Large titles on pushed screens can overlap inline titles during interactive back when the previous large title is collapsed, as in UIKit. Prefer large titles only on stack roots.
