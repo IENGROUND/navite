@@ -151,6 +151,8 @@ internal class ModalCoordinator(
         this.onBack = onBack
         this.onSharedBack = onSharedBack
         this.animated = animated
+        // A chain shown again (its tab selected) shows its modals as they were: without animation.
+        if (visible && !this.visible) initialized = false
         this.visible = visible
         apply()
     }

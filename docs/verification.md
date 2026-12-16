@@ -126,9 +126,10 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - PR #11 리뷰 반영(`NativeNavigationScope.prominentTab` 기본값, `gradlew.bat` 줄바꿈 복원) 뒤 `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 71개, 1.0.0 멤버만 구현한 scope 컴파일 테스트 포함)와 iOS 컴파일이 통과했다. iOS 테스트와 XCUITest는 다시 실행하지 않았다(공통 인터페이스의 기본값만 바뀜).
   - iPhone 18 Pro(27.3)에서 `run-sample.sh`로 최신 예제를 띄워 검색 탭이 원형 버튼으로 따로 표시되는 것을 확인했다.
 - 2026-12-16 모달(시트, 전체 화면 커버)을 추가했다(architecture 6.11장, 7장 2026-12-16). 예제 Settings 탭에 메모 시트와 소개 커버를 넣었다. iOS 26 이상 검증은 27.x로만 했다.
-  - 라이브러리 `iosSimulatorArm64Test` 169개: iOS 27.3(iPhone 18 Pro)과 18.5(iPhone 16)에서 모두 통과했다. 새 `ModalCoordinatorTest`(16개, 가짜 `ModalPresenter`)와 `ModalUpdateTest`(9개)를 포함한다.
+  - 라이브러리 `iosSimulatorArm64Test` 170개: iOS 27.3(iPhone 18 Pro)과 18.5(iPhone 16)에서 모두 통과했다. 새 `ModalCoordinatorTest`(17개, 가짜 `ModalPresenter`)와 `ModalUpdateTest`(9개)를 포함한다.
     - 처음에는 `ModalCoordinatorTest` 전체가 "the chain must settle"로 실패했다. 테스트 프로세스에서는 UIKit present가 애니메이션 없이도 끝나지 않았다. `ModalPresenter`로 분리해 해결했다.
     - 전체 실행에서 `NativeBarApplierTest`의 해제 확인 7개가 실패했다(단독 실행은 통과). 앞선 `ModalCoordinatorTest`가 main queue를 처리한 뒤 Kotlin/Native가 Objective-C 해제를 main queue로 미뤘기 때문이다. 테스트가 GC 뒤 run loop를 돌리게 고쳤다.
+    - PR #12 리뷰 반영: 앱이 탭을 바꾸면 시트가 애니메이션 없이 다시 떴지만, 사용자가 탭을 누르면(UIKit이 먼저 탭을 바꿈) 애니메이션과 함께 떴다. 다시 보이게 된 체인은 애니메이션 없이 적용하도록 고치고 `aSheetComesBackWithoutAnimationWhenTheUserSelectsItsTab`을 추가했다. 수정 전에는 이 테스트의 마지막 present가 애니메이션이었다. XCUITest는 다시 실행하지 않았다(예제에 이 흐름이 없음).
   - XCUITest 16개(`ModalUITests` 5개 포함)
     - iOS 27.3(iPhone 17): 모두 통과했다. 처음 실행에서는 `testABackHandlerHoldsTheSheetWhileTyping`이 Compose 텍스트 필드를 `textFields`로 찾지 못해 실패했다. 좌표 탭과 `app.typeText`로 고친 뒤 통과했다.
     - iOS 18.5(iPhone 16): 첫 전체 실행은 15개 통과, `testSwipingTheSheetDownPopsItAndACancelledSwipeKeepsIt` 1개가 실패했다. '도장 1개' 확인 직후 접근성 트리에서 시트 내비게이션 바를 찾지 못했다. 같은 구간에 `simctl` 스크린샷도 23초 멈췄다. 그 테스트 단독 실행, `ModalUITests` 재실행(5개), 두 번째 전체 실행(16개)은 모두 통과했다.

@@ -563,4 +563,41 @@ class ModalCoordinatorTest {
         assertEquals(listOf("present", "dismiss without animation", "present without animation"), presenter.log)
         assertEquals(listOf("home", "hidden", "sheet"), home.toList())
     }
+
+    @Test
+    fun aSheetComesBackWithoutAnimationWhenTheUserSelectsItsTab() {
+        val selected = mutableIntStateOf(0)
+        val home = mutableStateListOf("home")
+        val root = NativeNavigationRootController(
+            content = {
+                NativeTabs(
+                    tabs = listOf(NativeTab("Home", "house", home), NativeTab("Settings", "gearshape", listOf("settings"))),
+                    selectedTab = selected.intValue,
+                    onTabSelected = { selected.intValue = it },
+                    entryProvider = ::entry,
+                ) {}
+            },
+            restoredState = null,
+            stateVersion = 0,
+            modalPresenter = presenter,
+        )
+        window(root)
+        val tabs = assertIs<UITabBarController>(root.childViewControllers.single())
+        spin()
+        home += "sheet"
+        Snapshot.sendApplyNotifications()
+        val base = assertIs<UINavigationController>(tabs.selectedViewController)
+        awaitUIKit("the sheet must be presented") { presenter.top != null }
+        selected.intValue = 1
+        Snapshot.sendApplyNotifications()
+        awaitUIKit("the sheet must leave with its tab") { presenter.top == null }
+        spin()
+
+        // A user's tap: UIKit selects the tab first, then the app's state follows (onTabSelected).
+        tabs.selectedViewController = base
+        selected.intValue = 0
+        Snapshot.sendApplyNotifications()
+        awaitUIKit("the sheet must come back with its tab") { presenter.top != null }
+        assertEquals(listOf("present", "dismiss without animation", "present without animation"), presenter.log)
+    }
 }
