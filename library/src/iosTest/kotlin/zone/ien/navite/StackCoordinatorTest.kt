@@ -19,6 +19,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import androidx.navigation3.runtime.NavEntry
+import platform.UIKit.UITab
 import platform.UIKit.UITabBar
 import platform.UIKit.UITabBarController
 import platform.UIKit.UITabBarItem
@@ -66,15 +67,15 @@ class StackCoordinatorTest {
 
         update("Home", "gearshape", 3)
         val tabs = assertIs<UITabBarController>(controller.childViewControllers.single())
-        val homeTab = assertIs<UINavigationController>(tabs.viewControllers!!.first())
-        assertEquals("3", homeTab.tabBarItem.badgeValue)
+        val homeTab = assertIs<UITab>(tabs.tabs.first())
+        assertEquals("3", homeTab.badgeValue)
 
         update("Today", "gearshape.fill", null)
-        assertEquals("Today", homeTab.tabBarItem.title)
-        assertEquals("3", homeTab.tabBarItem.badgeValue)
+        assertEquals("Today", homeTab.title)
+        assertEquals("3", homeTab.badgeValue)
 
         update("Today", "gearshape.fill", 0)
-        assertNull(homeTab.tabBarItem.badgeValue)
+        assertNull(homeTab.badgeValue)
     }
 
     @Test
@@ -101,7 +102,7 @@ class StackCoordinatorTest {
         controller.loadViewIfNeeded()
         val child = controller.childViewControllers.single()
         val navigation = if (tabs) {
-            assertIs<UINavigationController>(assertIs<UITabBarController>(child).viewControllers!!.single())
+            assertIs<UINavigationController>(assertIs<UITabBarController>(child).selectedViewController)
         } else assertIs<UINavigationController>(child)
         val systemTint = UIViewController().view.tintColor
         for ((color, expected) in listOf(
@@ -132,9 +133,13 @@ class StackCoordinatorTest {
         }
         controller.loadViewIfNeeded()
         val tabs = assertIs<UITabBarController>(controller.childViewControllers.single())
-        val item = assertIs<UINavigationController>(tabs.viewControllers!!.single()).tabBarItem
-        val image = assertNotNull(item.image)
-        val selected = assertNotNull(item.selectedImage)
+        val tab = assertIs<UITab>(tabs.tabs.single())
+        val image = assertNotNull(tab.image)
+        // UITab.selectedImage arrived in iOS 26.1; below, the tab's view controller's bar item carries it.
+        val selected = assertNotNull(
+            if (isIos26_1) tab.selectedImage
+            else assertIs<UINavigationController>(tabs.selectedViewController).tabBarItem.selectedImage,
+        )
         assertNotSame(image, selected)
         assertEquals(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate, image.renderingMode)
         assertEquals(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate, selected.renderingMode)

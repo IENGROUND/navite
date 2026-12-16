@@ -7,7 +7,6 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
-import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIGraphicsImageRenderer
 import platform.UIKit.UIButton
 import platform.UIKit.UIButtonTypeSystem
@@ -97,10 +96,12 @@ internal class NativeBarApplier(private val controller: UIViewController) {
         val searchController = searchController ?: UISearchController(searchResultsController = null).also {
             it.searchResultsUpdater = searchUpdater
             it.obscuresBackgroundDuringPresentation = false
+            val revealsSearchBar = controller.viewIfLoaded?.window != null && contentAtTop()
             item.searchController = it
             item.hidesSearchBarWhenScrolling = true
             controller.definesPresentationContext = true
             searchController = it
+            if (revealsSearchBar) revealSearchBar()
         }
         val bar = searchController.searchBar
         if (bar.placeholder != search.placeholder) bar.placeholder = search.placeholder
@@ -108,17 +109,29 @@ internal class NativeBarApplier(private val controller: UIViewController) {
         if (bar.text.orEmpty() != search.query) bar.text = search.query
     }
 
+    /** Whether the screen's content is at its top: set by the screen. */
+    var contentAtTop: () -> Boolean = { true }
+
+    /** Lays the top bar out as for content that does not scroll ([ScrollProxy.layoutTopBarAtTop]): set by the screen. */
+    var layoutTopBarAtTop: (layout: () -> Unit) -> Unit = { it() }
+
+    /**
+     * A search bar attached to a screen already on screen (e.g. the root of a tab selected after
+     * launch, whose content composes once it appears): iOS 18 adds it below the large title but,
+     * the content being scrollable, leaves it scrolled away. Attached before, it starts shown. Show
+     * it the same way: the content was at its top.
+     */
+    private fun revealSearchBar() {
+        val navigation = controller.navigationController ?: return
+        layoutTopBarAtTop { navigation.view.layoutIfNeeded() }
+    }
+
     private var latestSubtitle: String? = null
 
     fun applySubtitle(text: String?) {
         if (latestSubtitle == text) return
         latestSubtitle = text
-        val item = controller.navigationItem
-        if (NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion >= 26 }) {
-            item.subtitle = text
-        } else {
-            item.prompt = text
-        }
+        controller.navigationItem.setSubtitleOrPrompt(text)
     }
 
     private class LeadingTextItem {
@@ -132,11 +145,7 @@ internal class NativeBarApplier(private val controller: UIViewController) {
             accessibilityTraits = UIAccessibilityTraitStaticText
         }
         private val widthConstraint = view.widthAnchor.constraintEqualToConstant(0.0).apply { active = true }
-        val item = UIBarButtonItem(customView = view).apply {
-            if (NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion >= 26 }) {
-                hidesSharedBackground = true
-            }
-        }
+        val item = UIBarButtonItem(customView = view).apply { hideSharedBackgroundIfAvailable() }
 
         fun update(text: String, width: Float, accessibilityLabel: String?) {
             if (view.text != text) view.text = text

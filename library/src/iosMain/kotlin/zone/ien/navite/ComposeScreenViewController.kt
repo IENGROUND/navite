@@ -30,6 +30,7 @@ import platform.CoreGraphics.CGRectMake
 import platform.UIKit.NSDirectionalRectEdgeAll
 import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UITabBar
+import platform.UIKit.UITabBarController
 import platform.UIKit.UITabBarItem
 import platform.UIKit.UINavigationItemLargeTitleDisplayMode
 import platform.UIKit.UITransitionContextFromViewControllerKey
@@ -177,7 +178,8 @@ internal class ComposeScreenController(
                 this
             }
             val originalInsets = tabBarScreen?.additionalSafeAreaInsets
-            var transitionTabBar: UITabBar? = null
+            var transitionTabBar: UIView? = null
+            var transitionTabs: UITabBarController? = null
             // The preview moves with the destination view. It needs no alongside animation.
             UIView.performWithoutAnimation {
                 val viewportSize = navigation.view.bounds.useContents { size.width to size.height }
@@ -201,12 +203,21 @@ internal class ComposeScreenController(
                             val (width, height) = viewportSize
                             CGRectMake((width - size.width) / 2.0, height - size.height, size.width, size.height)
                         }
-                        transitionTabBar = bar.transitionCopy(frame)?.also { preview ->
+                        // A standalone UITabBar of copied items lays every tab out in one group:
+                        // a tab shown apart needs a tab bar controller's layout.
+                        if (tabs.showsTabApart) {
+                            transitionTabs = tabBarPreview(tabs, frame)
+                            transitionTabBar = transitionTabs?.view
+                        } else {
+                            transitionTabBar = bar.transitionCopy(frame)
+                        }
+                        transitionTabBar?.let { preview ->
                             if (!tabs.tabBarHidden) {
                                 tabs.setTabBarHidden(true, animated = false)
                                 tabs.view.layoutIfNeeded()
                             }
                             viewport.addSubview(preview)
+                            preview.layoutIfNeeded()
                         }
                     }
                 }
@@ -233,6 +244,7 @@ internal class ComposeScreenController(
                             tabBarScreen.additionalSafeAreaInsets = originalInsets
                         }
                         transitionTabBar?.removeFromSuperview()
+                        transitionTabs = null
                         if (tabs.selectedViewController == navigation && !tabs.tabBarHidden) {
                             tabBarScreen?.visibleTabBarLayout = null
                         }
@@ -311,6 +323,8 @@ internal class ComposeScreenController(
         barState.searchListener = bar::applySearch
         barState.subtitleListener = bar::applySubtitle
         barState.leadingLabelListener = bar::applyLeadingLabel
+        bar.contentAtTop = { proxy.isAtTop }
+        bar.layoutTopBarAtTop = proxy::layoutTopBarAtTop
     }
 
     override fun loadView() {

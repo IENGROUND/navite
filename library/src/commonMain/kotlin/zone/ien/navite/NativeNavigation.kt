@@ -45,15 +45,33 @@ internal val LocalNativeTabBarTint = staticCompositionLocalOf { Color.Unspecifie
  * @param onBack called once per screen popped in this tab. It must remove the last entry of
  *   [backStack], as `NavDisplay`'s `onBack` does.
  */
-public class NativeTab<T : Any>(
+public class NativeTab<T : Any> internal constructor(
     public val title: String,
-    public val systemImage: String = "",
+    public val systemImage: String,
     public val backStack: List<T>,
     public val image: Painter?,
-    public val selectedImage: Painter? = null,
+    public val selectedImage: Painter?,
     public val badgeCount: Int?,
-    public val onBack: () -> Unit = { (backStack as? MutableList<T>)?.removeLastOrNull() },
+    public val onBack: () -> Unit,
+    /** [NativeTabRole.Search] for a tab made with [NativeSearchTab]. */
+    public val role: NativeTabRole,
+    /** [NativeSearchTab]'s `automaticallyActivatesSearch`; `false` for other tabs. */
+    public val automaticallyActivatesSearch: Boolean,
 ) {
+    public constructor(
+        title: String,
+        systemImage: String = "",
+        backStack: List<T>,
+        image: Painter?,
+        selectedImage: Painter? = null,
+        badgeCount: Int?,
+        onBack: () -> Unit = { (backStack as? MutableList<T>)?.removeLastOrNull() },
+    ) : this(
+        title, systemImage, backStack, image, selectedImage, badgeCount, onBack,
+        role = NativeTabRole.Default,
+        automaticallyActivatesSearch = false,
+    )
+
     public constructor(
         title: String,
         systemImage: String = "",
@@ -70,6 +88,55 @@ public class NativeTab<T : Any>(
         onBack: () -> Unit = { (backStack as? MutableList<T>)?.removeLastOrNull() },
     ) : this(title, systemImage, backStack, image = null, selectedImage = null, onBack = onBack)
 }
+
+/** What a [NativeTab] is for. */
+public enum class NativeTabRole {
+    /** An ordinary tab. */
+    Default,
+
+    /** The search tab, made with [NativeSearchTab]. */
+    Search,
+}
+
+/**
+ * The search tab of [NativeTabs], with its own back stack like any other tab. Its root screen
+ * declares the search field with [NativeSearchBar]. At most one tab of [NativeTabs] can be a
+ * search tab; declare it last.
+ *
+ * - **iOS**: a `UISearchTab`, with the system's localized title and magnifying glass icon
+ *   ([title] and [systemImage] are not used), at the trailing end of the tab bar. To show it
+ *   apart from the other tabs as a round button, make it [NativeTabs]' `prominentTab` (iOS 27
+ *   and later) or turn on [automaticallyActivatesSearch].
+ * - **Other platforms**: one of [NativeNavigationScope.tabs] with [NativeTab.role]
+ *   [NativeTabRole.Search]; the app draws it like its other tabs.
+ *
+ * @param title tab title on platforms other than iOS.
+ * @param systemImage SF Symbol name on platforms other than iOS (e.g. for the app's own mapping).
+ * @param automaticallyActivatesSearch iOS 26 and later only (ignored below): selecting the tab
+ *   activates its search field, and cancelling the search returns to the previously selected tab
+ *   (reported through [NativeTabs]' `onTabSelected`). On iOS 27 and later the tab bar then also
+ *   shows the search tab apart, unless [NativeTabs]' `prominentTab` names another tab.
+ * @param onBack called once per screen popped in this tab. It must remove the last entry of
+ *   [backStack].
+ */
+public fun <T : Any> NativeSearchTab(
+    backStack: List<T>,
+    title: String = "Search",
+    systemImage: String = "magnifyingglass",
+    badgeCount: Int? = null,
+    automaticallyActivatesSearch: Boolean = false,
+    onBack: () -> Unit = { (backStack as? MutableList<T>)?.removeLastOrNull() },
+): NativeTab<T> = NativeTab(
+    title = title,
+    systemImage = systemImage,
+    backStack = backStack,
+    image = null,
+    selectedImage = null,
+    badgeCount = badgeCount,
+    onBack = onBack,
+    role = NativeTabRole.Search,
+    automaticallyActivatesSearch = automaticallyActivatesSearch,
+)
 
 /**
  * A navigation stack for [backStack], declared once in common code. Parameters mirror
@@ -149,7 +216,58 @@ public fun <T : Any> NativeStack(
  * @param sharedBackStack screens shown over the selected tab, shared by every tab.
  * @param onSharedBack called once per popped shared screen. It must remove the last entry of
  *   [sharedBackStack].
+ * @param prominentTab index in [tabs] of the tab the tab bar emphasizes, or `null`. iOS 27 and
+ *   later only (ignored below): UIKit's `prominentTabIdentifier`. A [NativeSearchTab] is then
+ *   shown apart from the other tabs as a round button. `null` leaves it to UIKit, which
+ *   emphasizes a search tab whose `automaticallyActivatesSearch` is on. Other platforms receive
+ *   it as [NativeNavigationScope.prominentTab].
  */
+@Composable
+public fun <T : Any> NativeTabs(
+    tabs: List<NativeTab<T>>,
+    selectedTab: Int,
+    onTabSelected: (Int) -> Unit,
+    sharedBackStack: List<T> = emptyList(),
+    onSharedBack: () -> Unit = { (sharedBackStack as? MutableList<T>)?.removeLastOrNull() },
+    prominentTab: Int? = null,
+    entryDecorators: List<NavEntryDecorator<T>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+    entryProvider: (key: T) -> NavEntry<T>,
+    otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,
+) {
+    requireValidTabs(tabs, prominentTab)
+    // One rememberDecoratedNavEntries per back stack, as Navigation 3 requires for multiple
+    // stacks: the entries of an unselected tab stay in their back stack, so their state is kept.
+    val decorators = rememberFramedDecorators(entryDecorators)
+    val entriesPerTab = tabs.mapIndexed { index, tab ->
+        key(index) { rememberDecoratedNavEntries(tab.backStack, decorators, entryProvider) }
+    }
+    val sharedEntries = rememberDecoratedNavEntries(sharedBackStack, decorators, entryProvider)
+    val host = LocalNativeNavigationHost.current
+    if (host != null) {
+        host.Tabs(tabs, entriesPerTab, selectedTab, onTabSelected, sharedEntries, onSharedBack, prominentTab)
+    } else {
+        checkWithoutNativeNavigation("NativeTabs")
+        val index = selectedTab.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        OtherPlatformNavigation(
+            tabEntries = entriesPerTab.getOrElse(index) { emptyList() },
+            sharedEntries = sharedEntries,
+            onBack = if (sharedEntries.isNotEmpty()) onSharedBack else tabs.getOrNull(index)?.onBack ?: {},
+            tabs = tabs,
+            selectedTab = index,
+            onTabSelected = onTabSelected,
+            prominentTab = prominentTab,
+            content = otherPlatforms,
+        )
+    }
+}
+
+internal fun requireValidTabs(tabs: List<NativeTab<*>>, prominentTab: Int?) {
+    require(tabs.count { it.role == NativeTabRole.Search } <= 1) { "NativeTabs supports at most one NativeSearchTab" }
+    require(prominentTab == null || prominentTab in tabs.indices) { "prominentTab $prominentTab is not an index of tabs" }
+}
+
+/** [NativeTabs] as released before `prominentTab`, kept for binary compatibility. */
+@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun <T : Any> NativeTabs(
     tabs: List<NativeTab<T>>,
@@ -161,29 +279,17 @@ public fun <T : Any> NativeTabs(
     entryProvider: (key: T) -> NavEntry<T>,
     otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,
 ) {
-    // One rememberDecoratedNavEntries per back stack, as Navigation 3 requires for multiple
-    // stacks: the entries of an unselected tab stay in their back stack, so their state is kept.
-    val decorators = rememberFramedDecorators(entryDecorators)
-    val entriesPerTab = tabs.mapIndexed { index, tab ->
-        key(index) { rememberDecoratedNavEntries(tab.backStack, decorators, entryProvider) }
-    }
-    val sharedEntries = rememberDecoratedNavEntries(sharedBackStack, decorators, entryProvider)
-    val host = LocalNativeNavigationHost.current
-    if (host != null) {
-        host.Tabs(tabs, entriesPerTab, selectedTab, onTabSelected, sharedEntries, onSharedBack)
-    } else {
-        checkWithoutNativeNavigation("NativeTabs")
-        val index = selectedTab.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
-        OtherPlatformNavigation(
-            tabEntries = entriesPerTab.getOrElse(index) { emptyList() },
-            sharedEntries = sharedEntries,
-            onBack = if (sharedEntries.isNotEmpty()) onSharedBack else tabs.getOrNull(index)?.onBack ?: {},
-            tabs = tabs,
-            selectedTab = index,
-            onTabSelected = onTabSelected,
-            content = otherPlatforms,
-        )
-    }
+    NativeTabs(
+        tabs = tabs,
+        selectedTab = selectedTab,
+        onTabSelected = onTabSelected,
+        sharedBackStack = sharedBackStack,
+        onSharedBack = onSharedBack,
+        prominentTab = null,
+        entryDecorators = entryDecorators,
+        entryProvider = entryProvider,
+        otherPlatforms = otherPlatforms,
+    )
 }
 
 /**
@@ -275,6 +381,9 @@ public interface NativeNavigationScope<T : Any> {
     /** Selects a tab: [NativeTabs]' `onTabSelected`. */
     public val onTabSelected: (Int) -> Unit
 
+    /** [NativeTabs]' `prominentTab`: index in [tabs] of the tab to emphasize, or `null`. */
+    public val prominentTab: Int?
+
     /**
      * Whether to show the tab bar: there are [tabs], no shared screen is shown, and no screen
      * pushed on the selected tab has [nativeScreen] `hidesTabBar` (UIKit's
@@ -292,10 +401,11 @@ private fun <T : Any> OtherPlatformNavigation(
     tabs: List<NativeTab<T>>,
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
+    prominentTab: Int? = null,
     content: @Composable NativeNavigationScope<T>.() -> Unit,
 ) {
     val bar = remember { NativeBarState() }
-    val scope = OtherPlatformScope(tabEntries, sharedEntries, onBack, tabs, selectedTab, onTabSelected, bar)
+    val scope = OtherPlatformScope(tabEntries, sharedEntries, onBack, tabs, selectedTab, onTabSelected, bar, prominentTab)
     ProvideNativeBarState(bar) { scope.content() }
 }
 
@@ -308,6 +418,7 @@ internal class OtherPlatformScope<T : Any>(
     override val selectedTab: Int,
     override val onTabSelected: (Int) -> Unit,
     private val bar: NativeBarState,
+    override val prominentTab: Int? = null,
 ) : NativeNavigationScope<T> {
     override val entries: List<NavEntry<T>> = if (sharedEntries.isEmpty()) tabEntries else tabEntries + sharedEntries
     override val canGoBack: Boolean get() = entries.size > 1
@@ -338,6 +449,7 @@ internal interface NativeNavigationHost {
         onTabSelected: (Int) -> Unit,
         sharedEntries: List<NavEntry<*>>,
         onSharedBack: () -> Unit,
+        prominentTab: Int?,
     )
 }
 

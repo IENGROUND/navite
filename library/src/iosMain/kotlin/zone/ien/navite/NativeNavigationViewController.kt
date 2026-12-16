@@ -36,7 +36,9 @@ import platform.UIKit.UIScreen
 import platform.UIKit.UINavigationController
 import platform.UIKit.UITabBarController
 import platform.UIKit.UITabBarControllerDelegateProtocol
-import platform.UIKit.UITabBarItem
+import platform.UIKit.UISearchTab
+import platform.UIKit.UITab
+import platform.UIKit.UITabPlacementPinned
 import platform.UIKit.UIView
 import platform.UIKit.UIViewAutoresizingFlexibleHeight
 import platform.UIKit.UIViewAutoresizingFlexibleWidth
@@ -185,6 +187,7 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         onTabSelected: (Int) -> Unit,
         sharedEntries: List<NavEntry<*>>,
         onSharedBack: () -> Unit,
+        prominentTab: Int?,
     ) {
         val declaration = rememberRootDeclaration(root)
         val currentOnTabSelected by rememberUpdatedState(onTabSelected)
@@ -197,6 +200,7 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
                 TabState(
                     tab.title, tab.systemImage, entriesPerTab[index], tab.onBack,
                     rememberNativeTabImage(tab.image), rememberNativeTabImage(tab.selectedImage), tab.badgeCount,
+                    tab.role, tab.automaticallyActivatesSearch,
                 )
             }
         }
@@ -209,6 +213,7 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
                 onTabSelected = { currentOnTabSelected(it) },
                 shared = SharedState(sharedEntries) { currentOnSharedBack() },
                 tint = tint,
+                prominentTab = prominentTab,
             )
             root.updateTint(navigationTint)
         }
@@ -240,6 +245,8 @@ internal class TabState(
     val image: UIImage? = null,
     val selectedImage: UIImage? = null,
     val badgeCount: Int? = null,
+    val role: NativeTabRole = NativeTabRole.Default,
+    val automaticallyActivatesSearch: Boolean = false,
 )
 
 private data class TabAppearance(
@@ -294,13 +301,11 @@ internal class NativeNavigationRootController(
         val platformDefault = defaultTint
         val tint = if (color == Color.Unspecified) platformDefault else color.toUIColor()
         if (view.tintColor != tint) view.tintColor = tint
-        val navigationControllers = when (val current = layout?.controller) {
-            is UINavigationController -> listOf(current)
-            is UITabBarController -> current.viewControllers.orEmpty().filterIsInstance<UINavigationController>()
-            else -> emptyList()
-        }
-        navigationControllers.forEach { navigation ->
-            if (navigation.view.tintColor != tint) navigation.view.tintColor = tint
+        layout?.navigationControllers.orEmpty().forEach { navigation ->
+            // Only a loaded view: loading an unselected tab's view before it is on screen makes
+            // iOS 18 lay its navigation bar out inline, so its large title starts collapsed. The
+            // view inherits this root's tint once the tab shows it. The bars load no view.
+            navigation.viewIfLoaded?.let { if (it.tintColor != tint) it.tintColor = tint }
             if (navigation.navigationBar.tintColor != tint) navigation.navigationBar.tintColor = tint
             if (navigation.toolbar.tintColor != tint) navigation.toolbar.tintColor = tint
         }
@@ -406,12 +411,16 @@ internal class NativeNavigationRootController(
         onTabSelected: (Int) -> Unit,
         shared: SharedState,
         tint: Color = Color.Unspecified,
+        prominentTab: Int? = null,
     ) {
         val current = layout as? TabsLayout
         if (current != null && current.declaration === declaration) {
-            current.update(tabs, selectedTab, onTabSelected, shared, tint)
+            current.update(tabs, selectedTab, onTabSelected, shared, tint, prominentTab)
         } else {
-            show(TabsLayout(declaration, leases, titleImages, systemTheme).also { it.update(tabs, selectedTab, onTabSelected, shared, tint) })
+            show(
+                TabsLayout(declaration, leases, titleImages, systemTheme)
+                    .also { it.update(tabs, selectedTab, onTabSelected, shared, tint, prominentTab) },
+            )
         }
     }
 
@@ -473,6 +482,9 @@ private sealed interface RootLayout {
     val declaration: Any
     val controller: UIViewController
 
+    /** The stacks of this hierarchy (one per tab). */
+    val navigationControllers: List<UINavigationController>
+
     /** Off screen for good: removes every screen, so its entry content leaves composition. */
     fun dispose()
 }
@@ -485,6 +497,7 @@ private class StackLayout(
 ) : RootLayout {
     private val stack = StackCoordinator(UINavigationController(), leases, titleImages, systemTheme = systemTheme)
     override val controller: UIViewController get() = stack.navigationController
+    override val navigationControllers: List<UINavigationController> get() = listOf(stack.navigationController)
 
     fun update(entries: List<NavEntry<*>>, onBack: () -> Unit) = stack.update(entries, onBack)
 
@@ -500,17 +513,30 @@ private class TabsLayout(
     private val tabBarController = UITabBarController()
     private val defaultTint = tabBarController.tabBar.tintColor
     override val controller: UIViewController get() = tabBarController
+    override val navigationControllers: List<UINavigationController> get() = stacks.map { it.navigationController }
 
     private var stacks: List<StackCoordinator> = emptyList()
-    private var items: List<TabAppearance> = emptyList()
+
+    /** One `UITab` per stack (`UISearchTab` for [NativeTabRole.Search]), in the app's order. */
+    private var uiTabs: List<UITab> = emptyList()
+    private var roles: List<NativeTabRole> = emptyList()
+    private var items: List<TabAppearance?> = emptyList()
     private var onTabSelected: (Int) -> Unit = {}
+
+    /** The app's selected tab, as of the last [update]. */
+    private var appSelectedTab = -1
 
     private val delegate = object : NSObject(), UITabBarControllerDelegateProtocol {
         override fun tabBarController(
             tabBarController: UITabBarController,
-            didSelectViewController: UIViewController,
+            didSelectTab: UITab,
+            previousTab: UITab?,
         ) {
-            onTabSelected(tabBarController.selectedIndex.toInt())
+            val index = uiTabs.indexOfFirst { it == didSelectTab }
+            // UIKit also reports the tab it shows at launch and, on iOS 18, the tab the app
+            // selects: the app already has that one.
+            if (index < 0 || index == appSelectedTab) return
+            onTabSelected(index)
             Snapshot.sendApplyNotifications()
         }
     }
@@ -520,43 +546,58 @@ private class TabsLayout(
         tabBarController.delegate = delegate
     }
 
-    fun update(tabs: List<TabState>, selectedTab: Int, onTabSelected: (Int) -> Unit, shared: SharedState, tint: Color) {
+    fun update(
+        tabs: List<TabState>,
+        selectedTab: Int,
+        onTabSelected: (Int) -> Unit,
+        shared: SharedState,
+        tint: Color,
+        prominentTab: Int? = null,
+    ) {
         tabBarController.tabBar.tintColor = if (tint == Color.Unspecified) defaultTint else tint.toUIColor()
         this.onTabSelected = onTabSelected
-        if (stacks.size != tabs.size) {
+        appSelectedTab = selectedTab
+        val newRoles = tabs.map { it.role }
+        val rebuilt = roles != newRoles
+        if (rebuilt) {
             stacks.forEach { it.dispose() }
             stacks = tabs.map { StackCoordinator(UINavigationController(), leases, titleImages, systemTheme = systemTheme) }
-            tabBarController.setViewControllers(stacks.map { it.navigationController }, animated = false)
-            items = emptyList()
+            uiTabs = stacks.mapIndexed { index, stack -> createTab(index, newRoles[index], stack.navigationController) }
+            roles = newRoles
+            items = List(tabs.size) { null }
+            tabBarController.setTabs(uiTabs, animated = false)
         }
-        val newItems = tabs.map { TabAppearance(it.title, it.systemImage, it.image, it.selectedImage) }
-        if (newItems != items) {
-            stacks.forEachIndexed { index, stack ->
-                val appearance = newItems[index]
-                if (appearance == items.getOrNull(index)) return@forEachIndexed
-                val navigation = stack.navigationController
-                val badge = navigation.tabBarItem.badgeValue
-                navigation.tabBarItem = UITabBarItem(
-                    title = appearance.title,
-                    image = appearance.image ?: UIImage.systemImageNamed(appearance.systemImage),
-                    selectedImage = appearance.selectedImage,
-                ).apply { badgeValue = badge }
+        tabs.forEachIndexed { index, tab ->
+            val uiTab = uiTabs[index]
+            if (uiTab is UISearchTab) {
+                // The system's localized title and icon.
+                uiTab.setAutomaticallyActivatesSearchIfAvailable(tab.automaticallyActivatesSearch)
+            } else {
+                val appearance = TabAppearance(tab.title, tab.systemImage, tab.image, tab.selectedImage)
+                val previous = items[index]
+                if (appearance != previous) {
+                    uiTab.title = appearance.title
+                    uiTab.image = appearance.image ?: UIImage.systemImageNamed(appearance.systemImage)
+                    // Without one, UIKit derives the selected image (e.g. the .fill variant of an SF Symbol).
+                    if (appearance.selectedImage != previous?.selectedImage) {
+                        uiTab.setSelectedImage(appearance.selectedImage, stacks[index].navigationController)
+                    }
+                    items = items.toMutableList().also { it[index] = appearance }
+                }
             }
-            items = newItems
+            tab.badgeCount?.let { count ->
+                val badge = count.takeIf { it > 0 }?.toString()
+                if (uiTab.badgeValue != badge) uiTab.badgeValue = badge
+            }
         }
+        tabBarController.setProminentTabIfAvailable(prominentTab?.let(uiTabs::getOrNull), animated = !rebuilt)
         // The shared screens sit on the selected tab. Only a tab that stays on screen animates:
         // when the app selects another tab while shared screens are shown, they leave the
         // previous tab and appear on the new one without a push or pop animation.
-        val showing = tabBarController.selectedIndex.toInt()
+        val showing = uiTabs.indexOfFirst { it == tabBarController.selectedTab }
         val selected = if (selectedTab in tabs.indices) selectedTab else showing
         tabs.forEachIndexed { index, tab ->
-            val stack = stacks[index]
-            tab.badgeCount?.let { count ->
-                val item = stack.navigationController.tabBarItem
-                val badge = count.takeIf { it > 0 }?.toString()
-                if (item.badgeValue != badge) item.badgeValue = badge
-            }
-            stack.update(
+            stacks[index].update(
                 entries = tab.entries,
                 onBack = tab.onBack,
                 shared = if (index == selected) shared.entries else emptyList(),
@@ -565,7 +606,7 @@ private class TabsLayout(
             )
         }
         if (selectedTab in tabs.indices && showing != selectedTab) {
-            tabBarController.selectedIndex = selectedTab.toULong()
+            tabBarController.selectedTab = uiTabs[selectedTab]
         }
     }
 
@@ -574,4 +615,21 @@ private class TabsLayout(
         stacks.forEach { it.dispose() }
         stacks = emptyList()
     }
+}
+
+/**
+ * The tab of one stack. The provider only captures the navigation controller (`UIViewController.tab`
+ * is weak), so the tab does not keep this layout alive.
+ */
+private fun createTab(index: Int, role: NativeTabRole, navigation: UINavigationController): UITab = when (role) {
+    // Kept in the tab bar (pinned) rather than in a group or the sidebar.
+    NativeTabRole.Search -> UISearchTab(viewControllerProvider = { navigation }).apply {
+        preferredPlacement = UITabPlacementPinned
+    }
+    NativeTabRole.Default -> UITab(
+        title = "",
+        image = null,
+        identifier = "zone.ien.navite.tab.$index",
+        viewControllerProvider = { navigation },
+    )
 }

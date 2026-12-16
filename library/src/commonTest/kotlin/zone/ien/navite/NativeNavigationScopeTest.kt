@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.navigation3.runtime.NavEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -27,6 +28,50 @@ class NativeNavigationScopeTest {
         assertNull(legacy.image)
         legacy.onBack()
         assertEquals(1, pops)
+    }
+
+    @Test
+    fun searchTabHasTheSearchRoleAndItsDefaults() {
+        val stack = mutableListOf("search", "result")
+        val search = NativeSearchTab(stack)
+        assertEquals(NativeTabRole.Search, search.role)
+        assertEquals("Search", search.title)
+        assertEquals("magnifyingglass", search.systemImage)
+        assertNull(search.image)
+        assertNull(search.badgeCount)
+        assertFalse(search.automaticallyActivatesSearch)
+        search.onBack()
+        assertEquals(listOf("search"), stack)
+        assertTrue(NativeSearchTab(stack, automaticallyActivatesSearch = true).automaticallyActivatesSearch)
+        assertEquals(NativeTabRole.Default, NativeTab("Home", "house", listOf("home")).role)
+        assertFalse(NativeTab("Home", "house", listOf("home")).automaticallyActivatesSearch)
+    }
+
+    @Test
+    fun tabsAllowOneSearchTabAndAProminentTabAmongThem() {
+        val home = NativeTab("Home", "house", listOf("home"))
+        val search = NativeSearchTab(listOf("search"))
+        requireValidTabs(listOf(home, search), prominentTab = null)
+        requireValidTabs(listOf(home, search), prominentTab = 1)
+        assertFailsWith<IllegalArgumentException> { requireValidTabs(listOf(search, home, search), null) }
+        assertFailsWith<IllegalArgumentException> { requireValidTabs(listOf(home, search), prominentTab = 2) }
+        assertFailsWith<IllegalArgumentException> { requireValidTabs(listOf(home, search), prominentTab = -1) }
+    }
+
+    @Test
+    fun prominentTabReachesTheScope() {
+        assertNull(scope(listOf(entry("home")), tabs).prominentTab)
+        val scope = OtherPlatformScope(
+            tabEntries = listOf(entry("home")),
+            sharedEntries = emptyList(),
+            onBack = {},
+            tabs = tabs,
+            selectedTab = 0,
+            onTabSelected = {},
+            bar = NativeBarState(),
+            prominentTab = 0,
+        )
+        assertEquals(0, scope.prominentTab)
     }
 
     private fun entry(key: String, title: String? = null, hidesTabBar: Boolean = false) =
