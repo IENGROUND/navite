@@ -121,6 +121,7 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
     - `TabsLayoutTest`의 두 수정(탭 뷰 미리 로드 안 함, 앱이 고른 탭 무시)과 `SearchBarTest`의 수정(`layoutTopBarAtTop`)은 각각 되돌리면 18.5에서 실패하는 것을 확인했다.
     - iOS 18.5 테스트 환경에서는 아직 보이지 않은 탭으로 코드에서 전환하면 전환 코디네이터가 끝나지 않는 경우가 있다(순수 UIKit도 같음). 테스트는 이 경로에 기대지 않는다.
   - Gradle: `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 70개), 예제 Android·Desktop 빌드가 통과했다.
+  - PR #11 리뷰 반영(`NativeNavigationScope.prominentTab` 기본값, `gradlew.bat` 줄바꿈 복원) 뒤 `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 71개, 1.0.0 멤버만 구현한 scope 컴파일 테스트 포함)와 iOS 컴파일이 통과했다. iOS 테스트와 XCUITest는 다시 실행하지 않았다(공통 인터페이스의 기본값만 바뀜).
   - iPhone 18 Pro(27.3)에서 `run-sample.sh`로 최신 예제를 띄워 검색 탭이 원형 버튼으로 따로 표시되는 것을 확인했다.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 

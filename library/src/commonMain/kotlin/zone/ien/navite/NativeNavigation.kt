@@ -381,8 +381,11 @@ public interface NativeNavigationScope<T : Any> {
     /** Selects a tab: [NativeTabs]' `onTabSelected`. */
     public val onTabSelected: (Int) -> Unit
 
-    /** [NativeTabs]' `prominentTab`: index in [tabs] of the tab to emphasize, or `null`. */
-    public val prominentTab: Int?
+    /**
+     * [NativeTabs]' `prominentTab`: index in [tabs] of the tab to emphasize, or `null`. Defaults to
+     * `null` so that implementations written before it keep compiling.
+     */
+    public val prominentTab: Int? get() = null
 
     /**
      * Whether to show the tab bar: there are [tabs], no shared screen is shown, and no screen

@@ -74,6 +74,31 @@ class NativeNavigationScopeTest {
         assertEquals(0, scope.prominentTab)
     }
 
+    @Test
+    fun scopeImplementedAgainstOneZeroZeroStillCompiles() {
+        assertNull(OneZeroZeroScope().prominentTab)
+    }
+
+    /** Implements only the members of 1.0.0, as an app's preview fake may. */
+    private class OneZeroZeroScope : NativeNavigationScope<String> {
+        override val entries: List<NavEntry<String>> = emptyList()
+        override val tabEntries: List<NavEntry<String>> = emptyList()
+        override val sharedEntries: List<NavEntry<String>> = emptyList()
+        override val onBack: () -> Unit = {}
+        override val canGoBack: Boolean = false
+        override val title: String? = null
+        override val largeTitle: Boolean = false
+        override val titleImage: (@Composable () -> Painter)? = null
+        override val leading: List<NativeBarButton> = emptyList()
+        override val trailing: List<NativeBarButton> = emptyList()
+        override val toolbar: List<NativeBarButton> = emptyList()
+        override val search: NativeSearch? = null
+        override val tabs: List<NativeTab<String>> = emptyList()
+        override val selectedTab: Int = 0
+        override val onTabSelected: (Int) -> Unit = {}
+        override val tabBarVisible: Boolean = false
+    }
+
     private fun entry(key: String, title: String? = null, hidesTabBar: Boolean = false) =
         NavEntry(key, metadata = nativeScreen(title = title, hidesTabBar = hidesTabBar)) {}
 
