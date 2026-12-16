@@ -21,20 +21,29 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import zone.ien.navite.NativeNavigationFrame
+import zone.ien.navite.NativePresentation
 import zone.ien.navite.NativeScrollContent
 import zone.ien.navite.NativeSearchTab
+import zone.ien.navite.NativeSheetDetent
 import zone.ien.navite.NativeTab
 import zone.ien.navite.NativeTabs
 import zone.ien.navite.nativeBarTransitionPlaceholder
+import zone.ien.navite.nativeFullScreenCover
+import zone.ien.navite.nativePresentation
 import zone.ien.navite.nativeScreen
+import zone.ien.navite.nativeSheet
+import zone.ien.navite.nativeTitle
 
 /** Material 3 + Navigation 3 앱에서 네이티브 바, 스크롤, 화면 전환을 보여주는 예제. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +54,7 @@ fun App() {
     val searchStack = rememberNavBackStack(navigationConfiguration, SearchRoute)
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var pendingUpdates by rememberSaveable { mutableIntStateOf(0) }
+    var recipient by rememberSaveable { mutableStateOf(recipients.first()) }
     val stacks = listOf(home, settings, searchStack)
     val openDetail: (Int) -> Unit = { id -> stacks[selectedTab].add(DetailRoute(id)) }
 
@@ -78,6 +88,31 @@ fun App() {
                         onClearUpdates = { pendingUpdates = 0 },
                         onOpenDetail = { openDetail(42) },
                         onOpenPreview = { settings.add(DetailRoute(id = 42, preview = true)) },
+                        onOpenNote = { settings.add(NoteRoute) },
+                        onOpenWelcome = { settings.add(WelcomeRoute) },
+                    )
+                }
+                // 모달: 시트와 전체 화면 커버. 뒤에 push한 엔트리는 같은 모달 안에 쌓인다.
+                entry<NoteRoute>(
+                    metadata = nativeScreen(title = "새 메모") +
+                        nativeSheet(listOf(NativeSheetDetent.Medium, NativeSheetDetent.Large)),
+                ) {
+                    NoteScreen(
+                        recipient = recipient,
+                        onPickRecipient = { settings.add(RecipientRoute) },
+                        onClose = { settings.removeFrom(NoteRoute) },
+                    )
+                }
+                entry<RecipientRoute>(metadata = nativeScreen(title = "받는 사람")) {
+                    RecipientScreen(onSelect = {
+                        recipient = it
+                        settings.removeLastOrNull()
+                    })
+                }
+                entry<WelcomeRoute>(metadata = nativeScreen(title = "소개") + nativeFullScreenCover()) {
+                    WelcomeScreen(
+                        onOpenDetail = { settings.add(DetailRoute(id = 7)) },
+                        onClose = { settings.removeFrom(WelcomeRoute) },
                     )
                 }
                 entry<SearchRoute>(metadata = nativeScreen(title = "Search", largeTitle = true)) {
@@ -109,11 +144,15 @@ fun App() {
             // 기존 Material 3 + NavDisplay 구성. iOS에서는 이 블록을 실행하지 않는다.
             Scaffold(
                 topBar = {
+                    // 시트가 떠 있으면 상단 바는 시트 아래 화면을 나타낸다. 시트 머리글은 NativeSheetSceneStrategy가 그린다.
+                    val sheetOnTop = entries.last().nativePresentation is NativePresentation.Sheet && entries.size > 1
                     Column {
                         TopAppBar(
-                            title = { Text(text = title.orEmpty()) },
+                            title = {
+                                Text(text = if (sheetOnTop) entries[entries.lastIndex - 1].nativeTitle.orEmpty() else title.orEmpty())
+                            },
                             navigationIcon = {
-                                if (canGoBack) TextButton(onClick = onBack) { Text(text = "Back") }
+                                if (canGoBack && !sheetOnTop) TextButton(onClick = onBack) { Text(text = "Back") }
                             },
                         )
                         search?.let { field ->
@@ -147,7 +186,13 @@ fun App() {
                     }
                 },
             ) { padding ->
-                NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.padding(padding))
+                NavDisplay(
+                    entries = entries,
+                    onBack = onBack,
+                    modifier = Modifier.padding(padding),
+                    // 추가: nativeSheet로 선언한 엔트리를 Material 3 바텀시트로 띄운다.
+                    sceneStrategies = remember { listOf(NativeSheetSceneStrategy(), SinglePaneSceneStrategy()) },
+                )
             }
         }
     }

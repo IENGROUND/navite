@@ -50,6 +50,8 @@ import platform.UIKit.tabBarController
 import platform.UIKit.transitionCoordinator
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.ref.WeakReference
 
 /**
  * A view controller that shows Compose [content] as one screen of a `UINavigationController`.
@@ -67,7 +69,7 @@ import platform.darwin.dispatch_get_main_queue
 public fun ComposeScreenViewController(content: @Composable () -> Unit): UIViewController =
     ComposeScreenController(content)
 
-@OptIn(ExperimentalForeignApi::class, InternalComposeUiApi::class)
+@OptIn(ExperimentalForeignApi::class, InternalComposeUiApi::class, ExperimentalNativeApi::class)
 internal class ComposeScreenController(
     content: @Composable () -> Unit,
     private val onWillAppear: () -> Unit = {},
@@ -77,7 +79,9 @@ internal class ComposeScreenController(
     private val barState = NativeBarState()
     val bar = NativeBarApplier(this)
     val backHandling = NativeBackHandling(this)
-    private val keyboardInset = KeyboardInset(proxy.scrollView)
+    private val keyboardInset = WeakReference(this).let { screen ->
+        KeyboardInset(proxy.scrollView) { screen.get()?.isCoveredByModal == true }
+    }
 
     /** 엔트리의 탭 바 숨김 요청. 제목 전환과 독립적으로 반영한다. */
     var hidesTabBar: Boolean = false
@@ -85,6 +89,10 @@ internal class ComposeScreenController(
 
     private var bottomInsetWithoutTabBar by mutableStateOf<Double?>(null)
     private var visibleTabBarLayout: VisibleTabBarLayout? = null
+
+    /** The tab bar controller of this screen's stack. A modal's screens have none: it covers the tab bar. */
+    private val ownTabBarController: UITabBarController?
+        get() = if (navigationController is ModalNavigationController) null else tabBarController
 
     private fun tabBarHiddenForScreen(controllers: List<*>): Boolean {
         val index = controllers.indexOf(this)
@@ -98,7 +106,7 @@ internal class ComposeScreenController(
         val controllers = navigationController?.viewControllers ?: return
         // UIKit removes the outgoing controller from the stack before an animated pop ends.
         if (this !in controllers) return
-        val tabs = tabBarController
+        val tabs = ownTabBarController
         bottomInsetWithoutTabBar =
             if (tabs != null && tabBarHiddenForScreen(controllers)) {
                 val window = viewIfLoaded?.window ?: tabs.viewIfLoaded?.window
@@ -128,7 +136,7 @@ internal class ComposeScreenController(
 
     fun updateTabBarVisibility(animated: Boolean, onlyIfSelected: Boolean = false) {
         val navigation = navigationController ?: return
-        val tabs = tabBarController ?: return
+        val tabs = ownTabBarController ?: return
         if (onlyIfSelected && tabs.selectedViewController != navigation) return
         val controllers = navigation.viewControllers
         if (this !in controllers) return

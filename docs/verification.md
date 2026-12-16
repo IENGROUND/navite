@@ -58,10 +58,12 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - `xcodebuild.log`: 테스트 결과와 `[HARNESS]` 단계 표시
   - `app.log`: 앱의 시스템 로그
   - `shots/`: 약 1초 간격 스크린샷
-- 현재 테스트 목록(2026-12-16 기준, 총 11개)
+- 현재 테스트 목록(2026-12-16 기준, 총 16개)
   - `NavigationUITests`(7개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 미리보기의 내비게이션 바 숨김·복원
   - `ScrollUITests`(3개): 당겨서 새로고침과 배지, 탭 전환 후 스크롤 위치 유지, 가로 화면
   - `SearchTabUITests`(1개): 검색 탭에서 입력, 걸러진 결과 push, 뒤로가기 후 검색어 유지
+  - `ModalUITests`(5개): 시트 스와이프 닫기(pop과 상태 초기화)와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 뒤로가기 가드와 시트 안 키보드, 전체 화면 커버(스와이프로 닫히지 않음, 커버 안 push와 FAB, 닫기 버튼)
+  - Compose 텍스트 필드는 XCUITest의 `textFields`로 드러나지 않고, 입력한 값도 식별자로 찾을 수 없다. 좌표로 눌러 `app.typeText`로 입력하고 결과는 화면의 다른 반응으로 확인한다.
 - 아래 검증 기록은 당시의 기능 데모 예제를 기준으로 한다. 최소 예제에는 앱 내부 추적 로그를 넣지 않는다.
 - 2026-11-13 루트 전환을 추가한 뒤 13개를 실행했다.
   - iOS 18.5: 13개 모두 통과했다.
@@ -123,6 +125,19 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - Gradle: `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 70개), 예제 Android·Desktop 빌드가 통과했다.
   - PR #11 리뷰 반영(`NativeNavigationScope.prominentTab` 기본값, `gradlew.bat` 줄바꿈 복원) 뒤 `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 71개, 1.0.0 멤버만 구현한 scope 컴파일 테스트 포함)와 iOS 컴파일이 통과했다. iOS 테스트와 XCUITest는 다시 실행하지 않았다(공통 인터페이스의 기본값만 바뀜).
   - iPhone 18 Pro(27.3)에서 `run-sample.sh`로 최신 예제를 띄워 검색 탭이 원형 버튼으로 따로 표시되는 것을 확인했다.
+- 2026-12-16 모달(시트, 전체 화면 커버)을 추가했다(architecture 6.11장, 7장 2026-12-16). 예제 Settings 탭에 메모 시트와 소개 커버를 넣었다. iOS 26 이상 검증은 27.x로만 했다.
+  - 라이브러리 `iosSimulatorArm64Test` 169개: iOS 27.3(iPhone 18 Pro)과 18.5(iPhone 16)에서 모두 통과했다. 새 `ModalCoordinatorTest`(16개, 가짜 `ModalPresenter`)와 `ModalUpdateTest`(9개)를 포함한다.
+    - 처음에는 `ModalCoordinatorTest` 전체가 "the chain must settle"로 실패했다. 테스트 프로세스에서는 UIKit present가 애니메이션 없이도 끝나지 않았다. `ModalPresenter`로 분리해 해결했다.
+    - 전체 실행에서 `NativeBarApplierTest`의 해제 확인 7개가 실패했다(단독 실행은 통과). 앞선 `ModalCoordinatorTest`가 main queue를 처리한 뒤 Kotlin/Native가 Objective-C 해제를 main queue로 미뤘기 때문이다. 테스트가 GC 뒤 run loop를 돌리게 고쳤다.
+  - XCUITest 16개(`ModalUITests` 5개 포함)
+    - iOS 27.3(iPhone 17): 모두 통과했다. 처음 실행에서는 `testABackHandlerHoldsTheSheetWhileTyping`이 Compose 텍스트 필드를 `textFields`로 찾지 못해 실패했다. 좌표 탭과 `app.typeText`로 고친 뒤 통과했다.
+    - iOS 18.5(iPhone 16): 첫 전체 실행은 15개 통과, `testSwipingTheSheetDownPopsItAndACancelledSwipeKeepsIt` 1개가 실패했다. '도장 1개' 확인 직후 접근성 트리에서 시트 내비게이션 바를 찾지 못했다. 같은 구간에 `simctl` 스크린샷도 23초 멈췄다. 그 테스트 단독 실행, `ModalUITests` 재실행(5개), 두 번째 전체 실행(16개)은 모두 통과했다.
+    - `ModalUITests` 재실행 중 한 번은 앱 로그와 `simctl` 스크린샷이 함께 약 9분 멈췄다가 이어서 통과했다(`testTheSheetGrowsToLargeAndItsListScrolls` 615초). 시뮬레이터 전체가 멈춘 것으로 보고, 원인은 확인하지 못했다.
+    - 확인한 동작: medium으로 열린 시트의 스와이프 취소는 상태를 유지하고, 끝까지 스와이프하면 pop되어 다시 열 때 상태가 초기화된다. large로 올린 시트 안 목록 스크롤, 시트 안 push와 가장자리 스와이프, 받는 사람 선택 후 pop, 입력 중 키보드가 필드를 가리지 않음, 입력이 있을 때 스와이프가 막히고 핸들러가 확인 문구를 띄움, 커버가 스와이프로 닫히지 않음, 커버 안 push와 FAB, 닫기 버튼.
+    - large에서 끌어내린 시트를 핸들러가 막으면 UIKit은 시트를 medium에 둔다(27.3 스크린샷).
+  - Gradle: `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 80개), 예제 Android 빌드(`assembleDebug`)와 Desktop `jar`가 통과했다.
+  - 수동 확인: `run-sample.sh`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다. Android 에뮬레이터(Pixel_10_Pro AVD)에서는 adb로 메모 시트를 열어 Material 3 바텀시트와 시트 머리글(닫기, 새 메모)을 확인했다. '도장 찍기' 후 아래로 스와이프하면 닫히고 다시 열면 '도장 0개'였다(pop). 시스템 뒤로가기도 시트를 닫았다. 확인 중 예제 상단 바가 시트 뒤에서 시트 제목과 Back을 보여 주던 것을 시트 아래 화면 제목으로 고쳤다.
+  - 확인하지 않은 것: iPad, 검색이 활성화된 화면 위의 present, 루트 컨트롤러의 present 전달(호스트 alert), 탭 전환과 루트 전환 시 실제 UIKit dismiss(iosTest는 가짜 presenter로만 확인), 모달에 가린 화면의 키보드 여백 무시(`isCoveredByModal`).
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증
@@ -173,4 +188,6 @@ iOS 26 이상 시뮬레이터와 iOS 18.x(18.2 이상) 시뮬레이터에서 각
 
 - 백스택 diff, 동기화, 중복 방지 로직은 UIKit에 의존하지 않는 순수 Kotlin으로 분리하고 `commonTest`에서 테스트한다.
 - UIKit에 의존하는 부분은 `iosTest`(`iosSimulatorArm64Test`)에서 가능한 범위만 테스트하고, 나머지는 예제 앱으로 수동 검증한다.
+- `iosTest` 프로세스에는 앱 scene이 없어 UIKit 모달 present가 끝나지 않는다. 모달은 `ModalPresenter` 가짜(모달마다 자기 창)로 테스트한다(architecture 6.11장).
+- `iosTest`에서 main queue를 처리하면(`dispatch_async` 블록이 실행되면) 그 뒤로 Kotlin/Native가 main 스레드 Objective-C 객체 해제를 main queue로 미룬다. GC로 해제를 확인하는 테스트는 GC 뒤 run loop를 돌린다(`NativeBarApplierTest.assertReleased`).
 - 결과를 보고할 때 실행한 명령과 실패 출력을 그대로 남긴다. 실행하지 못한 검증은 실행하지 못했다고 쓴다.

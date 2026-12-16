@@ -27,10 +27,12 @@ import kotlin.native.ref.WeakReference
  * does natively; a plain scroll view does not). The adjusted content inset, and through it the
  * Compose content padding, follows.
  *
- * Only active between [start] and [stop] (while the screen is visible).
+ * Only active between [start] and [stop] (while the screen is visible). A sheet leaves the screen
+ * below it visible without making it disappear: the keyboard of the sheet is ignored while
+ * [isCovered].
  */
 @OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
-internal class KeyboardInset(scrollView: UIScrollView) {
+internal class KeyboardInset(scrollView: UIScrollView, private val isCovered: () -> Boolean = { false }) {
     private val scrollView = WeakReference(scrollView)
     private val observers = mutableListOf<Any>()
     var overlap by mutableDoubleStateOf(0.0)
@@ -55,6 +57,7 @@ internal class KeyboardInset(scrollView: UIScrollView) {
     }
 
     private fun onKeyboardFrame(notification: NSNotification?) {
+        if (isCovered()) return
         val view = scrollView.get() ?: return
         val value = notification?.userInfo?.get(UIKeyboardFrameEndUserInfoKey) as? NSValue ?: return
         val keyboard = value.CGRectValue() // window coordinates

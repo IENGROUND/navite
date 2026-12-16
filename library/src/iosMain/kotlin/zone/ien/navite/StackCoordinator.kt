@@ -47,6 +47,27 @@ internal class StackCoordinator(
     private var initialized = false
     private var managesNavigationBar = false
 
+    /**
+     * Set by [ModalCoordinator] for one stack of a chain: whether a newer Kotlin back stack is
+     * waiting elsewhere in the chain. A UIKit pop is then not reported (the newer state wins).
+     */
+    var hasPendingElsewhere: () -> Boolean = { false }
+
+    /** A UIKit pop is about to be reported: the first [Int] screens remain. */
+    var onNativePop: (remaining: Int) -> Unit = {}
+
+    /** UIKit finished showing a screen (the end of every push or pop transition). */
+    var onSettled: () -> Unit = {}
+
+    /** The screens UIKit shows, bottom first. */
+    val shownKeys: List<ScreenKey> get() = screens.map { ScreenKey(it.contentKey, it.shared) }
+
+    /** The screens of the app's back stack this stack must show, bottom first. */
+    val targetKeys: List<ScreenKey> get() = target.mapIndexed { index, entry -> ScreenKey(entry.contentKey, index >= sharedFrom) }
+
+    /** Number of screens currently on this stack. */
+    val size: Int get() = screens.size
+
     private val delegate = object : NSObject(), UINavigationControllerDelegateProtocol {
         override fun navigationController(
             navigationController: UINavigationController,
@@ -179,22 +200,23 @@ internal class StackCoordinator(
     private fun onDidShow() {
         val shown = navigationController.viewControllers
         val remaining = screens.takeWhile { screen -> shown.any { it === screen.controller } }
-        val popped = screens.size - remaining.size
-        if (popped > 0) {
-            val hasPendingNavigation = target.map { it.contentKey } != screens.map { it.contentKey } ||
-                screens.indices.any { screens[it].shared != (it >= sharedFrom) }
+        if (remaining.size < screens.size) {
+            // Empty when a newer back stack arrived during the transition: it wins.
+            val removals = if (hasPendingElsewhere()) emptyList() else nativeRemovals(shownKeys, targetKeys, remaining.size)
             val removed = screens.drop(remaining.size)
             screens = remaining
             removed.forEach { it.markRemoved() }
-            if (!hasPendingNavigation) {
+            if (removals.isNotEmpty()) {
                 target = target.take(remaining.size)
                 sharedFrom = minOf(sharedFrom, remaining.size)
-                removed.asReversed().forEach { screen -> if (screen.shared) onSharedBack() else onBack() }
+                onNativePop(remaining.size)
+                removals.forEach { shared -> if (shared) onSharedBack() else onBack() }
                 Snapshot.sendApplyNotifications()
             }
             updateBackActions()
         }
         // Apply what arrived during the transition (or re-push if the app refused the pop).
         apply()
+        onSettled()
     }
 }

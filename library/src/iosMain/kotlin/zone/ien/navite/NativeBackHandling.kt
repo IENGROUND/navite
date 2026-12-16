@@ -104,6 +104,23 @@ internal class NativeBackHandling(private val controller: UIViewController) : Na
         return true
     }
 
+    /**
+     * The user starts swiping down the sheet this screen tops (`presentationControllerShouldDismiss`).
+     * Returns true when a content handler with back enabled takes back: UIKit then holds the sheet,
+     * and [dispatchBack] delivers back when the attempt ends. Telling it apart sends that handler a
+     * start and a cancel right away, so nothing stays in progress if UIKit never reports an attempt
+     * (it may ask without one, e.g. when the sheet only changes detent).
+     */
+    fun takesDismissal(): Boolean {
+        if (!hasEnabledHandlers) return false
+        probe.reached = false
+        probe.isBackEnabled = true
+        dispatchOnBackStarted(NavigationEvent(swipeEdge = NavigationEvent.EDGE_NONE))
+        probe.isBackEnabled = false
+        dispatchOnBackCancelled()
+        return !probe.reached
+    }
+
     fun moveSwipe(event: NavigationEvent) {
         dispatchOnBackProgressed(event)
     }
