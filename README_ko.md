@@ -28,6 +28,7 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
   - [기본 Material 3 앱에 적용하기](#material3-integration)
 - [API](#api)
   - [내비게이션과 탭 강조색](#navigation-tint)
+  - [모달: 시트와 전체 화면 커버](#modals)
   - [메뉴 아이템과 바 버튼](#bars)
   - [메뉴 항목 속성](#menu-items)
 - [호환성과 한계](#compatibility)
@@ -49,6 +50,7 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
 - Compose 이미지 기반 탭 아이콘, 내비게이션 강조색과 선택 탭 색 지정
 - UIKit 스크롤 물리, 바운스, 상태 바 탭으로 맨 위 이동, 키보드 여백
 - Navigation 3 decorator를 통한 저장 가능 상태와 엔트리별 ViewModel 관리, 선택적인 iOS scene 상태 복원
+- 엔트리 메타데이터로 선언하는 시트(medium·large)와 전체 화면 커버, 모달 안 push와 모달 위 모달
 - 로그인·메인 흐름처럼 `NativeStack`과 `NativeTabs` 사이 루트 전환
 - iOS 26 SDK 이상으로 빌드하면 iOS 26 이상에서 시스템 Liquid Glass 적용. 앱이 `UIDesignRequiresCompatibility`로 끄면 예외이며, 이전 지원 버전은 해당 시스템 디자인 사용
 
@@ -83,7 +85,7 @@ kotlin {
 }
 ```
 
-라이브러리는 `androidx.navigation3:navigation3-runtime:1.2.1`을 전이 의존성으로 제공합니다. 예제의 `navigation3-ui`는 iOS 외 플랫폼에서 `NavDisplay`를 그릴 때 사용합니다. 아래 예제를 실행하려면 앱의 Kotlin 버전과 같은 serialization 플러그인을 적용하고 Compose Material 3를 추가합니다. 엔트리별 ViewModel을 쓴다면 `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.0`도 추가합니다. [프로젝트 버전 카탈로그](gradle/libs.versions.toml)
+라이브러리는 `androidx.navigation3:navigation3-runtime:1.2.2`를 전이 의존성으로 제공합니다. 예제의 `navigation3-ui`는 iOS 외 플랫폼에서 `NavDisplay`를 그릴 때 사용합니다. 아래 예제를 실행하려면 앱의 Kotlin 버전과 같은 serialization 플러그인을 적용하고 Compose Material 3를 추가합니다. 엔트리별 ViewModel을 쓴다면 `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.0`도 추가합니다. [프로젝트 버전 카탈로그](gradle/libs.versions.toml)
 
 수정 중인 소스로 검증하려면 저장소 루트에서 `./gradlew :library:publishToMavenLocal`을 실행하고, 앱의 저장소 목록에서 `mavenCentral()` 앞에 `mavenLocal()`을 둡니다. 로컬 빌드의 `<version>`에는 버전 카탈로그의 `lib-version-name` 값을 사용합니다. 같은 빌드에 라이브러리 모듈이 있다면 프로젝트 의존성으로 연결할 수 있습니다. [예제의 의존성 설정](example/shared/build.gradle.kts)
 
@@ -455,6 +457,7 @@ NativeNavigationFrame(
 | `NativeNavigationScope<T>` | `otherPlatforms`에 전달하는 decorated 엔트리와 바 데이터 |
 | `NativeNavigationFrame`, `LocalNativeScreen` | 앱 전역 providers·frame과 네이티브 화면 여부 |
 | `nativeScreen`, `NavEntry.nativeTitle`, `nativeLargeTitle`, `nativeHidesTabBar`, `nativeTitleImage` | 엔트리 메타데이터와 접근자 |
+| `nativeSheet`, `nativeFullScreenCover`, `NativeSheetDetent`, `NativePresentation`, `NavEntry.nativePresentation` | 엔트리를 시트나 전체 화면 커버로 표시 |
 | `rememberNativeScroll`, `NativeScroll`, `NativeScrollContent`, `nativeContentPadding`, `Modifier.nativeScrollExclusion()` | 네이티브 세로 스크롤·콘텐츠 바운스·여백 |
 | `NativeNavigationTint`, `NativeTabBarTint` | 내비게이션 액션과 선택 탭의 강조색 |
 | `NativeBarItems`, `NativeBarButton`, `NativeMenuAction`, `NativeBarContent` | 바 선언과 데이터 |
@@ -616,6 +619,42 @@ entry<Detail>(metadata = { key -> nativeScreen(title = "Detail ${key.id}", hides
 | `titleImage` | `null` | `@Composable () -> Painter`를 종횡비를 유지한 높이 28pt `titleView`로 표시 |
 
 로고는 기존 Compose 리소스로 `nativeScreen(title = "Home", titleImage = { painterResource(Res.drawable.logo) })`처럼 지정합니다. VoiceOver와 다음 화면의 뒤로 버튼을 위해 `title`을 유지합니다. iOS에서는 push 전에 호스트에서 painter를 실행하므로 화면 테마 색과 다크 모드 리소스가 적용되지 않습니다. 다른 플랫폼은 null 여부를 확인한 뒤 `Image(image(), contentDescription = title, modifier = Modifier.height(28.dp))`처럼 `titleImage`를 직접 그립니다. 제목 이미지는 이 프로젝트에서 시험 중인 기능입니다.
+
+<a id="modals"></a>
+
+### 모달: 시트와 전체 화면 커버
+
+엔트리 메타데이터에 `nativeSheet()`나 `nativeFullScreenCover()`를 더하면 그 엔트리는 push되지 않고 앞 화면 위에 모달로 표시됩니다. 같은 백스택을 쓰므로 모달을 열고 닫는 것도 리스트 변경입니다.
+
+```kotlin
+entry<NewMessage>(
+    metadata = nativeScreen(title = "New Message") +
+        nativeSheet(listOf(NativeSheetDetent.Medium, NativeSheetDetent.Large)),
+) { NewMessageScreen() }
+entry<Welcome>(metadata = nativeScreen(title = "Welcome") + nativeFullScreenCover()) { WelcomeScreen() }
+
+backStack.add(NewMessage) // 시트를 엽니다.
+```
+
+- 모달로 선언한 엔트리에서 새 모달이 시작됩니다. 그 뒤에 오는 모달 선언 없는 엔트리는 같은 모달 안에서 push되고, 다음 모달 엔트리는 그 위에 다시 모달로 열립니다. `[Home, Detail, NewMessage(시트), Recipient]`라면 Home과 Detail은 스택에, NewMessage와 Recipient는 시트 안에 놓입니다. 스택의 첫 엔트리에 선언한 모달은 무시합니다.
+- iOS에서는 모달마다 자기 `UINavigationController`를 가진 page sheet(`nativeSheet`)나 full screen(`nativeFullScreenCover`)으로 표시합니다. 시트는 `NativeSheetDetent.Medium`·`Large` 높이를 지원하며 가장 낮은 높이로 열립니다. 기본값은 `Large`입니다.
+- 사용자가 시트를 아래로 스와이프해 닫으면 시트 안의 엔트리 수만큼 `onBack`(공유 화면이면 `onSharedBack`)을 맨 위부터 호출합니다. 스와이프를 취소하면 백스택은 바뀌지 않습니다. 전체 화면 커버는 스와이프로 닫히지 않으므로 닫기 버튼에서 엔트리를 제거합니다.
+- 앱이 모달 엔트리를 제거하면 모달이 닫히며 콜백은 호출하지 않습니다. 모달 안에서 push한 화면이 있으면 모달 엔트리와 그 위의 엔트리를 함께 제거합니다.
+- 시트의 맨 위 화면에 back이 활성화된 [뒤로가기 핸들러](#back-handlers)가 있으면 시트를 스와이프해도 닫히지 않고 그 핸들러가 뒤로가기를 받습니다. 작성 중인 내용을 버릴지 물을 때 사용합니다.
+- 탭에서는 선택된 탭의 모달만 표시합니다. 다른 탭을 선택하면 애니메이션과 콜백 없이 내리고, 그 탭을 다시 선택하면 다시 표시합니다. 모달 안 화면에는 탭 바가 없으므로 `hidesTabBar`를 무시합니다. 루트를 전환하면 이전 루트의 모달은 콜백 없이 닫힙니다.
+- 바 아이템, 검색, FAB, 네이티브 스크롤, 키보드 여백, 상태 복원은 모달 안에서도 같습니다. 복원한 모달은 루트가 화면에 나타난 뒤 애니메이션 없이 표시합니다.
+
+Android·Desktop·Web에서는 라이브러리가 모달을 그리지 않습니다. `NavEntry.nativePresentation`(`NativePresentation.Sheet`, `NativePresentation.FullScreenCover`)을 읽어 `NavDisplay`의 `SceneStrategy`에서 표시합니다. 예제의 [`NativeSheetSceneStrategy`](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Modals.kt)는 맨 위 시트 엔트리를 Material 3 `ModalBottomSheet`로 띄웁니다. 시트의 바 선언은 별도 `NativeBarState`로 모아 시트 머리글에 그립니다. 이 단순한 전략에서는 시트 뒤에 push한 엔트리가 전체 화면으로 표시됩니다.
+
+```kotlin
+NavDisplay(
+    entries = entries,
+    onBack = onBack,
+    sceneStrategies = remember { listOf(NativeSheetSceneStrategy(), SinglePaneSceneStrategy()) },
+)
+```
+
+처음 버전은 시트 높이 두 가지와 전체 화면 커버만 제공합니다. 사용자 지정 높이, 선택한 높이의 상태, grabber, 모서리 반경, `formSheet`·popover·커스텀 전환, iPad 전용 크기 지정은 아직 없습니다.
 
 <a id="3-화면-작성-공통"></a>
 <a id="스크롤하는-화면"></a>
@@ -897,23 +936,24 @@ struct ContentView: View {
 
 | 구성 요소 | 설정 |
 | --- | --- |
-| Kotlin / Compose Multiplatform | 2.4.21 / 1.12.2 |
-| Navigation 3 runtime / UI | 1.2.1 / 1.2.0 |
-| Lifecycle / Material 3(예제) | 2.11.0 / 1.12.0-alpha03 |
-| AGP / Gradle | 9.3.1 / 9.7.0 |
+| Kotlin / Compose Multiplatform | 2.5.0 / 1.13.0 |
+| Navigation 3 runtime / UI | 1.2.2 / 1.2.0 |
+| Lifecycle / Material 3(예제) | 2.11.0 / 1.13.0 |
+| AGP / Gradle | 9.4.1 / 9.7.0 |
 | Gradle 데몬 / 컴파일 | JetBrains Runtime 25 / JDK 17 툴체인 |
 | Android | minSdk 29, compileSdk/targetSdk 37 |
 | iOS | 18.2 이상, `iosArm64`·`iosSimulatorArm64`. Liquid Glass는 iOS 26 이상 SDK 빌드 필요 |
 | 기타 라이브러리 타깃 | `jvm`, 브라우저 전용 `js`·`wasmJs` |
 
-CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Desktop 예제 빌드를 실행합니다. iOS 앱 빌드와 XCUITest는 실행하지 않습니다. [검증 이력](docs/verification.md)에 iOS 18.5·27.2 XCUITest와 Android 수동 검증 기록이 있습니다. 과거 결과이며 현재의 모든 변경을 보증하지 않습니다. 최근 기록된 제목 이미지 검증은 iOS 27.2 UI 테스트 15개 통과이며, 해당 기능은 iOS 18.x에서 재실행하지 않았습니다.
+CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Desktop 예제 빌드를 실행합니다. iOS 앱 빌드와 XCUITest는 실행하지 않습니다. [검증 이력](docs/verification.md)에 iOS 18.5·27.2 XCUITest와 Android 수동 검증 기록이 있습니다. 과거 결과이며 현재의 모든 변경을 보증하지 않습니다. 최근 기록(2026-12-16, 모달 추가)은 iOS 18.5와 27.3에서 UI 테스트 16개 통과입니다. 18.5 첫 전체 실행에서는 시뮬레이터가 멈춘 구간에 1개가 실패했고, 재실행에서 통과했습니다.
 
 알려진 제약은 다음과 같습니다.
 
 - iOS 26 이상에서만 적용되는 동작은 그보다 낮은 버전에서 무시되거나 기존 모양으로 표시됩니다. 네이티브 FAB는 iOS 26 이상에서 glass 버튼, 그 아래에서 filled 버튼입니다. `NativeBarSubtitle`은 iOS 26 이상에서 내비게이션 바 부제목, 그 아래에서 `prompt`입니다. `NativeSearchTab`의 `automaticallyActivatesSearch`는 iOS 26 이상, `NativeTabs`의 `prominentTab`은 iOS 27 이상에서만 적용됩니다.
 - 탭 바 최소화, `bottomAccessory`, 직접 만드는 glass 효과는 아직 제공하지 않습니다.
-- 탭은 루트에서만 사용합니다. 로그인·메인 흐름은 루트 선언을 바꾸며, 중첩 탭과 내비게이션 모달 API는 지원하지 않습니다.
-- iOS는 `otherPlatforms`를 실행하지 않으므로 안의 `NavDisplay` 전환 설정과 `sceneStrategy`는 적용되지 않습니다. 모든 엔트리는 push되는 전체 화면입니다. 다이얼로그·바텀시트는 내비게이션 엔트리 대신 화면 내용 안에서 띄웁니다.
+- 탭은 루트에서만 사용합니다. 로그인·메인 흐름은 루트 선언을 바꾸며, 중첩 탭은 지원하지 않습니다.
+- iOS는 `otherPlatforms`를 실행하지 않으므로 안의 `NavDisplay` 전환 설정과 `sceneStrategy`는 적용되지 않습니다. [모달](#modals)로 선언하지 않은 엔트리는 push되는 전체 화면입니다. 다이얼로그는 내비게이션 엔트리 대신 화면 내용 안에서 띄웁니다.
+- 시트를 스와이프할 때는 시트 맨 위 화면의 뒤로가기 핸들러만 확인합니다. 시트 안에서 push한 화면이 위에 있으면 아래 화면의 핸들러를 거치지 않고 시트 전체가 닫힙니다. 모달은 iPhone에서만 확인했으며 iPad regular 너비의 시트 높이와 위치는 검증하지 않았습니다.
 - 이전 화면의 큰 제목이 접힌 상태에서 가장자리 스와이프로 돌아가면, push된 화면의 큰 제목이 인라인 제목과 겹칠 수 있습니다. UIKit 동작이며 큰 제목은 스택 루트에서만 사용하는 것을 권장합니다.
 - 같은 content key는 Navigation 3 상태를 공유합니다. 같은 라우트를 두 번 push할 수 있지만 push 횟수만으로 독립 상태가 되지는 않습니다.
 - 화면마다 세로 스크롤 컨테이너 하나만 연결하고 중첩 세로 스크롤은 동기화하지 않습니다. Lazy 레이아웃에는 네이티브 스크롤 인디케이터가 없습니다. 컨테이너는 사용자 스크롤을 끌 수 있어야 합니다.

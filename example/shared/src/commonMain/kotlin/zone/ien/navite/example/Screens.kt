@@ -101,6 +101,8 @@ fun SettingsScreen(
     onClearUpdates: () -> Unit,
     onOpenDetail: () -> Unit,
     onOpenPreview: () -> Unit,
+    onOpenNote: () -> Unit,
+    onOpenWelcome: () -> Unit,
 ) {
     NativeBarItems(
         leading = listOf(
@@ -120,6 +122,8 @@ fun SettingsScreen(
         Text(text = "Settings")
         Button(onClick = onOpenDetail) { Text(text = "Open detail") }
         Button(onClick = onOpenPreview) { Text(text = "미리보기 열기") }
+        Button(onClick = onOpenNote) { Text(text = "메모 작성") }
+        Button(onClick = onOpenWelcome) { Text(text = "소개 보기") }
         Text(text = "새 업데이트 ${pendingUpdates}건")
         Button(onClick = onClearUpdates, enabled = pendingUpdates > 0) {
             Text(text = "업데이트 모두 확인")

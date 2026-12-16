@@ -267,6 +267,8 @@ internal class NativeNavigationRootController(
     content: @Composable () -> Unit,
     restoredState: Map<String, Any?>?,
     private val stateVersion: Int,
+    /** How the layouts present modals (a fake in tests). */
+    private val modalPresenter: ModalPresenter = UIKitModalPresenter,
 ) : UIViewController(nibName = null, bundle = null) {
 
     private val leases = ContentLeases()
@@ -296,19 +298,34 @@ internal class NativeNavigationRootController(
 
     private val defaultTint by lazy { view.tintColor }
 
+    /** The navigation tint last applied; modals presented later take it too. */
+    private var navigationTint: UIColor? = null
+
     /** 호스트 루트의 강조색을 바꾸면 현재 화면과 이후 화면의 UIKit 컨트롤이 함께 상속한다. */
     fun updateTint(color: Color) {
         val platformDefault = defaultTint
         val tint = if (color == Color.Unspecified) platformDefault else color.toUIColor()
+        navigationTint = tint
         if (view.tintColor != tint) view.tintColor = tint
-        layout?.navigationControllers.orEmpty().forEach { navigation ->
-            // Only a loaded view: loading an unselected tab's view before it is on screen makes
-            // iOS 18 lay its navigation bar out inline, so its large title starts collapsed. The
-            // view inherits this root's tint once the tab shows it. The bars load no view.
-            navigation.viewIfLoaded?.let { if (it.tintColor != tint) it.tintColor = tint }
-            if (navigation.navigationBar.tintColor != tint) navigation.navigationBar.tintColor = tint
-            if (navigation.toolbar.tintColor != tint) navigation.toolbar.tintColor = tint
+        layout?.navigationControllers.orEmpty().forEach(::tintNavigation)
+    }
+
+    /** Called for every modal navigation controller when it is created. */
+    val tintModal: (ModalNavigationController) -> Unit = { tintNavigation(it) }
+
+    private fun tintNavigation(navigation: UINavigationController) {
+        val tint = navigationTint ?: return
+        // A presented controller does not inherit this root's tint: it carries its own.
+        if (navigation is ModalNavigationController) {
+            navigation.navigationTint = tint
+            return
         }
+        // Only a loaded view: loading an unselected tab's view before it is on screen makes
+        // iOS 18 lay its navigation bar out inline, so its large title starts collapsed. The
+        // view inherits this root's tint once the tab shows it. The bars load no view.
+        navigation.viewIfLoaded?.let { if (it.tintColor != tint) it.tintColor = tint }
+        if (navigation.navigationBar.tintColor != tint) navigation.navigationBar.tintColor = tint
+        if (navigation.toolbar.tintColor != tint) navigation.toolbar.tintColor = tint
     }
 
     fun saveState(): NSData? {
@@ -335,6 +352,34 @@ internal class NativeNavigationRootController(
     override fun viewWillAppear(animated: Boolean) {
         super.viewWillAppear(animated)
         updateSystemTheme()
+    }
+
+    override fun viewDidAppear(animated: Boolean) {
+        super.viewDidAppear(animated)
+        // Modals in the back stacks (e.g. restored ones) are presented once on screen.
+        layout?.reapply()
+    }
+
+    /**
+     * Presents over the topmost presented controller: the host composition presents from this
+     * root (`LocalUIViewController`, e.g. an alert), which cannot present while a modal is shown.
+     */
+    override fun presentViewController(
+        viewControllerToPresent: UIViewController,
+        animated: Boolean,
+        completion: (() -> Unit)?,
+    ) {
+        var top: UIViewController? = null
+        var next = presentedViewController
+        while (next != null && !next.isBeingDismissed()) {
+            top = next
+            next = next.presentedViewController
+        }
+        if (top == null) {
+            super.presentViewController(viewControllerToPresent, animated, completion)
+        } else {
+            top.presentViewController(viewControllerToPresent, animated, completion)
+        }
     }
 
     override fun traitCollectionDidChange(previousTraitCollection: UITraitCollection?) {
@@ -400,7 +445,7 @@ internal class NativeNavigationRootController(
         if (current != null && current.declaration === declaration) {
             current.update(entries, onBack)
         } else {
-            show(StackLayout(declaration, leases, titleImages, systemTheme).also { it.update(entries, onBack) })
+            show(StackLayout(declaration, leases, titleImages, systemTheme, tintModal, modalPresenter).also { it.update(entries, onBack) })
         }
     }
 
@@ -418,7 +463,7 @@ internal class NativeNavigationRootController(
             current.update(tabs, selectedTab, onTabSelected, shared, tint, prominentTab)
         } else {
             show(
-                TabsLayout(declaration, leases, titleImages, systemTheme)
+                TabsLayout(declaration, leases, titleImages, systemTheme, tintModal, modalPresenter)
                     .also { it.update(tabs, selectedTab, onTabSelected, shared, tint, prominentTab) },
             )
         }
@@ -441,6 +486,10 @@ internal class NativeNavigationRootController(
         }
         next?.let { install(it.controller) }
         snapshot?.let(::fadeOut)
+        // Its modals need the new hierarchy on screen to be presented.
+        if (next != null && view.window != null) {
+            dispatch_async(dispatch_get_main_queue()) { if (layout === next) next.reapply() }
+        }
     }
 
     @OptIn(ExperimentalForeignApi::class)
@@ -487,6 +536,9 @@ private sealed interface RootLayout {
 
     /** Off screen for good: removes every screen, so its entry content leaves composition. */
     fun dispose()
+
+    /** Applies the back stacks again, e.g. to present modals once on screen. */
+    fun reapply()
 }
 
 private class StackLayout(
@@ -494,14 +546,18 @@ private class StackLayout(
     leases: ContentLeases,
     titleImages: TitleImages,
     systemTheme: State<SystemTheme>,
+    onModalCreated: (ModalNavigationController) -> Unit,
+    presenter: ModalPresenter,
 ) : RootLayout {
-    private val stack = StackCoordinator(UINavigationController(), leases, titleImages, systemTheme = systemTheme)
-    override val controller: UIViewController get() = stack.navigationController
-    override val navigationControllers: List<UINavigationController> get() = listOf(stack.navigationController)
+    private val stack = ModalCoordinator(UINavigationController(), leases, titleImages, systemTheme, onModalCreated, presenter = presenter)
+    override val controller: UIViewController get() = stack.base.navigationController
+    override val navigationControllers: List<UINavigationController> get() = stack.navigationControllers
 
     fun update(entries: List<NavEntry<*>>, onBack: () -> Unit) = stack.update(entries, onBack)
 
     override fun dispose() = stack.dispose()
+
+    override fun reapply() = stack.reapply()
 }
 
 private class TabsLayout(
@@ -509,13 +565,16 @@ private class TabsLayout(
     private val leases: ContentLeases,
     private val titleImages: TitleImages,
     private val systemTheme: State<SystemTheme>,
+    private val onModalCreated: (ModalNavigationController) -> Unit,
+    private val presenter: ModalPresenter,
 ) : RootLayout {
     private val tabBarController = UITabBarController()
     private val defaultTint = tabBarController.tabBar.tintColor
     override val controller: UIViewController get() = tabBarController
-    override val navigationControllers: List<UINavigationController> get() = stacks.map { it.navigationController }
+    override val navigationControllers: List<UINavigationController> get() = stacks.flatMap { it.navigationControllers }
 
-    private var stacks: List<StackCoordinator> = emptyList()
+    /** One per tab: the tab's stack and the modals its back stack presents. */
+    private var stacks: List<ModalCoordinator> = emptyList()
 
     /** One `UITab` per stack (`UISearchTab` for [NativeTabRole.Search]), in the app's order. */
     private var uiTabs: List<UITab> = emptyList()
@@ -561,8 +620,10 @@ private class TabsLayout(
         val rebuilt = roles != newRoles
         if (rebuilt) {
             stacks.forEach { it.dispose() }
-            stacks = tabs.map { StackCoordinator(UINavigationController(), leases, titleImages, systemTheme = systemTheme) }
-            uiTabs = stacks.mapIndexed { index, stack -> createTab(index, newRoles[index], stack.navigationController) }
+            stacks = tabs.map {
+                ModalCoordinator(UINavigationController(), leases, titleImages, systemTheme, onModalCreated, presenter = presenter)
+            }
+            uiTabs = stacks.mapIndexed { index, stack -> createTab(index, newRoles[index], stack.base.navigationController) }
             roles = newRoles
             items = List(tabs.size) { null }
             tabBarController.setTabs(uiTabs, animated = false)
@@ -580,7 +641,7 @@ private class TabsLayout(
                     uiTab.image = appearance.image ?: UIImage.systemImageNamed(appearance.systemImage)
                     // Without one, UIKit derives the selected image (e.g. the .fill variant of an SF Symbol).
                     if (appearance.selectedImage != previous?.selectedImage) {
-                        uiTab.setSelectedImage(appearance.selectedImage, stacks[index].navigationController)
+                        uiTab.setSelectedImage(appearance.selectedImage, stacks[index].base.navigationController)
                     }
                     items = items.toMutableList().also { it[index] = appearance }
                 }
@@ -593,7 +654,9 @@ private class TabsLayout(
         tabBarController.setProminentTabIfAvailable(prominentTab?.let(uiTabs::getOrNull), animated = !rebuilt)
         // The shared screens sit on the selected tab. Only a tab that stays on screen animates:
         // when the app selects another tab while shared screens are shown, they leave the
-        // previous tab and appear on the new one without a push or pop animation.
+        // previous tab and appear on the new one without a push or pop animation. Likewise only
+        // the selected tab presents its modals: the previous tab's leave without animation, and
+        // the new tab's are presented once it is on screen.
         val showing = uiTabs.indexOfFirst { it == tabBarController.selectedTab }
         val selected = if (selectedTab in tabs.indices) selectedTab else showing
         tabs.forEachIndexed { index, tab ->
@@ -603,10 +666,13 @@ private class TabsLayout(
                 shared = if (index == selected) shared.entries else emptyList(),
                 onSharedBack = shared.onBack,
                 animated = index == selected && index == showing,
+                visible = index == selected,
             )
         }
         if (selectedTab in tabs.indices && showing != selectedTab) {
             tabBarController.selectedTab = uiTabs[selectedTab]
+            val stack = stacks[selectedTab]
+            dispatch_async(dispatch_get_main_queue()) { stack.reapply() }
         }
     }
 
@@ -615,6 +681,8 @@ private class TabsLayout(
         stacks.forEach { it.dispose() }
         stacks = emptyList()
     }
+
+    override fun reapply() = stacks.forEach { it.reapply() }
 }
 
 /**

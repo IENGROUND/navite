@@ -42,6 +42,7 @@
 - 상태 복원(6.8장)
 - 화면 안 뒤로가기 핸들러 연동(6.9장)
 - 검색(6.10장)
+- 모달: 엔트리 메타데이터로 선언하는 시트와 전체 화면 커버(6.11장)
 - 루트 전환: `NativeStack`과 `NativeTabs` 사이 전환(6.6장)
 - 공통 선언: `NativeStack`/`NativeTabs`를 commonMain에 두고, 앱의 루트 `App()` 하나를 모든 플랫폼이 쓴다(6.6장)
 - 탭 위의 공유 화면: 어느 탭에서든 여는 화면을 `NativeTabs(sharedBackStack)` 하나로 둔다(6.6장)
@@ -50,6 +51,7 @@
   - commonMain 공개 API
     - 스크롤 연동: `rememberNativeScroll(state, background)`, `NativeScroll`, `nativeContentPadding`, `Modifier.nativeScrollExclusion()`
     - 화면 메타데이터: `nativeScreen(...)`(제목 이미지 `titleImage` 포함), 그리고 메타데이터를 읽는 `NavEntry.nativeTitle` 등
+    - 모달: `nativeSheet(detents)`, `nativeFullScreenCover()`, `NativeSheetDetent`, `NativePresentation`, `NavEntry.nativePresentation`
     - 바 아이템과 검색: `NativeBarItems`, `NativeBarButton`, `NativeMenuAction`, `NativeSearchBar`, `NativeBarState`, `ProvideNativeBarState`
     - 내비게이션 선언: `NativeStack`, `NativeTabs`(탭 위의 공유 화면 `sharedBackStack` 포함), `NativeTab`, 그리고 iOS가 아닌 플랫폼의 블록이 받는 `NativeNavigationScope`
     - 앱 틀: `NativeNavigationFrame(providers, frame)`, 네이티브 화면 여부 `LocalNativeScreen`
@@ -61,6 +63,7 @@
   - Material 3 + Navigation 3 앱에 라이브러리를 연결하는 최소 예제다. Home·Settings 두 탭이 각각 백스택을 가지며 `DetailRoute(id)`를 연다.
   - `App()`이 `rememberNavBackStack`, 탭 선택 상태, `entryProvider`와 기존 `Scaffold`·`NavDisplay`를 직접 선언한다. 별도 내비게이션 상태 홀더를 두지 않는다.
   - 도입 접점은 `NativeTabs`, 엔트리의 `nativeScreen` metadata, `NativeNavigationFrame`의 테마·`NativeScrollContent`, 화면의 스크롤·여백 연결이다. `App.kt`의 `추가:` 주석으로 구분한다.
+  - Settings 탭에서 메모 시트(`NoteRoute`, 시트 안에서 `RecipientRoute` push, 작성 중 뒤로가기 가드)와 소개 전체 화면 커버(`WelcomeRoute`)를 연다. Android·Desktop은 `Modals.kt`의 `NativeSheetSceneStrategy`로 시트를 바텀시트로 띄운다.
   - 로그인·공유 화면·검색·메뉴·툴바·제목 이미지 등 선택 기능의 데모는 포함하지 않는다. 라이브러리 API는 그대로 제공한다.
 - `example/iosApp`: SwiftUI `App` → `UIViewControllerRepresentable` → `MainViewController()` 구조다. `MainViewController()`는 `NativeNavigationViewController { App() }`를 반환한다. 선택적인 프로세스 간 상태 복원이나 추적 코드는 넣지 않는다.
 - `example/iosUITests`: 예제 앱을 실제 터치로 검증하는 XCUITest 프로젝트다(5장).
@@ -448,7 +451,7 @@ fun MainViewController() = NativeNavigationViewController { App() }
 - `onBack`이 실제로 pop하지 않으면 네이티브 화면은 이미 사라진 상태로 남는다. 다음 재구성 때 Kotlin 상태로 다시 push된다.
 - 탭 개수가 바뀌면 모든 탭 스택을 새로 만든다. 이전 스택의 화면은 내린다.
 - 탭 바는 루트에만 둘 수 있다. push한 화면 안의 탭(중첩 탭)은 지원하지 않는다. iOS 관례상 탭 바는 앱의 최상위 구조다.
-- 모달(sheet, full-screen cover) API가 없다. 로그인처럼 흐름이 바뀌는 경우는 루트 전환으로 처리한다.
+- 모달(sheet, full-screen cover)은 6.11장에서 다룬다. 로그인처럼 흐름 전체가 바뀌는 경우는 계속 루트 전환으로 처리한다.
 - 같은 decorator를 두 선언이 공유하고 같은 `contentKey`가 양쪽에 있으면, 이전 화면의 composition이 내려가기 전에 새 화면이 같은 key를 쓸 수 있다. 이 경우는 확인하지 않았다. decorator는 분기마다 따로 만든다.
 - 호스트 content는 UI를 그리면 안 된다(그리면 예외).
 - 화면 전환 애니메이션은 UIKit 기본값이다. Navigation 3의 transition spec은 iOS에서 쓰지 않는다.
@@ -663,6 +666,57 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - iOS 18.5: 검색 탭은 일반 탭처럼 표시된다. iOS 26 이후 속성은 설정하지 않는다.
 - 검증: `SearchTabUITests`(검색어 입력, 결과 push, 뒤로가기 후 검색어 유지), `TabsLayoutTest`(iosTest).
 
+### 6.11 모달: 시트와 전체 화면 커버 (iOS)
+
+**API** (commonMain `NativePresentation.kt`): 엔트리 메타데이터에 `nativeSheet(detents)`나 `nativeFullScreenCover()`를 더한다. `nativeScreen(...)`과 `+`로 합친다. 다른 플랫폼은 `NavEntry.nativePresentation`으로 읽는다. 별도 모달 백스택은 두지 않는다(7장 2026-12-16).
+
+**세그먼트 규칙** (`ModalUpdate.kt`의 `modalStarts`)
+- 백스택(탭이면 탭 엔트리 + 공유 엔트리)을 모달 선언이 있는 엔트리에서 나눈다. 첫 조각은 기존 스택, 그 뒤 조각은 각각 모달 하나다.
+- 모달 선언이 없는 엔트리는 앞 조각 안에서 push된다. 그래서 모달 안 push와 모달 위 모달이 같은 규칙으로 표현된다.
+- 첫 엔트리의 모달 선언은 무시한다. 모달을 띄울 화면이 없다.
+
+**iOS 구조** (`ModalCoordinator.kt`)
+- 스택(`NativeStack`, 또는 탭 하나)마다 `ModalCoordinator`가 하나다. 기존 `StackCoordinator`(base)와 모달마다 `ModalNavigationController` + `StackCoordinator`를 가진다. 모달 안의 push·pop·바 아이템·스크롤은 6.6장 규칙을 그대로 쓴다.
+- 시트는 `.pageSheet`, 커버는 `.fullScreen`이다. 시트 높이는 `sheetPresentationController.detents`(medium, large)다. 선택한 높이는 UIKit이 가진다(가장 낮은 높이로 열림).
+- 사용한 API는 모두 iOS 15 이하에 나왔다(`presentViewController` 5.0, `.pageSheet` 3.2, `UIAdaptivePresentationControllerDelegate`의 dismiss 콜백 13.0, `UISheetPresentationController`·detent·`animateChanges` 15.0). 그래서 `Ios26.kt`를 거치지 않는다.
+
+**Kotlin → UIKit**
+- 모달은 (첫 엔트리의 `contentKey`, 커버 여부)로 비교한다(`keptModals`). 같은 모달이면 유지하고, 시트 높이만 바뀌면 그 자리에서 바꾼다. 다르면 그 모달과 위 모달을 내리고 새로 띄운다.
+- UIKit 전환은 한 번에 하나만 실행한다. present·dismiss·push 전환 중에 받은 상태는 전환이 끝난 뒤 다시 적용한다. 같은 입력을 다시 적용하면 아무것도 바뀌지 않는다(멱등).
+- 내릴 모달이 있으면 먼저 내리고, 끝난 뒤 나머지를 적용한다. 여러 모달을 새로 띄울 때는 가려지는 모달을 애니메이션 없이, 맨 위 모달만 애니메이션으로 띄운다.
+- 앱이 모달 엔트리를 빼서 내린 경우는 Kotlin에 다시 알리지 않는다(6.3장).
+
+**UIKit → Kotlin**
+- 사용자가 시트를 스와이프로 닫으면 `presentationControllerDidDismiss`에서 그 시트와 위 모달의 엔트리 수만큼 콜백을 맨 위부터 호출한다. 공유 엔트리는 `onSharedBack`, 나머지는 `onBack`이다(`nativeRemovals`).
+- `presentationControllerWillDismiss`부터 전환이 끝날 때까지는 Kotlin 상태를 적용하지 않는다. 스와이프를 취소하면 아무것도 보고하지 않고 그동안 받은 상태를 적용한다.
+- 스와이프 중에 Kotlin 백스택이 바뀌었으면(예: 시트 안 push) 새 상태가 이긴다. 보고하지 않고, 새 상태에 시트가 있으면 다시 띄운다. 모달 안 스택의 네이티브 pop도 같은 이유로 맨 위 스택이고 대기 중인 상태가 없을 때만 보고한다.
+- 시트의 맨 위 화면에 back이 켜진 핸들러가 있으면 `presentationControllerShouldDismiss`가 `false`를 돌려주고, `presentationControllerDidAttemptToDismiss`에서 그 핸들러에 back을 보낸다(6.9장의 probe를 쓴다, `NativeBackHandling.takesDismissal`). forward 전용 핸들러는 시트를 막지 않는다.
+
+**탭, 공유 화면, 루트 전환**
+- 탭은 선택된 탭의 모달만 띄운다. 탭을 바꾸면 이전 탭의 모달을 애니메이션과 콜백 없이 내린다. 엔트리는 백스택에 그대로 있고, 탭을 다시 고르면 애니메이션 없이 다시 띄운다. 모달 화면은 탭 바 상태를 바꾸지 않는다(`hidesTabBar` 무시).
+- 공유 화면은 탭 엔트리 뒤에 붙은 채로 같은 세그먼트 규칙을 따른다.
+- 루트를 바꾸면 이전 계층의 모달을 애니메이션과 콜백 없이 내린다.
+
+**함께 동작하는 기능**
+- 강조색: 모달은 루트 뷰의 tint를 상속하지 않으므로 `ModalNavigationController`가 내비게이션 강조색을 직접 갖는다.
+- 호스트 composition의 alert: 호스트는 루트 컨트롤러에서 present한다(`LocalUIViewController`). 모달이 떠 있으면 루트가 present할 수 없으므로, 루트의 `presentViewController`는 맨 위 모달에서 present한다.
+- 키보드 여백: page sheet는 아래 화면의 `viewDidDisappear`를 부르지 않는다. 모달에 가린 화면의 `KeyboardInset`은 키보드 알림을 무시한다(`isCoveredByModal`).
+- 상태 복원: 복원한 백스택의 모달은 루트가 화면에 나타난 뒤(`viewDidAppear`) 애니메이션 없이 띄운다. 화면 밖에서는 present할 수 없다.
+- 상태 저장과 ViewModel 정리, 바 아이템, 검색, FAB, 네이티브 스크롤은 모달 안의 `StackCoordinator`가 기존 방식으로 처리한다. 스와이프로 닫힌 시트의 화면은 콜백을 보낸 뒤 composition에서 내린다.
+
+**Android와 Desktop**: 라이브러리는 모달을 그리지 않는다. 앱이 `NavDisplay`의 `SceneStrategy`에서 `nativePresentation`을 읽는다. 예제의 `NativeSheetSceneStrategy`는 맨 위 시트 엔트리를 Material 3 `ModalBottomSheet`(`OverlayScene`)로 띄우고, 시트의 바 선언을 별도 `NativeBarState`로 모아 시트 머리글에 그린다. 이 단순한 전략에서는 시트 뒤에 push한 엔트리가 전체 화면으로 보인다.
+
+**검증**
+- `ModalUpdateTest`(commonTest): 세그먼트 분할, 모달 유지 판단, 스와이프 보고와 새 상태 우선, 메타데이터 접근자.
+- `ModalCoordinatorTest`(iosTest): 앱 scene이 없는 테스트 프로세스에서는 UIKit present가 끝나지 않는다(iOS 27.3 실측: 애니메이션 없이 띄워도 `isBeingPresented`에 머문다). 그래서 `ModalCoordinator`의 present·dismiss를 `ModalPresenter`로 분리하고, 테스트는 모달마다 자기 창에 띄우는 가짜 presenter를 쓴다. UIKit 자체의 시트 전환과 스와이프는 XCUITest로 확인한다.
+- `ModalUITests`(XCUITest, iOS 18.5와 27.3): 시트 스와이프 닫기와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 핸들러 가드와 키보드, 커버의 닫기 버튼과 커버 안 push. 결과는 docs/verification.md 8장에 있다.
+- 확인하지 않은 것: 루트의 present 전달(호스트 alert), 모달에 가린 화면의 키보드 알림 무시, 탭·루트 전환 때의 실제 UIKit dismiss(iosTest의 가짜 presenter로만 확인), 검색이 활성화된 화면 위의 present.
+
+**한계**
+- 시트를 스와이프할 때는 시트 맨 위 화면의 핸들러만 확인한다. 시트 안에서 push한 화면이 위에 있으면 아래 화면의 핸들러를 거치지 않고 시트 전체가 닫힌다(뒤로 버튼 길게 누르기 메뉴와 같은 성격, 6.9장).
+- 처음 버전에서 뺀 것: 사용자 지정 높이, 선택한 높이 상태, grabber, `largestUndimmedDetentIdentifier`, 모서리 반경, edge-attached, iPad `prefersPageSizing`, `formSheet`·popover·`overFullScreen`·커스텀·zoom 전환, 앱 옵션으로서의 `isModalInPresentation`, iOS 26 이후 시트 API(glass 배경, `preferredPlacement`, `backgroundEffect`), 자동 닫기 버튼, 다른 플랫폼에서 라이브러리가 그리는 시트, scope의 세그먼트 도우미.
+- iPad regular 너비에서 시트 높이와 위치는 확인하지 않았다.
+
 ## 7. 결정 기록
 
 결정을 내릴 때마다 날짜, 결정, 이유, 검토한 대안을 짧게 추가한다.
@@ -715,6 +769,12 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-16 | `didSelectTab`이 앱이 이미 고른 탭을 알리면 `onTabSelected`로 전달하지 않는다. | iOS 18.5의 UIKit은 앱이 코드로 고른 탭과 실행 시 처음 보이는 탭도 delegate로 알린다. Kotlin 변경에서 생긴 delegate 이벤트를 Kotlin에 다시 보내지 않는다는 규칙(6.3장)을 지킨다. 사용자가 고른 탭과 검색 닫기 후 UIKit이 고른 이전 탭은 그대로 전달한다. |
 | 2026-12-16 | 탭 하나를 따로 표시하는 탭 바(iOS 26 이상 `automaticallyActivatesSearch` 검색 탭, iOS 27 이상 강조 탭)는 pop 중 전환용 탭 바를 미리보기용 `UITabBarController`로 그린다. 그 밖의 탭 바는 기존 탭 항목 복사본을 쓴다. | 독립 `UITabBar`는 모든 탭을 한 묶음으로 배치해, 검색 탭을 분리한 실제 탭 바와 모양이 달랐다(27.3 실측: 실제는 묶음 21pt·188pt와 원형 버튼 319pt, 복사본은 묶음 64pt·274pt). 같은 탭 구성의 탭 바 컨트롤러는 실제와 같은 배치를 그린다. 돌아오는 화면이 탭 바 높이만큼 안전 영역을 늘려 두므로, 미리보기는 창의 하단 안전 영역에 맞춰 배치한다. 검토한 대안: 탭 바 캡처는 2026-12-07 결정의 이유로 쓰지 않는다. pop이 끝난 뒤 실제 탭 바를 보이는 방식은 탭 바가 돌아오는 화면과 함께 움직이지 않는다. |
 | 2026-12-16 | 화면이 나온 뒤 맨 위에서 붙은 검색 바는 콘텐츠 크기를 잠시 0으로 두고 내비게이션 바를 배치해 보인 채로 시작한다. | iOS 18.5에서 나중에 선택한 탭(검색 탭)의 루트는 화면에 나온 뒤 compose되므로 `searchController`가 늦게 붙는다. UIKit은 스크롤할 수 있는 콘텐츠 위에 늦게 붙은 검색 바를 가린 채 둔다(순수 UIKit도 같음). 스크롤 proxy는 콘텐츠를 화면에 꼭 맞게 채우므로 항상 스크롤할 수 있다. 콘텐츠가 스크롤되지 않을 때는 UIKit이 검색 바를 보인다. 검토한 대안: `hidesSearchBarWhenScrolling = false`는 스크롤해도 검색 바가 숨지 않아 시스템 동작과 다르다. 바를 배치한 뒤 콘텐츠를 아래로 당기는 방식은 18.5에서 효과가 없었다. iOS 27.3은 검색 바를 다른 위치에 통합하므로 이 문제가 없다. |
+| 2026-12-16 | 모달은 엔트리 메타데이터(`nativeSheet`, `nativeFullScreenCover`)로 선언하고, 같은 백스택을 세그먼트 규칙으로 나눈다(6.11장). 2026-11-13에 별도 작업으로 남긴 모달 API다. | 백스택이 하나라 딥링크, 상태 복원, `onBack` 규칙이 그대로다. `NativeStack`·`NativeTabs`·`sharedBackStack`에 파라미터를 더하지 않는다. 검토한 대안: 모달 전용 백스택 파라미터는 두 리스트의 순서와 복원, 탭과의 관계를 앱과 라이브러리가 따로 맞춰야 한다. Navigation 3 `DialogSceneStrategy` 메타데이터와 맞추는 방식은 `navigation3-ui` 의존성이 필요하고(라이브러리는 이 의존성을 두지 않는다) 시트 전략이 없어 버렸다. 대신 Android 앱의 `SceneStrategy`가 Navite 메타데이터를 읽는다. |
+| 2026-12-16 | 모달 안 push와 모달 위 모달을 지원한다. 모달 선언 뒤의 엔트리는 그 모달의 `UINavigationController`에 push한다. | 시트 안의 다단계 흐름(작성 → 받는 사람 선택)은 흔한 iOS 패턴이다. 세그먼트 규칙 하나로 두 경우가 함께 표현된다. 대안이었던 "모달은 엔트리 하나"는 시트 안 이동을 루트 교체나 화면 내부 상태로 바꾸게 만든다. |
+| 2026-12-16 | 탭은 선택된 탭의 모달만 띄운다. 탭을 바꾸면 이전 탭의 모달을 콜백 없이 내렸다가, 다시 고르면 애니메이션 없이 띄운다. | UIKit에서 한 탭의 모달은 탭 바 컨트롤러 전체를 덮으므로 다른 탭이 보일 수 없다. 앱이 `selectedTab`을 바꾼 것은 Kotlin 변경이므로 콜백을 보내지 않는다. 대안이었던 "탭을 바꾸면 모달 엔트리를 pop"은 백스택 소유 규칙을 어긴다. |
+| 2026-12-16 | 시트의 맨 위 화면에 back 핸들러가 켜져 있으면 스와이프 닫기를 막고 그 핸들러에 back을 보낸다. | 뒤로 버튼과 가장자리 스와이프(6.9장)와 같은 의미다. 저장 확인 같은 패턴을 시트에서도 같은 코드로 쓴다. 대안이었던 `isModalInPresentation` 공개 옵션은 핸들러와 같은 일을 하는 두 번째 수단이 되어 넣지 않았다. |
+| 2026-12-16 | 루트 컨트롤러의 `presentViewController`는 맨 위 모달에서 present한다. | 호스트 composition의 alert는 루트에서 present하는데, 모달이 떠 있으면 UIKit이 거부한다. |
+| 2026-12-16 | `ModalCoordinator`의 present·dismiss를 `ModalPresenter`로 분리하고, iosTest는 모달을 자기 창에 띄우는 가짜를 쓴다. | 앱 scene이 없는 테스트 프로세스에서는 UIKit present가 끝나지 않는다(애니메이션 없이도). `UIApplication`이 없어 창을 scene에 붙일 수도 없다(시도하면 크래시). 대안이었던 "iosTest에서 모달을 빼고 XCUITest만"은 멱등성, 전환 중 상태, 탭 전환 규칙을 빠르게 확인할 수 없다. |
 
 ## 9. Git과 배포
 

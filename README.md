@@ -28,6 +28,7 @@ Routes, back stacks, entry providers, screens, ViewModels, and the root `App()` 
   - [Adding the library to a basic Material 3 app](#material3-integration)
 - [API](#api)
   - [Navigation and tab tint](#navigation-tint)
+  - [Modals: sheets and full-screen covers](#modals)
   - [Menu items and bar buttons](#bars)
   - [Menu-item properties](#menu-items)
 - [Compatibility and limitations](#compatibility)
@@ -49,6 +50,7 @@ Routes, back stacks, entry providers, screens, ViewModels, and the root `App()` 
 - Compose image tab icons, navigation tint, and selected-tab tint.
 - Vertical scrolling backed by UIKit physics, bounce, scroll-to-top, and keyboard insets.
 - Navigation 3 decorators for saveable state and per-entry ViewModels; optional iOS scene restoration.
+- Sheets (medium and large) and full-screen covers declared in entry metadata, with pushes inside a modal and modals over modals.
 - Root switching between `NativeStack` and `NativeTabs`, such as sign-in and main flows.
 - System Liquid Glass on iOS 26+ when built with iOS 26 SDK or later, unless the app opts out with `UIDesignRequiresCompatibility`. Earlier supported iOS versions use their native system appearance.
 
@@ -83,7 +85,7 @@ kotlin {
 }
 ```
 
-The library exposes `androidx.navigation3:navigation3-runtime:1.2.1` transitively. The example uses `navigation3-ui` to render `NavDisplay` outside iOS. To run the examples below, apply the serialization plugin matching your app's Kotlin version and add Compose Material 3. If you use per-entry ViewModels, also add `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.0`. [Project version catalog](gradle/libs.versions.toml)
+The library exposes `androidx.navigation3:navigation3-runtime:1.2.2` transitively. The example uses `navigation3-ui` to render `NavDisplay` outside iOS. To run the examples below, apply the serialization plugin matching your app's Kotlin version and add Compose Material 3. If you use per-entry ViewModels, also add `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.0`. [Project version catalog](gradle/libs.versions.toml)
 
 To test a local source build, run `./gradlew :library:publishToMavenLocal` from the repository root and put `mavenLocal()` before `mavenCentral()` in the app's repositories. For this checkout, use the `lib-version-name` from the version catalog as `<version>`. You can also use a project dependency when the library module is part of the same build. [Example dependency configuration](example/shared/build.gradle.kts)
 
@@ -455,6 +457,7 @@ Public APIs live in `zone.ien.navite`. The [common source](library/src/commonMai
 | `NativeNavigationScope<T>` | Decorated entries and chrome data passed to `otherPlatforms` |
 | `NativeNavigationFrame`, `LocalNativeScreen` | App-wide providers/frame and native-screen detection |
 | `nativeScreen`, `NavEntry.nativeTitle`, `nativeLargeTitle`, `nativeHidesTabBar`, `nativeTitleImage` | Entry metadata and accessors |
+| `nativeSheet`, `nativeFullScreenCover`, `NativeSheetDetent`, `NativePresentation`, `NavEntry.nativePresentation` | Present an entry as a sheet or full-screen cover |
 | `rememberNativeScroll`, `NativeScroll`, `NativeScrollContent`, `nativeContentPadding`, `Modifier.nativeScrollExclusion()` | Native vertical scroll, content bounce, and insets |
 | `NativeNavigationTint`, `NativeTabBarTint` | Navigation action and selected-tab tint |
 | `NativeBarItems`, `NativeBarButton`, `NativeMenuAction`, `NativeBarContent` | Bar declarations and data |
@@ -616,6 +619,42 @@ entry<Detail>(metadata = { key -> nativeScreen(title = "Detail ${key.id}", hides
 | `titleImage` | `null` | A `@Composable () -> Painter` rendered as a 28pt-high `titleView` with its aspect ratio |
 
 For a logo, use `nativeScreen(title = "Home", titleImage = { painterResource(Res.drawable.logo) })` with your existing Compose resource. Keep `title` for VoiceOver and the next screen's back button. On iOS the painter runs in the host before push, outside the screen's theme; screen theme colors and dark-mode resources are not applied. Other platforms render `titleImage` themselves, for example `Image(image(), contentDescription = title, modifier = Modifier.height(28.dp))` after checking the lambda is non-null. Title images are an experimental feature in this project.
+
+<a id="modals"></a>
+
+### Modals: sheets and full-screen covers
+
+Add `nativeSheet()` or `nativeFullScreenCover()` to an entry's metadata and the entry is presented over the screens before it instead of being pushed. The back stack stays the same, so opening and closing a modal is a list change.
+
+```kotlin
+entry<NewMessage>(
+    metadata = nativeScreen(title = "New Message") +
+        nativeSheet(listOf(NativeSheetDetent.Medium, NativeSheetDetent.Large)),
+) { NewMessageScreen() }
+entry<Welcome>(metadata = nativeScreen(title = "Welcome") + nativeFullScreenCover()) { WelcomeScreen() }
+
+backStack.add(NewMessage) // opens the sheet
+```
+
+- A modal entry starts a new modal. Later entries without a modal declaration are pushed inside that modal, and the next modal entry opens another modal over it. For `[Home, Detail, NewMessage (sheet), Recipient]`, Home and Detail are in the stack and NewMessage and Recipient in the sheet. A modal declared on the first entry of a stack is ignored.
+- On iOS each modal has its own `UINavigationController`, presented as a page sheet (`nativeSheet`) or full screen (`nativeFullScreenCover`). Sheets support the `NativeSheetDetent.Medium` and `Large` heights and open at the lowest one. The default is `Large`.
+- When the user swipes a sheet down, `onBack` (`onSharedBack` for shared screens) is called once per entry in the sheet, top first. A cancelled swipe leaves the back stack unchanged. Full-screen covers cannot be swiped away; remove the entry from a close button.
+- Removing a modal entry dismisses the modal without callbacks. If screens were pushed inside the modal, remove the modal entry together with the entries above it.
+- While the sheet's top screen has an enabled [back handler](#back-handlers), swiping the sheet down does not close it; the handler receives back instead. Use it to confirm discarding unsaved input.
+- With tabs, only the selected tab's modals are shown. Selecting another tab dismisses them without animation or callbacks, and they are shown again when the tab is selected again. Screens in a modal have no tab bar, so `hidesTabBar` is ignored. Switching roots dismisses the previous root's modals without callbacks.
+- Bar items, search, FABs, native scrolling, keyboard insets, and state restoration work the same inside modals. A restored modal is presented without animation once the root is on screen.
+
+On Android, desktop, and web the library does not draw modals. Read `NavEntry.nativePresentation` (`NativePresentation.Sheet`, `NativePresentation.FullScreenCover`) in a `SceneStrategy` of your `NavDisplay`. The example's [`NativeSheetSceneStrategy`](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Modals.kt) shows the top sheet entry in a Material 3 `ModalBottomSheet` and collects the sheet's bar declarations in its own `NativeBarState` for the sheet header. With this simple strategy, entries pushed after a sheet are shown full screen.
+
+```kotlin
+NavDisplay(
+    entries = entries,
+    onBack = onBack,
+    sceneStrategies = remember { listOf(NativeSheetSceneStrategy(), SinglePaneSceneStrategy()) },
+)
+```
+
+The first version only offers the two sheet heights and full-screen covers. Custom heights, selected-height state, grabbers, corner radius, `formSheet`, popovers, custom transitions, and iPad-specific sizing are not available yet.
 
 <a id="3-화면-작성-공통"></a>
 <a id="스크롤하는-화면"></a>
@@ -897,23 +936,24 @@ These are the repository's configured versions, not a claim that every version c
 
 | Component | Configuration |
 | --- | --- |
-| Kotlin / Compose Multiplatform | 2.4.21 / 1.12.2 |
-| Navigation 3 runtime / UI | 1.2.1 / 1.2.0 |
-| Lifecycle / Material 3 (example) | 2.11.0 / 1.12.0-alpha03 |
-| AGP / Gradle | 9.3.1 / 9.7.0 |
+| Kotlin / Compose Multiplatform | 2.5.0 / 1.13.0 |
+| Navigation 3 runtime / UI | 1.2.2 / 1.2.0 |
+| Lifecycle / Material 3 (example) | 2.11.0 / 1.13.0 |
+| AGP / Gradle | 9.4.1 / 9.7.0 |
 | Gradle daemon / compilation | JetBrains Runtime 25 / JDK 17 toolchain |
 | Android | minSdk 29, compileSdk/targetSdk 37 |
 | iOS | 18.2+, `iosArm64` and `iosSimulatorArm64`; Liquid Glass requires an iOS 26+ SDK build |
 | Other library targets | `jvm`, browser-only `js` and `wasmJs` |
 
-CI runs JVM, Android host, iOS simulator, JS, and Wasm tests and builds the Android/desktop examples. It does not build the iOS app or run XCUITest. The repository records XCUITest runs on iOS 18.5 and 27.2 and manual Android checks in [the verification history](docs/verification.md); these are prior results, not a guarantee for every current change. The latest recorded title-image run on iOS 27.2 passed 15 UI tests; iOS 18.x was not rerun for that feature.
+CI runs JVM, Android host, iOS simulator, JS, and Wasm tests and builds the Android/desktop examples. It does not build the iOS app or run XCUITest. The repository records XCUITest runs on iOS 18.5 and 27.2 and manual Android checks in [the verification history](docs/verification.md); these are prior results, not a guarantee for every current change. The latest record (2026-12-16, modals) passed 16 UI tests on iOS 18.5 and 27.3. In the first full iOS 18.5 run, one test failed while the simulator stalled; it passed on rerun.
 
 Known boundaries:
 
 - Behavior that only exists on iOS 26+ is ignored or falls back to the earlier appearance below iOS 26. The native FAB is a glass button on iOS 26+ and a filled button below. `NativeBarSubtitle` is the navigation bar subtitle on iOS 26+ and the `prompt` below. `NativeSearchTab`'s `automaticallyActivatesSearch` applies on iOS 26+ only, and `NativeTabs`' `prominentTab` on iOS 27+ only.
 - Tab-bar minimization, `bottomAccessory`, and explicit glass effects are not available yet.
-- Tabs are root-only. Switch root declarations for login/main flows; nested tabs and a navigation modal API are not supported.
-- iOS never calls `otherPlatforms`, so its `NavDisplay` transition settings and `sceneStrategy` do not apply. All entries are pushed full screens. Present dialogs and bottom sheets within screen content instead of making them navigation entries.
+- Tabs are root-only. Switch root declarations for login/main flows; nested tabs are not supported.
+- iOS never calls `otherPlatforms`, so its `NavDisplay` transition settings and `sceneStrategy` do not apply. Entries not declared as [modals](#modals) are pushed full screens. Present dialogs within screen content instead of making them navigation entries.
+- Swiping a sheet down only consults the back handlers of the sheet's top screen. If a screen was pushed inside the sheet, the whole sheet closes without the handlers of the screens below. Modals were checked on iPhone only; sheet heights and placement in iPad regular width are not verified.
 - Large titles on pushed screens can overlap inline titles during interactive back when the previous large title is collapsed, as in UIKit. Prefer large titles only on stack roots.
 - Equal content keys share Navigation 3 state. Duplicate routes work, but are not independent state instances merely because they were pushed twice.
 - One vertical scroll container per screen; nested vertical containers are not synchronized. Lazy layouts have no native scroll indicator. Containers must allow user scrolling to be disabled.
