@@ -1,7 +1,9 @@
 package zone.ien.navite.example
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,6 +33,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import zone.ien.navite.NativeAccessoryPlacement
+import zone.ien.navite.NativeBarButton
 import zone.ien.navite.NativeNavigationFrame
 import zone.ien.navite.NativePresentation
 import zone.ien.navite.NativeScrollContent
@@ -147,13 +150,18 @@ fun App() {
                                     systemImage = "star",
                                 ),
                             ),
-                        ) + nativeScreen(hidesTabBar = route.id == tabBarHiddenDetailId)
+                        ) + nativeScreen(
+                            // 툴바가 있는 상세는 탭 바와 미니 플레이어를 숨긴다. iOS 26 이상에서는 둘 다 툴바를 덮는다.
+                            // 미니 플레이어는 이 화면이 맨 위에 있는 동안만 빠지고, 뒤로 가기를 시작하면 돌아온다.
+                            hidesTabBar = route.id == tabBarHiddenDetailId || route.id == toolbarDetailId,
+                            hidesBottomAccessory = route.id == toolbarDetailId,
+                        )
                     }
                 }) { route ->
                     if (route.preview) {
                         PreviewScreen(id = route.id, onBack = { settings.removeLastOrNull() })
                     } else {
-                        DetailScreen(id = route.id)
+                        DetailScreen(id = route.id, showsToolbar = route.id == toolbarDetailId)
                     }
                 }
             },
@@ -185,6 +193,10 @@ fun App() {
                 },
                 bottomBar = {
                     Column {
+                        // 화면이 선언한 툴바. iOS에서는 UIKit 툴바가 된다.
+                        if (toolbar.isNotEmpty()) {
+                            Surface(color = MaterialTheme.colorScheme.surfaceContainer) { ToolbarRow(toolbar) }
+                        }
                         // 다른 플랫폼: 앱이 직접 탭 바 위에 그린다.
                         bottomAccessory?.let { accessory ->
                             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -221,6 +233,19 @@ fun App() {
                     sceneStrategies = remember { listOf(NativeSheetSceneStrategy(), SinglePaneSceneStrategy()) },
                 )
             }
+        }
+    }
+}
+
+/** 다른 플랫폼에서 툴바 선언을 텍스트 버튼 줄로 그린다. 아이콘(`systemImage`)은 iOS SF Symbol이라 쓰지 않는다. */
+@Composable
+internal fun ToolbarRow(buttons: List<NativeBarButton>) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+    ) {
+        buttons.forEach { button ->
+            TextButton(onClick = button.onClick, enabled = button.enabled) { Text(text = button.title) }
         }
     }
 }

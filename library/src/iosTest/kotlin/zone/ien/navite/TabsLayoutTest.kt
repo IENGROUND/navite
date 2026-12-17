@@ -1,7 +1,9 @@
 package zone.ien.navite
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +39,8 @@ import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
 import platform.UIKit.additionalSafeAreaInsets
 import platform.UIKit.childViewControllers
+import platform.UIKit.navigationItem
+import platform.UIKit.toolbarItems
 import platform.UIKit.transitionCoordinator
 import kotlin.math.abs
 import kotlin.test.AfterTest
@@ -332,7 +336,7 @@ class TabsLayoutTest {
     @Test
     fun accessoryPlacementFollowsTheTabAccessoryEnvironment() {
         if (!isIos26) {
-            assertEquals(NativeAccessoryPlacement.Expanded, UITraitCollection().accessoryPlacement)
+            assertNull(UITraitCollection().accessoryPlacement)
             return
         }
         val placements = listOf(
@@ -341,8 +345,8 @@ class TabsLayoutTest {
             UITabAccessoryEnvironment.UITabAccessoryEnvironmentRegular,
             UITabAccessoryEnvironment.UITabAccessoryEnvironmentInline,
         ).map { UITraitCollection.traitCollectionWithTabAccessoryEnvironment(it).accessoryPlacement }
-        val expanded = NativeAccessoryPlacement.Expanded
-        assertEquals(listOf(expanded, expanded, expanded, NativeAccessoryPlacement.Inline), placements)
+        // Out of a tab bar (none, also while UIKit takes it off) or untold: the view keeps its layout.
+        assertEquals(listOf(null, null, NativeAccessoryPlacement.Expanded, NativeAccessoryPlacement.Inline), placements)
     }
 
     private fun showDetailTabs(accessory: () -> Boolean): Pair<UITabBarController, MutableList<String>> {
@@ -353,10 +357,92 @@ class TabsLayoutTest {
                 selectedTab = 0,
                 onTabSelected = {},
                 bottomAccessory = if (accessory()) { _ -> } else null,
-                entryProvider = { key -> NavEntry(key, metadata = nativeScreen(title = key, hidesTabBar = key == "detail")) {} },
+                entryProvider = detailEntries,
             ) {}
         }
         return tabs to home
+    }
+
+    /** "detail" hides the tab bar; "toolbar" hides the tab bar and the bottom accessory. */
+    private val detailEntries: (String) -> NavEntry<String> = { key ->
+        val metadata = if (key == "toolbar") {
+            nativeScreen(title = key, hidesTabBar = true, hidesBottomAccessory = true)
+        } else {
+            nativeScreen(title = key, hidesTabBar = key == "detail")
+        }
+        NavEntry(key, metadata = metadata) {}
+    }
+
+    @Test
+    fun aScreenThatHidesTheAccessoryTakesItOffWhileItIsOnTop() {
+        val home = mutableStateListOf("home")
+        val selected = mutableIntStateOf(0)
+        val tabs = show {
+            NativeTabs(
+                tabs = listOf(NativeTab("Home", "house", home), NativeTab("Settings", "gearshape", listOf("settings"))),
+                selectedTab = selected.value,
+                onTabSelected = { selected.value = it },
+                bottomAccessory = { _ -> },
+                entryProvider = detailEntries,
+            ) {}
+        }
+        assertEquals(isIos26, tabs.hasBottomAccessory)
+        home += "toolbar"
+        apply()
+        spin(30)
+        assertTrue(tabs.tabBarHidden)
+        assertFalse(tabs.hasBottomAccessory)
+        // Without the accessory, the screen's inset is the window's (or its toolbar's).
+        val toolbar = assertIs<ComposeScreenController>(tabs.navigation(0).topViewController)
+        assertEquals(assertNotNull(tabs.view.window).bottomSafeArea, toolbar.bottomInsetWithoutTabBar)
+        // A screen pushed above it shows the accessory again.
+        home += "detail"
+        apply()
+        spin(30)
+        assertEquals(isIos26, tabs.hasBottomAccessory)
+        home.removeAt(2)
+        apply()
+        spin(30)
+        assertFalse(tabs.hasBottomAccessory)
+        // Another tab's screen decides while that tab is shown.
+        selected.value = 1
+        apply()
+        spin(30)
+        assertEquals(isIos26, tabs.hasBottomAccessory)
+        selected.value = 0
+        apply()
+        spin(30)
+        assertFalse(tabs.hasBottomAccessory)
+        home.removeAt(1)
+        apply()
+        spin(30)
+        assertFalse(tabs.tabBarHidden)
+        assertEquals(isIos26, tabs.hasBottomAccessory)
+    }
+
+    @Test
+    fun aUIKitPopBringsTheAccessoryBackAsItStarts() {
+        val (tabs, home) = showDetailTabs { true }
+        home += "toolbar"
+        apply()
+        spin(30)
+        assertFalse(tabs.hasBottomAccessory)
+        val navigation = tabs.navigation(0)
+        // A back button pop: UIKit starts it, the app's back stack changes once it ends.
+        navigation.popViewControllerAnimated(true)
+        spin(3)
+        assertNotNull(navigation.transitionCoordinator, "the pop is still running")
+        assertEquals(listOf("home", "toolbar"), home.toList())
+        assertEquals(isIos26, tabs.hasBottomAccessory)
+        if (isIos26) {
+            // The tab bar then comes back once the pop ends, already laid out for the accessory.
+            val homeScreen = assertIs<ComposeScreenController>(navigation.viewControllers.single())
+            assertFalse(homeScreen.view.containsTabBar())
+        }
+        spin(30)
+        assertEquals(listOf("home"), home.toList())
+        assertFalse(tabs.tabBarHidden)
+        assertEquals(isIos26, tabs.hasBottomAccessory)
     }
 
     private val UIView.bottomSafeArea: Double get() = safeAreaInsets.useContents { bottom }
@@ -382,6 +468,80 @@ class TabsLayoutTest {
         accessory.value = false
         apply()
         assertEquals(windowBottom, detail.bottomInsetWithoutTabBar)
+    }
+
+    @Test
+    fun aScreenThatHidesTheTabBarKeepsItsContentAboveItsToolbar() {
+        val home = mutableStateListOf("home")
+        var padding: PaddingValues? = null
+        val tabs = show {
+            NativeTabs(
+                tabs = listOf(NativeTab("Home", "house", home), NativeTab("Settings", "gearshape", listOf("settings"))),
+                selectedTab = 0,
+                onTabSelected = {},
+                entryProvider = { key ->
+                    NavEntry(key, metadata = nativeScreen(title = key, hidesTabBar = key == "detail")) {
+                        if (key == "detail") {
+                            NativeBarItems(toolbar = listOf(NativeBarButton(title = "Delete", onClick = {})))
+                            val values = nativeContentPadding()
+                            SideEffect { padding = values }
+                        }
+                    }
+                },
+            ) {}
+        }
+        home += "detail"
+        apply()
+        spin(30)
+        val navigation = tabs.navigation(0)
+        val detail = assertIs<ComposeScreenController>(navigation.topViewController)
+        assertTrue(tabs.tabBarHidden)
+        assertFalse(navigation.toolbarHidden)
+        val windowBottom = assertNotNull(tabs.view.window).bottomSafeArea
+        // UIKit's safe area of the screen includes the toolbar. On iOS 26+ the floating toolbar is not
+        // in the window, so its frame cannot tell the space it takes (27.3: 82pt; the window's 34pt).
+        val screenBottom = detail.view.bottomSafeArea
+        assertTrue(screenBottom > windowBottom, "screen $screenBottom, window $windowBottom")
+        val bottomPadding = assertNotNull(padding).calculateBottomPadding().value.toDouble()
+        assertTrue(bottomPadding >= screenBottom - 0.5, "padding $bottomPadding, screen $screenBottom")
+    }
+
+    @Test
+    fun aPushedScreenShowsItsToolbarAsThePushStartsWhileItsBarItemsWait() {
+        val home = mutableStateListOf("home")
+        val tabs = show {
+            NativeTabs(
+                tabs = listOf(NativeTab("Home", "house", home), NativeTab("Settings", "gearshape", listOf("settings"))),
+                selectedTab = 0,
+                onTabSelected = {},
+                entryProvider = { key ->
+                    NavEntry(key, metadata = nativeScreen(title = key, hidesTabBar = key == "detail")) {
+                        if (key == "detail") {
+                            // A trailing button waits for the push to end (navigation items in a transition).
+                            NativeBarItems(
+                                trailing = listOf(NativeBarButton(title = "Star", onClick = {})),
+                                toolbar = listOf(NativeBarButton(title = "Delete", onClick = {})),
+                            )
+                        }
+                    }
+                },
+            ) {}
+        }
+        val navigation = tabs.navigation(0)
+        home += "detail"
+        Snapshot.sendApplyNotifications()
+        spin(3)
+        val detail = assertIs<ComposeScreenController>(navigation.topViewController)
+        assertNotNull(navigation.transitionCoordinator, "the push is still running")
+        assertTrue(detail.navigationItem.rightBarButtonItems.isNullOrEmpty(), "the trailing button waits")
+        // The toolbar does not: the screen's safe area has it while the screen moves in.
+        assertFalse(navigation.toolbarHidden)
+        assertTrue(detail.toolbarItems.orEmpty().isNotEmpty())
+        val windowBottom = assertNotNull(tabs.view.window).bottomSafeArea
+        assertTrue(detail.view.bottomSafeArea > windowBottom, "screen ${detail.view.bottomSafeArea}, window $windowBottom")
+        spin(30)
+        assertFalse(detail.navigationItem.rightBarButtonItems.isNullOrEmpty())
+        assertFalse(navigation.toolbarHidden)
     }
 
     private fun UIView.containsTabBar(): Boolean =

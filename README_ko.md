@@ -583,9 +583,10 @@ NativeTabs(
   - 액세서리는 화면이 아니라서 `NativeNavigationFrame`의 `frame`(테마, Scaffold)을 거치지 않고 `providers`만 거칩니다. 테마가 필요하면 액세서리 안에서 감쌉니다.
   - 액세서리의 composition은 액세서리가 다시 화면에 나올 때(전체 화면 커버를 닫거나 `null`에서 돌아올 때) 새로 만들어집니다. `rememberSaveable` 값은 유지되고 `remember` 값은 초기화되므로, 재생 상태 같은 값은 앱에 둡니다.
   - `hidesTabBar` 화면과 공유 화면에서는 UIKit처럼 액세서리가 화면 아래에 `Inline`으로 남습니다. 네이티브 스크롤 여백과 FAB는 액세서리 위로 올라갑니다. 시트는 액세서리 위에 뜨고, 전체 화면 커버는 액세서리를 가립니다.
+  - 특정 화면에서 액세서리를 빼려면 그 엔트리에 `nativeScreen(hidesBottomAccessory = true)`를 선언합니다. 화면이 맨 위에 있는 동안만 빠집니다. 뒤로 버튼이나 스와이프로 돌아갈 때는 전환을 시작할 때 다시 붙으므로, 탭 바가 처음부터 액세서리에 맞춘 모양으로 돌아옵니다. 스와이프를 취소하면 다시 빠집니다.
   - `NativeStack`에는 탭 바가 없어 액세서리를 지원하지 않습니다.
 - iOS 26 미만에서 같은 UI를 화면 안에 그리려면 `isNativeBottomAccessoryAvailable`이 `false`인지 확인합니다. 라이브러리는 대체 UI를 그리지 않습니다.
-- Android·Desktop·Web에서는 `NativeNavigationScope.tabBarMinimizeBehavior`와 `bottomAccessory`를 받아 앱이 직접 그립니다. 예를 들어 `NavigationBar` 위에 `bottomAccessory?.invoke(NativeAccessoryPlacement.Expanded)`를 둡니다.
+- Android·Desktop·Web에서는 `NativeNavigationScope.tabBarMinimizeBehavior`와 `bottomAccessory`를 받아 앱이 직접 그립니다. 예를 들어 `NavigationBar` 위에 `bottomAccessory?.invoke(NativeAccessoryPlacement.Expanded)`를 둡니다. 마지막 엔트리가 `hidesBottomAccessory`를 선언하면 `bottomAccessory`는 `null`입니다.
 
 <a id="navigation-tint"></a>
 
@@ -633,7 +634,7 @@ NativeNavigationFrame(
 
 탭 바까지 덮는 바깥 스택이 필요하면 엔트리로 `listOf(NavEntry<NavKey>(TabsKey) { TabsChrome(tabEntries) }) + sharedEntries`를 사용합니다. `TabsKey`와 `TabsChrome`은 앱에서 정의합니다.
 
-아직 composition에 남은 화면 중 가장 최근에 등록한 바·검색 선언이 우선합니다. 새 화면이 선언하지 않으면 나가는 화면의 선언이 잠시 남을 수 있습니다. `systemImage`는 iOS SF Symbol 이름이므로 Android 아이콘은 렌더러에서 정합니다. 최소 도입 예제는 [App.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/App.kt)를 참고하세요. 선택 기능인 메뉴·툴바·검색은 샘플에서 생략합니다.
+아직 composition에 남은 화면 중 가장 최근에 등록한 바·검색 선언이 우선합니다. 새 화면이 선언하지 않으면 나가는 화면의 선언이 잠시 남을 수 있습니다. `systemImage`는 iOS SF Symbol 이름이므로 Android 아이콘은 렌더러에서 정합니다. 최소 도입 예제는 [App.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/App.kt)를 참고하세요. 툴바는 Home의 Row 5 상세 화면([Screens.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Screens.kt))과 메모 시트([Modals.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Modals.kt))에서, 검색은 검색 탭에서 확인할 수 있습니다. 선택 기능인 메뉴는 샘플에서 생략합니다.
 
 <a id="1단계-엔트리에-화면-정보를-더합니다"></a>
 <a id="2-엔트리와-화면-메타데이터-공통"></a>
@@ -656,6 +657,7 @@ entry<Detail>(metadata = { key -> nativeScreen(title = "Detail ${key.id}", hides
 | `hidesNavigationBar` | 생략 | `true`로 설정하면 네이티브 상단 바를 숨깁니다. 이 옵션을 사용하는 스택에서는 값을 생략한 화면에 바가 표시됩니다. |
 | `initialTrailing` | 생략 | push 시작 시 표시할 오른쪽 버튼입니다. 비활성 자리표시자는 `nativeBarTransitionPlaceholder`로 만듭니다. 전환이 끝나면 `NativeBarItems`의 버튼으로 교체합니다. |
 | `hidesTabBar` | `false` | `UITabBarController`에서 숨김. 그 위로 push한 화면에서도 숨김 유지 |
+| `hidesBottomAccessory` | 생략 | `true`면 이 화면이 맨 위에 있는 동안 `NativeTabs`의 `bottomAccessory`를 숨깁니다(iOS 26 이상). push를 시작할 때 빠지고, 뒤로 가기를 시작할 때 백스택이 바뀌기 전에 돌아옵니다. 그 위로 push한 화면에서는 다시 보입니다. |
 | `titleImage` | `null` | `@Composable () -> Painter`를 종횡비를 유지한 높이 28pt `titleView`로 표시 |
 
 로고는 기존 Compose 리소스로 `nativeScreen(title = "Home", titleImage = { painterResource(Res.drawable.logo) })`처럼 지정합니다. VoiceOver와 다음 화면의 뒤로 버튼을 위해 `title`을 유지합니다. iOS에서는 push 전에 호스트에서 painter를 실행하므로 화면 테마 색과 다크 모드 리소스가 적용되지 않습니다. 다른 플랫폼은 null 여부를 확인한 뒤 `Image(image(), contentDescription = title, modifier = Modifier.height(28.dp))`처럼 `titleImage`를 직접 그립니다. 제목 이미지는 이 프로젝트에서 시험 중인 기능입니다.
@@ -815,7 +817,7 @@ fun EditorBar(
 }
 ```
 
-`leading`과 `trailing`은 왼쪽에서 오른쪽 순서이며 네이티브 뒤로 버튼은 유지됩니다. 위 예제는 Save를 마지막에 두어 오른쪽 끝에 표시합니다. `toolbar`는 해당 화면이 맨 위일 때만 표시됩니다. 동적 제목은 `NativeBarItems(title = ...)`로 덮어쓸 수 있지만, push 전환 시작부터 필요한 고정 제목은 `nativeScreen(title = ...)`에 둡니다.
+`leading`과 `trailing`은 왼쪽에서 오른쪽 순서이며 네이티브 뒤로 버튼은 유지됩니다. 위 예제는 Save를 마지막에 두어 오른쪽 끝에 표시합니다. `toolbar`는 해당 화면이 맨 위일 때만 표시됩니다. iOS 26 이상의 `NativeTabs`에서는 떠 있는 탭 바가 툴바를 가리고, 탭 바를 숨긴 화면에서는 하단 액세서리가 툴바를 가립니다. 그래서 툴바가 있는 화면은 `nativeScreen(hidesTabBar = true, hidesBottomAccessory = true)`로 탭 바와 액세서리를 숨깁니다. 예제의 Row 5 상세가 이렇게 구성되어 있습니다. 동적 제목은 `NativeBarItems(title = ...)`로 덮어쓸 수 있지만, push 전환 시작부터 필요한 고정 제목은 `nativeScreen(title = ...)`에 둡니다.
 
 <a id="bar-button-options"></a>
 

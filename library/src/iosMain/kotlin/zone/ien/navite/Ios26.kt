@@ -17,6 +17,7 @@ import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIBarButtonItem
 import platform.UIKit.UIButtonConfiguration
 import platform.UIKit.UIImage
+import platform.UIKit.UINavigationController
 import platform.UIKit.UINavigationItem
 import platform.UIKit.UISearchTab
 import platform.UIKit.UITab
@@ -171,13 +172,29 @@ internal val UITabBarController.hasBottomAccessory: Boolean
     get() = isIos26 && bottomAccessory != null
 
 /**
+ * Whether the navigation controller shows its toolbar as the floating toolbar of iOS 26 and later
+ * (always `false` below). UIKit draws that toolbar outside `UINavigationController.toolbar`, which
+ * stays out of the window, so the toolbar's frame says nothing about the space it takes. The safe
+ * area of the screens includes it (27.3: 82pt with the tab bar hidden, the home indicator's 34pt
+ * and 48pt).
+ */
+internal val UINavigationController.showsFloatingToolbar: Boolean
+    get() = isIos26 && !toolbarHidden
+
+/**
  * The placement a bottom accessory's content view gets from its traits: [NativeAccessoryPlacement.Inline]
  * while UIKit shows it in line with the minimized tab bar (or at the bottom of a screen that hides the
- * tab bar), [NativeAccessoryPlacement.Expanded] otherwise.
+ * tab bar), [NativeAccessoryPlacement.Expanded] above the tab bar. `null` while the traits place it
+ * in no tab bar (`none`, also while UIKit takes it off with an animation: 27.3, about 0.3s in the
+ * window) or tell nothing (`unspecified`, and below iOS 26): the view keeps its last layout then.
  */
-internal val UITraitCollection.accessoryPlacement: NativeAccessoryPlacement
-    get() = if (isIos26 && tabAccessoryEnvironment == UITabAccessoryEnvironment.UITabAccessoryEnvironmentInline) {
-        NativeAccessoryPlacement.Inline
+internal val UITraitCollection.accessoryPlacement: NativeAccessoryPlacement?
+    get() = if (!isIos26) {
+        null
     } else {
-        NativeAccessoryPlacement.Expanded
+        when (tabAccessoryEnvironment) {
+            UITabAccessoryEnvironment.UITabAccessoryEnvironmentInline -> NativeAccessoryPlacement.Inline
+            UITabAccessoryEnvironment.UITabAccessoryEnvironmentRegular -> NativeAccessoryPlacement.Expanded
+            else -> null
+        }
     }

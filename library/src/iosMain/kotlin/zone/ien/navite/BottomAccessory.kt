@@ -37,19 +37,31 @@ internal data class BottomAccessoryContent(
  * view enters a window and disposes when it leaves (a full-screen cover, or `null`). Its
  * `rememberSaveable` state lives in the host composition's [BottomAccessoryContent.stateHolder], so
  * it survives that. UIKit tells the placement through the content view's traits.
+ *
+ * The tab bar shows it while the app declares one and the screen UIKit shows does not hide it
+ * ([NativeTabBarController.screenHidesAccessory]).
  */
 internal class BottomAccessory {
     /** The last content declared: kept while the accessory is hidden, so it comes back unchanged. */
     private val declared = mutableStateOf<BottomAccessoryContent?>(null)
     private val placement = mutableStateOf(NativeAccessoryPlacement.Expanded)
 
+    /** Whether the app's latest declaration has an accessory (not `null`). */
+    private var isDeclared = false
+
     private val accessory: UITabAccessory? =
         tabAccessoryIfAvailable(AccessoryContentView(placement, accessoryComposeView(declared, placement)))
 
     fun update(tabs: NativeTabBarController, content: BottomAccessoryContent?, animated: Boolean) {
         if (content != null) declared.value = content
+        isDeclared = content != null
+        apply(tabs, animated)
+    }
+
+    /** Attaches or takes off the accessory as the declaration and the shown screen ask. */
+    fun apply(tabs: NativeTabBarController, animated: Boolean) {
         val shown = tabs.hasBottomAccessory
-        tabs.setBottomAccessoryIfAvailable(accessory.takeIf { content != null }, animated)
+        tabs.setBottomAccessoryIfAvailable(accessory.takeIf { isDeclared && !tabs.screenHidesAccessory }, animated)
         if (shown != tabs.hasBottomAccessory) tabs.bottomAccessoryChanged()
     }
 
@@ -101,7 +113,9 @@ private class AccessoryContentView(
     }
 
     private fun updatePlacement() {
-        val current = traitCollection.accessoryPlacement
+        // Out of the tab bar (e.g. while UIKit takes it off), it keeps its last layout rather than
+        // switching to the expanded one in the space of the inline one.
+        val current = traitCollection.accessoryPlacement ?: return
         if (placement.value != current) placement.value = current
     }
 }
@@ -115,6 +129,23 @@ private class AccessoryContentView(
 @OptIn(ExperimentalForeignApi::class)
 internal class NativeTabBarController : UITabBarController(nibName = null, bundle = null) {
     private var hiddenTabBarInset: Pair<Pair<Double, Double>, Double>? = null
+
+    /** The app's accessory, created with its first declaration (iOS 26+). */
+    var accessory: BottomAccessory? = null
+
+    /**
+     * Whether the screen UIKit shows on the selected tab hides the accessory ([nativeScreen]
+     * `hidesBottomAccessory`). That screen sets it as it appears, so a pop shows the accessory
+     * again as it starts, before the app's back stack changes.
+     */
+    var screenHidesAccessory: Boolean = false
+        private set
+
+    fun setScreenHidesAccessory(hides: Boolean, animated: Boolean) {
+        if (screenHidesAccessory == hides) return
+        screenHidesAccessory = hides
+        accessory?.apply(this, animated)
+    }
 
     /**
      * The bottom inset of [navigation]'s screens that hide the tab bar while a bottom accessory is

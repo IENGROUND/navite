@@ -1,6 +1,5 @@
 package zone.ien.navite.example
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -82,13 +81,14 @@ fun HomeScreen(onOpenDetail: (Int) -> Unit, onRefreshCompleted: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
         ) {
             items(50) { id ->
-                ListItem(
-                    headlineContent = {
-                        val title = if (id == tabBarHiddenDetailId) "Row $id · iOS 하단 탭 바 숨김" else "Row $id"
-                        Text(text = title)
-                    },
-                    modifier = Modifier.clickable { onOpenDetail(id) },
-                )
+                ListItem(onClick = { onOpenDetail(id) }) {
+                    val title = when (id) {
+                        tabBarHiddenDetailId -> "Row $id · iOS 하단 탭 바 숨김"
+                        toolbarDetailId -> "Row $id · 하단 툴바"
+                        else -> "Row $id"
+                    }
+                    Text(text = title)
+                }
             }
         }
     }
@@ -164,16 +164,13 @@ fun SearchScreen(onOpenDetail: (Int) -> Unit) {
     ) {
         items(results.size, key = { results[it] }) { index ->
             val id = results[index]
-            ListItem(
-                headlineContent = { Text(text = "Result $id") },
-                modifier = Modifier.clickable { onOpenDetail(id) },
-            )
+            ListItem(onClick = { onOpenDetail(id) }) { Text(text = "Result $id") }
         }
     }
 }
 
 @Composable
-fun DetailScreen(id: Int) {
+fun DetailScreen(id: Int, showsToolbar: Boolean = false) {
     var isFavorite by rememberSaveable { mutableStateOf(false) }
     var noteCount by rememberSaveable { mutableIntStateOf(0) }
     val toggleFavorite: () -> Unit = { isFavorite = !isFavorite }
@@ -188,6 +185,25 @@ fun DetailScreen(id: Int) {
                 onClick = toggleFavorite,
             ),
         ),
+        // iOS: 탭의 UINavigationController 하단 툴바. 툴바가 없는 화면으로 돌아가면 숨겨진다.
+        toolbar = if (showsToolbar) {
+            listOf(
+                NativeBarButton(
+                    title = "메모 빼기",
+                    systemImage = "minus.circle",
+                    enabled = noteCount > 0,
+                    onClick = { noteCount-- },
+                ),
+                NativeBarButton(
+                    title = "메모 비우기",
+                    systemImage = "trash",
+                    enabled = noteCount > 0,
+                    onClick = { noteCount = 0 },
+                ),
+            )
+        } else {
+            emptyList()
+        },
     )
     NativeBarLeadingLabel(
         text = "메모 $noteCount",

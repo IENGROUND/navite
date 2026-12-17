@@ -234,8 +234,9 @@ public fun <T : Any> NativeStack(
  *   its `frame`: wrap it in the app's theme if it needs one. That composition is created again
  *   when the accessory comes back on screen (after a full-screen cover, or after `null`):
  *   `rememberSaveable` values survive it, `remember` values do not, so keep its state in the app.
- *   Not for [NativeStack], which has no tab bar. Other platforms receive it as
- *   [NativeNavigationScope.bottomAccessory].
+ *   A screen can hide it while it is on top with [nativeScreen] `hidesBottomAccessory`, e.g. a
+ *   screen with a toolbar, which the accessory covers. Not for [NativeStack], which has no tab
+ *   bar. Other platforms receive it as [NativeNavigationScope.bottomAccessory].
  */
 @Composable
 public fun <T : Any> NativeTabs(
@@ -417,8 +418,9 @@ public interface NativeNavigationScope<T : Any> {
 
     /**
      * [NativeTabs]' `bottomAccessory`, for the app to draw where it wants (e.g. above its
-     * `NavigationBar` with [NativeAccessoryPlacement.Expanded]), or `null`. Defaults to `null` so
-     * that implementations written before it keep compiling.
+     * `NavigationBar` with [NativeAccessoryPlacement.Expanded]), or `null`. Also `null` while the
+     * last entry hides it ([nativeScreen] `hidesBottomAccessory`). Defaults to `null` so that
+     * implementations written before it keep compiling.
      */
     public val bottomAccessory: (@Composable (placement: NativeAccessoryPlacement) -> Unit)? get() = null
 
@@ -463,7 +465,7 @@ internal class OtherPlatformScope<T : Any>(
     private val bar: NativeBarState,
     override val prominentTab: Int? = null,
     override val tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
-    override val bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)? = null,
+    private val declaredBottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)? = null,
 ) : NativeNavigationScope<T> {
     override val entries: List<NavEntry<T>> = if (sharedEntries.isEmpty()) tabEntries else tabEntries + sharedEntries
     override val canGoBack: Boolean get() = entries.size > 1
@@ -476,6 +478,8 @@ internal class OtherPlatformScope<T : Any>(
     override val search: NativeSearch? get() = bar.search
     override val tabBarVisible: Boolean
         get() = tabs.isNotEmpty() && sharedEntries.isEmpty() && tabEntries.drop(1).none { it.nativeHidesTabBar }
+    override val bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?
+        get() = declaredBottomAccessory.takeUnless { entries.lastOrNull()?.nativeHidesBottomAccessory == true }
 }
 
 /**

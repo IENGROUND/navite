@@ -165,6 +165,12 @@ public class NativeBarContent internal constructor(
  * back button stays), [toolbar] is the `UINavigationController` bottom toolbar (shown while this
  * screen is on top, hidden otherwise), and [title] overrides the `nativeScreen` title.
  *
+ * In [NativeTabs] on iOS 26 and later, UIKit floats the toolbar at the bottom of the screen, where
+ * the visible tab bar covers it, and on a screen that hides the tab bar the bottom accessory does.
+ * Hide the tab bar and the accessory on a screen with a toolbar
+ * (`nativeScreen(hidesTabBar = true, hidesBottomAccessory = true)`). iOS 18 shows the toolbar
+ * above the tab bar.
+ *
  * The items exist only once the screen's content has composed, which starts when a push is
  * already under way, and later still when the call sits inside a subcomposition (e.g. the content
  * of a `Scaffold`, which composes during the first layout). UIKit animates the bar with the title

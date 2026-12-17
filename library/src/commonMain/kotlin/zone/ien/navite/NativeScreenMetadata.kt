@@ -62,6 +62,33 @@ public fun nativeScreen(
 }
 
 /**
+ * [nativeScreen] for a screen that hides [NativeTabs]' `bottomAccessory` while it is on top, e.g.
+ * a screen with a toolbar, which the accessory covers on iOS 26 and later. The screens below it
+ * and the screens pushed above it show the accessory again, unless they hide it too.
+ *
+ * - iOS 26 and later: the screen UIKit shows decides, so the accessory leaves as the push starts
+ *   and comes back as the pop starts, before the back stack changes (a back button or swipe pop
+ *   reaches the app only once the transition ends). A cancelled swipe hides it again. Below iOS 26
+ *   there is no accessory.
+ * - Other platforms: [NativeNavigationScope.bottomAccessory] is `null` while the screen is the last
+ *   entry.
+ *
+ * @param hidesNavigationBar as in the [nativeScreen] that declares it; `null` declares nothing.
+ * @param hidesBottomAccessory hide the bottom accessory while this screen is on top.
+ */
+public fun nativeScreen(
+    title: String? = null,
+    largeTitle: Boolean = false,
+    hidesTabBar: Boolean = false,
+    titleImage: (@Composable () -> Painter)? = null,
+    hidesNavigationBar: Boolean? = null,
+    hidesBottomAccessory: Boolean,
+): Map<String, Any> = nativeScreen(title, largeTitle, hidesTabBar, titleImage) + metadata {
+    if (hidesNavigationBar != null) put(NativeHidesNavigationBar, hidesNavigationBar)
+    put(NativeHidesBottomAccessory, hidesBottomAccessory)
+}
+
+/**
  * 화면이 열리기 전에 오른쪽 바 버튼을 준비합니다.
  * 화면에서 선언한 [NativeBarItems]는 UIKit 화면 전환이 끝나면 초기 버튼을 대체합니다.
  */
@@ -99,6 +126,9 @@ public val NavEntry<*>.nativeLargeTitle: Boolean get() = metadata[NativeLargeTit
 public val NavEntry<*>.nativeHidesTabBar: Boolean get() = metadata[NativeHidesTabBar] ?: false
 public val NavEntry<*>.nativeTitleImage: (@Composable () -> Painter)? get() = metadata[NativeTitleImage]
 
+/** Whether the entry hides [NativeTabs]' bottom accessory while it is on top ([nativeScreen] `hidesBottomAccessory`). */
+public val NavEntry<*>.nativeHidesBottomAccessory: Boolean get() = metadata[NativeHidesBottomAccessory] ?: false
+
 // Metadata maps are keyed by toString(): keep the names namespaced.
 private object NativeTitle : NavMetadataKey<String> {
     override fun toString(): String = "zone.ien.navite.title"
@@ -118,6 +148,10 @@ private object NativeTitleImage : NavMetadataKey<@Composable () -> Painter> {
 
 private object NativeHidesNavigationBar : NavMetadataKey<Boolean> {
     override fun toString(): String = "zone.ien.navite.hidesNavigationBar"
+}
+
+private object NativeHidesBottomAccessory : NavMetadataKey<Boolean> {
+    override fun toString(): String = "zone.ien.navite.hidesBottomAccessory"
 }
 
 private object NativeInitialTrailing : NavMetadataKey<List<NativeBarButton>> {

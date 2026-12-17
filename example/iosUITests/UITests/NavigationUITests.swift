@@ -2,6 +2,7 @@ import XCTest
 
 final class NavigationUITests: ExampleAppTestCase {
     private let hiddenTabBarRow = "Row 4 · iOS 하단 탭 바 숨김"
+    private let toolbarRow = "Row 5 · 하단 툴바"
 
     func testPushAndNativeBack() {
         launch()
@@ -54,10 +55,10 @@ final class NavigationUITests: ExampleAppTestCase {
         expectText("Selected item: 3", "상세")
         app.tabBars.buttons["Home"].tap()
         expectText("Row 3", "탭을 다시 눌러 루트")
-        tap("Row 5")
+        tap(toolbarRow)
         expectText("Selected item: 5", "새 상세")
         tapBack()
-        expectText("Row 5", "한 번 뒤로 가면 루트")
+        expectText(toolbarRow, "한 번 뒤로 가면 루트")
         XCTAssertFalse(element("Selected item: 3").exists, "이전 상세가 남지 않음")
     }
 
@@ -93,6 +94,64 @@ final class NavigationUITests: ExampleAppTestCase {
         tap("메모 추가")
         expectText("메모 수 1개", "네이티브 FAB 실행")
         expectText("메모 1개", "네이티브 바 라벨 갱신")
+    }
+
+    /// 탭 안 상세 화면의 툴바: 탭 바와 미니 플레이어를 숨긴 자리에 놓이고, 상태를 따르며, 스와이프 취소에는 남고 pop하면 숨겨진다.
+    func testDetailToolbarFollowsTheScreenAndHidesOnPop() {
+        launch()
+        let homeTab = app.tabBars.buttons["Home"]
+        tap(toolbarRow)
+        expectText("Selected item: 5", "툴바가 있는 상세")
+        let removeNote = app.toolbars.buttons["메모 빼기"]
+        let clearNotes = app.toolbars.buttons["메모 비우기"]
+        XCTAssertTrue(removeNote.waitForExistence(timeout: 5), "상세 화면의 툴바")
+        XCTAssertFalse(removeNote.isEnabled, "메모가 없으면 비활성")
+        XCTAssertFalse(clearNotes.isEnabled)
+        pause(1)
+
+        let fab = element("메모 추가")
+        log("CHECK toolbar \(removeNote.frame) fab \(fab.frame) window \(app.windows.firstMatch.frame)")
+        XCTAssertFalse(homeTab.isHittable, "툴바가 있는 화면은 탭 바를 숨김")
+        XCTAssertFalse(element("재생").exists, "툴바가 있는 화면에는 미니 플레이어가 없음")
+        XCTAssertLessThanOrEqual(fab.frame.maxY, removeNote.frame.minY, "FAB는 툴바 위")
+        XCTAssertGreaterThan(fab.frame.minY, app.windows.firstMatch.frame.height * 0.6, "FAB는 화면 아래쪽")
+
+        tap("메모 추가")
+        expectText("메모 수 1개", "FAB로 메모 추가")
+        XCTAssertTrue(waitUntil(removeNote, "isEnabled == true"), "메모가 생기면 활성")
+        removeNote.tap()
+        expectText("메모 수 0개", "툴바 버튼 동작")
+        tap("메모 추가")
+        tap("메모 추가")
+        expectText("메모 수 2개", "메모 두 개")
+        clearNotes.tap()
+        expectText("메모 수 0개", "툴바로 모두 비움")
+
+        edgeSwipe(distance: 50, velocity: 80, hold: 0.3); pause(1)
+        expectText("Selected item: 5", "스와이프 취소")
+        XCTAssertTrue(removeNote.waitForExistence(timeout: 3), "스와이프를 취소하면 툴바 유지")
+        XCTAssertTrue(waitUntil(element("재생"), "exists == false"), "스와이프를 취소하면 미니 플레이어도 다시 빠짐")
+
+        tapBack()
+        expectText(toolbarRow, "뒤로가기")
+        XCTAssertTrue(waitUntil(removeNote, "exists == false"), "툴바가 없는 화면으로 돌아오면 숨김")
+        XCTAssertTrue(waitUntil(homeTab, "hittable == true"), "탭 바 복귀")
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
+            XCTAssertTrue(element("재생").waitForExistence(timeout: 3), "미니 플레이어 복귀")
+            // 미니 플레이어가 pop 시작에 돌아오므로, 탭 바는 처음부터 미니 플레이어 폭에 맞춰 나온다.
+            let player = element("재생")
+            log("CHECK home tab \(homeTab.frame) player \(player.frame)")
+            XCTAssertGreaterThan(homeTab.frame.width, app.windows.firstMatch.frame.width * 0.3, "탭 묶음이 미니 플레이어 폭으로 늘어남")
+        }
+        tap("Row 3")
+        expectText("Selected item: 3", "툴바가 없는 상세")
+        pause(1)
+        XCTAssertFalse(removeNote.exists, "다른 상세에는 툴바가 없음")
+    }
+
+    private func waitUntil(_ element: XCUIElement, _ format: String, timeout: TimeInterval = 5) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
     func testPreviewHidesAndRestoresNavigationBar() {

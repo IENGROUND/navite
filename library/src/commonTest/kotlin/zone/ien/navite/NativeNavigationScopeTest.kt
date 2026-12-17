@@ -89,10 +89,45 @@ class NativeNavigationScopeTest {
             onTabSelected = {},
             bar = NativeBarState(),
             tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
-            bottomAccessory = accessory,
+            declaredBottomAccessory = accessory,
         )
         assertEquals(NativeTabBarMinimizeBehavior.OnScrollDown, scope.tabBarMinimizeBehavior)
         assertSame(accessory, scope.bottomAccessory)
+    }
+
+    @Test
+    fun theLastEntryCanHideTheBottomAccessory() {
+        val accessory: @Composable (NativeAccessoryPlacement) -> Unit = {}
+        val toolbar = NavEntry("toolbar", metadata = nativeScreen(title = "Toolbar", hidesTabBar = true, hidesBottomAccessory = true)) {}
+        fun scope(tabEntries: List<NavEntry<String>>, shared: List<NavEntry<String>> = emptyList()) = OtherPlatformScope(
+            tabEntries = tabEntries,
+            sharedEntries = shared,
+            onBack = {},
+            tabs = tabs,
+            selectedTab = 0,
+            onTabSelected = {},
+            bar = NativeBarState(),
+            declaredBottomAccessory = accessory,
+        )
+        assertNull(scope(listOf(entry("home"), toolbar)).bottomAccessory)
+        // Only while it is on top: the screens below and above show it.
+        assertSame(accessory, scope(listOf(entry("home"))).bottomAccessory)
+        assertSame(accessory, scope(listOf(entry("home"), toolbar, entry("detail"))).bottomAccessory)
+        assertNull(scope(listOf(entry("home")), shared = listOf(toolbar)).bottomAccessory)
+    }
+
+    @Test
+    fun hidesBottomAccessoryIsMetadataBesideTheOtherScreenValues() {
+        val entry = NavEntry("toolbar", metadata = nativeScreen(title = "Toolbar", hidesTabBar = true, hidesBottomAccessory = true)) {}
+        assertTrue(entry.nativeHidesBottomAccessory)
+        assertTrue(entry.nativeHidesTabBar)
+        assertEquals("Toolbar", entry.nativeTitle)
+        // The overload declares the navigation bar only when asked.
+        assertNull(entry.nativeHidesNavigationBar)
+        val both = NavEntry("both", metadata = nativeScreen(hidesNavigationBar = true, hidesBottomAccessory = false)) {}
+        assertEquals(true, both.nativeHidesNavigationBar)
+        assertFalse(both.nativeHidesBottomAccessory)
+        assertFalse(entry("plain").nativeHidesBottomAccessory)
     }
 
     @Test

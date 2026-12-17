@@ -85,6 +85,9 @@ internal class ComposeScreenController(
 
     /** 엔트리의 탭 바 숨김 요청. 제목 전환과 독립적으로 반영한다. */
     var hidesTabBar: Boolean = false
+
+    /** The entry hides the tab bar's bottom accessory while this screen is shown (iOS 26+). */
+    var hidesBottomAccessory: Boolean = false
     var hidesNavigationBar by mutableStateOf<Boolean?>(null)
 
     /**
@@ -128,10 +131,15 @@ internal class ComposeScreenController(
         val homeIndicator = bottomInsetWithoutTabBar ?: return adjustedBottom
         val navigation = navigationController
         val toolbar = navigation?.toolbar?.takeIf { !navigation.toolbarHidden && it.window != null }
-        val toolbarInset = if (toolbar == null) 0.0 else {
-            val viewportBottom = view.convertRect(view.bounds, toView = null).useContents { origin.y + size.height }
-            val toolbarTop = toolbar.convertRect(toolbar.bounds, toView = null).useContents { origin.y }
-            viewportBottom - toolbarTop
+        val toolbarInset = when {
+            // The floating toolbar (iOS 26+) is not in the window; this screen's safe area includes it.
+            navigation?.showsFloatingToolbar == true -> adjustedBottom
+            toolbar == null -> 0.0
+            else -> {
+                val viewportBottom = view.convertRect(view.bounds, toView = null).useContents { origin.y + size.height }
+                val toolbarTop = toolbar.convertRect(toolbar.bounds, toView = null).useContents { origin.y }
+                viewportBottom - toolbarTop
+            }
         }
         return maxOf(homeIndicator, keyboardInset.overlap, toolbarInset)
     }
@@ -148,6 +156,9 @@ internal class ComposeScreenController(
         if (onlyIfSelected && tabs.selectedViewController != navigation) return
         val controllers = navigation.viewControllers
         if (this !in controllers) return
+        // The screen UIKit shows decides whether the accessory is attached, before the tab bar: a pop
+        // back to a screen that shows it starts with it, so the tab bar comes back laid out for it.
+        (tabs as? NativeTabBarController)?.setScreenHidesAccessory(hidesBottomAccessory, animated)
         updateBottomInset()
         val hidden = tabBarHiddenForScreen(controllers)
         val traits = tabs.traitCollection
@@ -260,6 +271,10 @@ internal class ComposeScreenController(
                 val selected = tabs.selectedViewController == navigation
                 val top = navigation.topViewController as? ComposeScreenController
                 val finalHidden = if (cancelled) !hidden else top?.tabBarHiddenForScreen(navigation.viewControllers) ?: hidden
+                // A cancelled pop leaves the outgoing screen on top: its accessory choice again.
+                if (selected && top != null) {
+                    (tabs as? NativeTabBarController)?.setScreenHidesAccessory(top.hidesBottomAccessory, animated = true)
+                }
                 val showAnimated = selected && !finalHidden && showsAfterTransition
                 UIView.performWithoutAnimation {
                     if (selected && !showAnimated) tabs.setTabBarHidden(finalHidden, animated = false)
@@ -485,6 +500,7 @@ internal class EntryScreen(
             UINavigationItemLargeTitleDisplayMode.UINavigationItemLargeTitleDisplayModeNever
         }
         controller.hidesTabBar = shared || entry.nativeHidesTabBar
+        controller.hidesBottomAccessory = entry.nativeHidesBottomAccessory
     }
 }
 

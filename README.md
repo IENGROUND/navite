@@ -583,9 +583,10 @@ NativeTabs(
   - The accessory is not a screen: it runs inside `NativeNavigationFrame`'s `providers`, not its `frame` (theme, Scaffold). Wrap it in the theme it needs.
   - Its composition is created again when the accessory comes back on screen (after a full-screen cover, or after `null`). `rememberSaveable` values survive this and `remember` values do not, so keep state such as playback in the app.
   - On `hidesTabBar` screens and shared screens, UIKit keeps the accessory at the bottom (`Inline`), and the native scroll padding and FAB move above it. Sheets appear above the accessory; full-screen covers hide it.
+  - To take the accessory off a screen, declare `nativeScreen(hidesBottomAccessory = true)` on its entry. It is off only while that screen is on top. A back button or swipe pop attaches it again as the transition starts, so the tab bar comes back laid out for it; a cancelled swipe takes it off again.
   - `NativeStack` has no tab bar and no accessory.
 - To draw the same UI inside a screen below iOS 26, check that `isNativeBottomAccessoryAvailable` is `false`. The library draws no replacement.
-- On Android, Desktop, and Web, the app reads `NativeNavigationScope.tabBarMinimizeBehavior` and `bottomAccessory` and draws them itself, e.g. `bottomAccessory?.invoke(NativeAccessoryPlacement.Expanded)` above its `NavigationBar`.
+- On Android, Desktop, and Web, the app reads `NativeNavigationScope.tabBarMinimizeBehavior` and `bottomAccessory` and draws them itself, e.g. `bottomAccessory?.invoke(NativeAccessoryPlacement.Expanded)` above its `NavigationBar`. `bottomAccessory` is `null` while the last entry declares `hidesBottomAccessory`.
 
 <a id="navigation-tint"></a>
 
@@ -633,7 +634,7 @@ The library draws no UI on these platforms. Read these `NativeNavigationScope` v
 
 For an outer stack that covers the tab chrome, use `listOf(NavEntry<NavKey>(TabsKey) { TabsChrome(tabEntries) }) + sharedEntries` as its entries. `TabsKey` and `TabsChrome` belong to your app.
 
-The most recently registered, still-composed screen's bar/search declarations win. An outgoing screen's declarations can remain temporarily when the incoming screen declares none. `systemImage` names are iOS SF Symbols; choose Android icons in your renderer. See [App.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/App.kt) for the minimal integration. Optional menus, toolbars, and search are omitted from the sample.
+The most recently registered, still-composed screen's bar/search declarations win. An outgoing screen's declarations can remain temporarily when the incoming screen declares none. `systemImage` names are iOS SF Symbols; choose Android icons in your renderer. See [App.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/App.kt) for the minimal integration. The Row 5 detail screen on Home ([Screens.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Screens.kt)) and the note sheet ([Modals.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Modals.kt)) show toolbars, and the search tab shows search. Optional menus are omitted from the sample.
 
 <a id="1단계-엔트리에-화면-정보를-더합니다"></a>
 <a id="2-엔트리와-화면-메타데이터-공통"></a>
@@ -656,6 +657,7 @@ entry<Detail>(metadata = { key -> nativeScreen(title = "Detail ${key.id}", hides
 | `hidesNavigationBar` | Omitted | Set to `true` to hide the native navigation bar. Once a stack uses this option, screens that omit it show the bar. |
 | `initialTrailing` | Omitted | Supplies trailing buttons at the start of a push. Use `nativeBarTransitionPlaceholder` for a disabled placeholder. `NativeBarItems` replaces these buttons after the transition. |
 | `hidesTabBar` | `false` | Uses `UITabBarController`; screens pushed above it also keep the bar hidden |
+| `hidesBottomAccessory` | Omitted | Set to `true` to hide `NativeTabs`' `bottomAccessory` while this screen is on top (iOS 26 and later). It leaves as the push starts and comes back as a pop starts, before the back stack changes. Screens pushed above it show it again. |
 | `titleImage` | `null` | A `@Composable () -> Painter` rendered as a 28pt-high `titleView` with its aspect ratio |
 
 For a logo, use `nativeScreen(title = "Home", titleImage = { painterResource(Res.drawable.logo) })` with your existing Compose resource. Keep `title` for VoiceOver and the next screen's back button. On iOS the painter runs in the host before push, outside the screen's theme; screen theme colors and dark-mode resources are not applied. Other platforms render `titleImage` themselves, for example `Image(image(), contentDescription = title, modifier = Modifier.height(28.dp))` after checking the lambda is non-null. Title images are an experimental feature in this project.
@@ -815,7 +817,7 @@ fun EditorBar(
 }
 ```
 
-`leading` and `trailing` are ordered left to right and keep the native back button. The example puts Save last so it appears at the right edge. The `toolbar` appears only while this screen is on top. Override a dynamic title with `NativeBarItems(title = ...)`; declare static titles needed at the start of a push in `nativeScreen(title = ...)`.
+`leading` and `trailing` are ordered left to right and keep the native back button. The example puts Save last so it appears at the right edge. The `toolbar` appears only while this screen is on top. In `NativeTabs` on iOS 26 and later, the floating tab bar covers the toolbar, and on a screen that hides the tab bar the bottom accessory does; hide both on such a screen with `nativeScreen(hidesTabBar = true, hidesBottomAccessory = true)`, as the Row 5 detail in the example does. Override a dynamic title with `NativeBarItems(title = ...)`; declare static titles needed at the start of a push in `nativeScreen(title = ...)`.
 
 <a id="bar-button-options"></a>
 

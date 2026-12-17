@@ -597,8 +597,6 @@ private class TabsLayout(
     /** The app's selected tab, as of the last [update]. */
     private var appSelectedTab = -1
 
-    /** Created with the first accessory the app declares (iOS 26+). */
-    private var bottomAccessory: BottomAccessory? = null
     private var updated = false
 
     private val delegate = object : NSObject(), UITabBarControllerDelegateProtocol {
@@ -671,11 +669,11 @@ private class TabsLayout(
         }
         tabBarController.setProminentTabIfAvailable(prominentTab?.let(uiTabs::getOrNull), animated = !rebuilt)
         tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior)
-        if (accessory != null && bottomAccessory == null && isNativeBottomAccessoryAvailable) {
-            bottomAccessory = BottomAccessory()
+        if (accessory != null && tabBarController.accessory == null && isNativeBottomAccessoryAvailable) {
+            tabBarController.accessory = BottomAccessory()
         }
         // The first accessory is in place when the tabs appear; later changes animate.
-        bottomAccessory?.update(tabBarController, accessory, animated = updated)
+        tabBarController.accessory?.update(tabBarController, accessory, animated = updated)
         updated = true
         // The shared screens sit on the selected tab. Only a tab that stays on screen animates:
         // when the app selects another tab while shared screens are shown, they leave the
@@ -703,7 +701,7 @@ private class TabsLayout(
 
     override fun dispose() {
         tabBarController.delegate = null
-        bottomAccessory?.remove(tabBarController)
+        tabBarController.accessory?.remove(tabBarController)
         stacks.forEach { it.dispose() }
         stacks = emptyList()
     }
