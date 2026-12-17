@@ -1,5 +1,6 @@
 package zone.ien.navite.example
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,7 +28,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -41,6 +50,7 @@ import zone.ien.navite.NativeSearchTab
 import zone.ien.navite.NativeSheetDetent
 import zone.ien.navite.NativeTab
 import zone.ien.navite.NativeTabBarMinimizeBehavior
+import zone.ien.navite.NativeTabIconAnimation
 import zone.ien.navite.NativeTabs
 import zone.ien.navite.nativeBarTransitionPlaceholder
 import zone.ien.navite.nativeFullScreenCover
@@ -55,6 +65,26 @@ import zone.ien.navite.nativeTitle
 fun App() {
     val home = rememberNavBackStack(navigationConfiguration, HomeRoute)
     val settings = rememberNavBackStack(navigationConfiguration, SettingsRoute)
+    val my = rememberNavBackStack(navigationConfiguration, MyRoute)
+    val profileImage = remember { ProfilePainter() }
+    val selectedProfileImage = remember { ProfilePainter(selected = true) }
+    val profileAnimation = remember {
+        val bounce = listOf(
+            1f to 0f,
+            0.93f to -0.02f,
+            0.83f to -0.04f,
+            0.91f to 0.01f,
+            0.97f to 0.03f,
+            1.02f to 0.01f,
+            1.035f to 0f,
+            1.01f to 0f,
+            0.99f to -0.007f,
+            1f to 0f,
+        )
+        NativeTabIconAnimation(bounce.map { (scale, lift) ->
+            ProfilePainter(selected = true, profileScale = scale, lift = lift)
+        })
+    }
     val searchStack = rememberNavBackStack(navigationConfiguration, SearchRoute)
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var pendingUpdates by rememberSaveable { mutableIntStateOf(0) }
@@ -75,7 +105,7 @@ fun App() {
             onNext = { track = (track + 1) % tracks.size },
         )
     }
-    val stacks = listOf(home, settings, searchStack)
+    val stacks = listOf(home, settings, my, searchStack)
     val openDetail: (Int) -> Unit = { id -> stacks[selectedTab].add(DetailRoute(id)) }
 
     // 추가: iOS의 각 화면에도 기존 앱 테마와 스크롤 바운스를 적용한다.
@@ -89,6 +119,14 @@ fun App() {
             tabs = listOf(
                 NativeTab("Home", "house", home),
                 NativeTab("Settings", "gearshape", settings, image = null, badgeCount = pendingUpdates),
+                NativeTab(
+                    title = "MY",
+                    backStack = my,
+                    image = profileImage,
+                    selectedImage = selectedProfileImage,
+                    selectionAnimation = profileAnimation,
+                    preservesImageColors = true,
+                ),
                 // iOS: UISearchTab. 탭 바 끝에 고정된다.
                 NativeSearchTab(searchStack),
             ),
@@ -96,7 +134,7 @@ fun App() {
             onTabSelected = { selectedTab = it },
             // iOS 27 이상: 검색 탭을 탭 묶음 밖의 원형 버튼으로 강조한다. null이면 다른 탭과 한 묶음에 들어간다.
             // 그 아래에서는 무시된다.
-            prominentTab = if (separatesSearchTab) 2 else null,
+            prominentTab = if (separatesSearchTab) stacks.lastIndex else null,
             // iOS 26 이상: 아래로 스크롤하면 탭 바가 줄어들고, 미니 플레이어가 탭 바 위에 붙는다.
             // 그 아래에서는 무시된다(iOS 18은 Settings 화면에 대체 UI를 그린다).
             tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
@@ -151,6 +189,16 @@ fun App() {
                         onOpenDetail = { settings.add(DetailRoute(id = 7)) },
                         onClose = { settings.removeFrom(WelcomeRoute) },
                     )
+                }
+                entry<MyRoute>(metadata = nativeScreen(title = "MY", largeTitle = true)) {
+                    Row(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(profileImage, contentDescription = null, modifier = Modifier.size(48.dp))
+                        Text(text = "예제 프로필", style = MaterialTheme.typography.titleMedium)
+                    }
                 }
                 entry<SearchRoute>(metadata = nativeScreen(title = "Search", largeTitle = true)) {
                     SearchScreen(onOpenDetail = openDetail)
@@ -239,7 +287,16 @@ fun App() {
                                                 Badge { Text(text = count.toString()) }
                                             }
                                         }) {
-                                            Text(text = tab.title)
+                                            val icon = if (selectedTab == index) {
+                                                tab.selectedImage ?: tab.image
+                                            } else {
+                                                tab.image
+                                            }
+                                            if (icon != null) {
+                                                Image(icon, contentDescription = tab.title, modifier = Modifier.size(25.dp))
+                                            } else {
+                                                Text(text = tab.title)
+                                            }
                                         }
                                     },
                                 )
@@ -269,6 +326,37 @@ internal fun ToolbarRow(buttons: List<NativeBarButton>) {
     ) {
         buttons.forEach { button ->
             TextButton(onClick = button.onClick, enabled = button.enabled) { Text(text = button.title) }
+        }
+    }
+}
+
+private class ProfilePainter(
+    private val selected: Boolean = false,
+    private val profileScale: Float = 1f,
+    private val lift: Float = 0f,
+) : Painter() {
+    override val intrinsicSize = Size(25f, 25f)
+
+    override fun DrawScope.onDraw() {
+        val diameter = size.minDimension
+        val profileDiameter = diameter * profileScale
+        val profileCenter = Offset(center.x, center.y - diameter * lift)
+        drawCircle(Color(0xFFE3D7FF), radius = profileDiameter * 0.4f, center = profileCenter)
+        drawCircle(
+            Color(0xFF563B85),
+            radius = profileDiameter * 0.12f,
+            center = Offset(profileCenter.x, profileCenter.y - profileDiameter * 0.12f),
+        )
+        drawOval(
+            Color(0xFF563B85),
+            topLeft = Offset(
+                profileCenter.x - profileDiameter * 0.22f,
+                profileCenter.y + profileDiameter * 0.02f,
+            ),
+            size = Size(profileDiameter * 0.44f, profileDiameter * 0.26f),
+        )
+        if (selected) {
+            drawCircle(Color(0xFF007AFF), radius = diameter * 0.46f, style = Stroke(diameter * 0.08f))
         }
     }
 }

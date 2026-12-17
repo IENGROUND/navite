@@ -22,14 +22,21 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.unit.Density
 import androidx.navigation3.runtime.NavEntry
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.ref.WeakReference
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSData
 import platform.Foundation.NSLog
+import platform.Foundation.NSRunLoop
+import platform.Foundation.NSRunLoopCommonModes
+import platform.Foundation.NSTimer
 import platform.Foundation.create
+import platform.QuartzCore.CACurrentMediaTime
 import platform.posix.memcpy
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIColor
 import platform.UIKit.UIImage
 import platform.UIKit.UITraitCollection
@@ -207,8 +214,11 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
             key(index) {
                 TabState(
                     tab.title, tab.systemImage, entriesPerTab[index], tab.onBack,
-                    rememberNativeTabImage(tab.image), rememberNativeTabImage(tab.selectedImage), tab.badgeCount,
+                    rememberNativeTabImage(tab.image, tab.preservesImageColors),
+                    rememberNativeTabImage(tab.selectedImage, tab.preservesImageColors),
+                    tab.badgeCount,
                     tab.role, tab.automaticallyActivatesSearch,
+                    rememberNativeTabAnimation(tab.selectionAnimation, tab.preservesImageColors),
                 )
             }
         }
@@ -257,6 +267,12 @@ internal class TabState(
     val badgeCount: Int? = null,
     val role: NativeTabRole = NativeTabRole.Default,
     val automaticallyActivatesSearch: Boolean = false,
+    val selectionAnimation: TabIconAnimation? = null,
+)
+
+internal data class TabIconAnimation(
+    val frames: List<UIImage>,
+    val frameDuration: Double,
 )
 
 private data class TabAppearance(
@@ -264,6 +280,7 @@ private data class TabAppearance(
     val systemImage: String,
     val image: UIImage?,
     val selectedImage: UIImage?,
+    val selectionAnimation: TabIconAnimation?,
 )
 
 /** [NativeTabs]' shared screens: pushed on the selected tab, above its own screens. */
@@ -596,10 +613,22 @@ private class TabsLayout(
 
     /** The app's selected tab, as of the last [update]. */
     private var appSelectedTab = -1
+    private var tabIconTimer: NSTimer? = null
+    private var animatedTabIndex: Int? = null
 
     private var updated = false
 
     private val delegate = object : NSObject(), UITabBarControllerDelegateProtocol {
+        override fun tabBarController(tabBarController: UITabBarController, shouldSelectTab: UITab): Boolean {
+            val index = uiTabs.indexOf(shouldSelectTab)
+            if (index != appSelectedTab && !UIAccessibilityIsReduceMotionEnabled()) {
+                items.getOrNull(index)?.selectionAnimation?.let { animation ->
+                    shouldSelectTab.setSelectedImage(animation.frames.first(), stacks[index].base.navigationController)
+                }
+            }
+            return true
+        }
+
         override fun tabBarController(
             tabBarController: UITabBarController,
             didSelectTab: UITab,
@@ -609,6 +638,8 @@ private class TabsLayout(
             // UIKit also reports the tab it shows at launch and, on iOS 18, the tab the app
             // selects: the app already has that one.
             if (index < 0 || index == appSelectedTab) return
+            stopTabIconAnimation()
+            startTabIconAnimation(index)
             onTabSelected(index)
             Snapshot.sendApplyNotifications()
         }
@@ -631,9 +662,11 @@ private class TabsLayout(
     ) {
         tabBarController.tabBar.tintColor = if (tint == Color.Unspecified) defaultTint else tint.toUIColor()
         this.onTabSelected = onTabSelected
-        appSelectedTab = selectedTab
+        val selectionChanged = appSelectedTab != selectedTab
         val newRoles = tabs.map { it.role }
         val rebuilt = roles != newRoles
+        if (rebuilt || (selectionChanged && animatedTabIndex != selectedTab)) stopTabIconAnimation()
+        appSelectedTab = selectedTab
         if (rebuilt) {
             stacks.forEach { it.dispose() }
             stacks = tabs.map {
@@ -650,9 +683,10 @@ private class TabsLayout(
                 // The system's localized title and icon.
                 uiTab.setAutomaticallyActivatesSearchIfAvailable(tab.automaticallyActivatesSearch)
             } else {
-                val appearance = TabAppearance(tab.title, tab.systemImage, tab.image, tab.selectedImage)
+                val appearance = TabAppearance(tab.title, tab.systemImage, tab.image, tab.selectedImage, tab.selectionAnimation)
                 val previous = items[index]
                 if (appearance != previous) {
+                    if (index == animatedTabIndex) stopTabIconAnimation()
                     uiTab.title = appearance.title
                     uiTab.image = appearance.image ?: UIImage.systemImageNamed(appearance.systemImage)
                     // Without one, UIKit derives the selected image (e.g. the .fill variant of an SF Symbol).
@@ -693,13 +727,54 @@ private class TabsLayout(
             )
         }
         if (selectedTab in tabs.indices && showing != selectedTab) {
+            if (selectionChanged && !rebuilt) startTabIconAnimation(selectedTab)
             tabBarController.selectedTab = uiTabs[selectedTab]
             val stack = stacks[selectedTab]
             dispatch_async(dispatch_get_main_queue()) { stack.reapply() }
         }
     }
 
+    @OptIn(ExperimentalNativeApi::class)
+    private fun startTabIconAnimation(index: Int) {
+        val animation = items.getOrNull(index)?.selectionAnimation ?: return
+        val tab = uiTabs[index]
+        val navigation = stacks[index].base.navigationController
+        if (UIAccessibilityIsReduceMotionEnabled()) {
+            tab.setSelectedImage(items[index]?.selectedImage, navigation)
+            return
+        }
+        val startedAt = CACurrentMediaTime()
+        var frameIndex = 0
+        tab.setSelectedImage(animation.frames.first(), navigation)
+
+        val layout = WeakReference(this)
+        val timer = NSTimer.timerWithTimeInterval(animation.frameDuration, repeats = true) { timer ->
+            val owner = layout.get()
+            val nextFrame = ((CACurrentMediaTime() - startedAt) / animation.frameDuration).toInt()
+            when {
+                owner == null -> timer?.invalidate()
+                nextFrame >= animation.frames.size || UIAccessibilityIsReduceMotionEnabled() -> owner.stopTabIconAnimation()
+                frameIndex != nextFrame -> {
+                    frameIndex = nextFrame
+                    tab.setSelectedImage(animation.frames[frameIndex], navigation)
+                }
+            }
+        }
+        animatedTabIndex = index
+        tabIconTimer = timer
+        NSRunLoop.mainRunLoop.addTimer(timer, forMode = NSRunLoopCommonModes)
+    }
+
+    private fun stopTabIconAnimation() {
+        val index = animatedTabIndex ?: return
+        animatedTabIndex = null
+        tabIconTimer?.invalidate()
+        tabIconTimer = null
+        uiTabs[index].setSelectedImage(items[index]?.selectedImage, stacks[index].base.navigationController)
+    }
+
     override fun dispose() {
+        stopTabIconAnimation()
         tabBarController.delegate = null
         tabBarController.accessory?.remove(tabBarController)
         stacks.forEach { it.dispose() }

@@ -6,7 +6,9 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIColor
+import platform.UIKit.UIImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import platform.UIKit.UIImageRenderingMode
@@ -143,6 +145,56 @@ class StackCoordinatorTest {
         assertNotSame(image, selected)
         assertEquals(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate, image.renderingMode)
         assertEquals(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate, selected.renderingMode)
+    }
+
+    @Test
+    fun `탭 선택 애니메이션은 완료하거나 탭을 떠나면 선택 이미지로 돌아간다`() {
+        val root = NativeNavigationRootController(content = {}, restoredState = null, stateVersion = 1)
+        root.loadViewIfNeeded()
+        val declaration = Any()
+        val firstFrame = assertNotNull(UIImage.systemImageNamed("person"))
+        val restingImage = assertNotNull(UIImage.systemImageNamed("person.fill"))
+        val home = TabState("Home", "house", listOf(entry("home")), onBack = {})
+        val profile = TabState(
+            "MY", "person", listOf(entry("profile")), onBack = {},
+            selectedImage = restingImage,
+            selectionAnimation = TabIconAnimation(listOf(firstFrame), frameDuration = 0.1),
+        )
+
+        fun select(index: Int) {
+            root.updateTabs(
+                declaration = declaration,
+                tabs = listOf(home, profile),
+                selectedTab = index,
+                onTabSelected = {},
+                shared = SharedState(emptyList(), {}),
+            )
+        }
+
+        select(1)
+        val controller = assertIs<UITabBarController>(root.childViewControllers.single())
+        val myTab = assertIs<UITab>(controller.tabs[1])
+        fun selectedIcon() = if (isIos26_1) {
+            myTab.selectedImage
+        } else {
+            myTab.viewController?.tabBarItem?.selectedImage
+        }
+
+        assertEquals(restingImage, selectedIcon())
+        select(0)
+        select(1)
+        val firstSelectedIcon = if (UIAccessibilityIsReduceMotionEnabled()) restingImage else firstFrame
+        assertEquals(firstSelectedIcon, selectedIcon())
+        NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.25))
+        assertEquals(restingImage, selectedIcon())
+
+        select(0)
+        select(1)
+        assertEquals(firstSelectedIcon, selectedIcon())
+        select(0)
+        assertEquals(restingImage, selectedIcon())
+        NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.25))
+        assertEquals(restingImage, selectedIcon())
     }
 
     @Test

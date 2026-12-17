@@ -35,12 +35,33 @@ public fun NativeTabBarTint(color: Color, content: @Composable () -> Unit) {
 internal val LocalNativeTabBarTint = staticCompositionLocalOf { Color.Unspecified }
 
 /**
+ * iOS에서 탭 선택이 바뀔 때 한 번 재생할 아이콘 애니메이션입니다.
+ * 첫 표시와 동작 줄이기가 켜진 상태에서는 선택 이미지를 바로 표시합니다.
+ *
+ * @param frames 재생 순서대로 지정한 프레임. 한 장 이상 필요합니다.
+ * @param frameDurationMillis 프레임 한 장의 표시 시간입니다. 0보다 커야 합니다.
+ */
+public class NativeTabIconAnimation(
+    frames: List<Painter>,
+    public val frameDurationMillis: Int = 32,
+) {
+    public val frames: List<Painter> = frames.toList()
+
+    init {
+        require(this.frames.isNotEmpty()) { "At least one animation frame is required." }
+        require(frameDurationMillis > 0) { "Animation frame duration must be positive." }
+    }
+}
+
+/**
  * One tab of [NativeTabs].
  *
  * @param title tab title (tab bar item on iOS, [NativeNavigationScope.tabs] elsewhere).
  * @param systemImage SF Symbol name used when [image] is absent.
- * @param image custom tab icon, rendered as a UIKit template image.
+ * @param image 사용자 지정 탭 아이콘. 기본적으로 UIKit의 탭 색상을 적용합니다.
  * @param selectedImage selected-state icon; omitted uses the default tab image.
+ * @param preservesImageColors iOS에서 [image], [selectedImage], 애니메이션 프레임의 원본 색상을 유지합니다. 기본값은 false입니다.
+ * @param selectionAnimation iOS에서 선택되는 탭의 아이콘 모션입니다. 완료하면 선택 상태의 기본 이미지로 돌아갑니다.
  * @param badgeCount 탭 배지에 표시할 개수. 0 이하는 배지를 숨기고, null이면 기존 배지를 유지합니다.
  * @param onBack called once per screen popped in this tab. It must remove the last entry of
  *   [backStack], as `NavDisplay`'s `onBack` does.
@@ -57,7 +78,43 @@ public class NativeTab<T : Any> internal constructor(
     public val role: NativeTabRole,
     /** [NativeSearchTab]'s `automaticallyActivatesSearch`; `false` for other tabs. */
     public val automaticallyActivatesSearch: Boolean,
+    public val preservesImageColors: Boolean = false,
+    public val selectionAnimation: NativeTabIconAnimation? = null,
 ) {
+    public constructor(
+        title: String,
+        systemImage: String = "",
+        backStack: List<T>,
+        image: Painter? = null,
+        selectedImage: Painter? = null,
+        selectionAnimation: NativeTabIconAnimation,
+        preservesImageColors: Boolean = false,
+        badgeCount: Int? = null,
+        onBack: () -> Unit = { (backStack as? MutableList<T>)?.removeLastOrNull() },
+    ) : this(
+        title, systemImage, backStack, image, selectedImage, badgeCount, onBack,
+        role = NativeTabRole.Default,
+        automaticallyActivatesSearch = false,
+        preservesImageColors = preservesImageColors,
+        selectionAnimation = selectionAnimation,
+    )
+
+    public constructor(
+        title: String,
+        systemImage: String = "",
+        backStack: List<T>,
+        image: Painter?,
+        selectedImage: Painter? = null,
+        preservesImageColors: Boolean,
+        badgeCount: Int? = null,
+        onBack: () -> Unit = { (backStack as? MutableList<T>)?.removeLastOrNull() },
+    ) : this(
+        title, systemImage, backStack, image, selectedImage, badgeCount, onBack,
+        role = NativeTabRole.Default,
+        automaticallyActivatesSearch = false,
+        preservesImageColors = preservesImageColors,
+    )
+
     public constructor(
         title: String,
         systemImage: String = "",

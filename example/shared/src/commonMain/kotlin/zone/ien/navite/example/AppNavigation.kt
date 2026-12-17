@@ -14,6 +14,9 @@ data object HomeRoute : NavKey
 data object SettingsRoute : NavKey
 
 @Serializable
+data object MyRoute : NavKey
+
+@Serializable
 data object SearchRoute : NavKey
 
 @Serializable
@@ -48,6 +51,7 @@ val navigationConfiguration = SavedStateConfiguration {
         polymorphic(NavKey::class) {
             subclass(HomeRoute::class)
             subclass(SettingsRoute::class)
+            subclass(MyRoute::class)
             subclass(SearchRoute::class)
             subclass(DetailRoute::class)
             subclass(NoteRoute::class)
