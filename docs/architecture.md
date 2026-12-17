@@ -229,7 +229,7 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
   - 바의 텍스트 라벨(`NativeBarLeadingLabel`): iOS 26 이상에서 `hidesSharedBackground`로 공유 glass 배경을 끈다.
   - 탭 선택 이미지: iOS 26.1 이상은 `UITab.selectedImage`, 그 아래는 탭 화면의 `tabBarItem.selectedImage`다. 두 경우 모두 탭 바에 반영된다(18.5, 27.3 확인).
   - 검색 탭의 `automaticallyActivatesSearch`(`NativeSearchTab`): iOS 26 이상에서만 적용한다.
-  - 강조 탭(`NativeTabs`의 `prominentTab`): iOS 27 이상에서 `prominentTabIdentifier`로 적용한다.
+  - 강조 탭(`NativeTabs`의 `prominentTab`): iOS 27 이상에서 `prominentTabIdentifier`로 적용한다. 화면에 보이는 탭 바는 호출하는 동안 잠깐 숨긴 채 애니메이션 없이 바꾼다(6.10장 **강조 탭 변경**).
   - 탭 바 최소화(`NativeTabs`의 `tabBarMinimizeBehavior`)와 탭 바 액세서리(`bottomAccessory`): iOS 26 이상에서만 적용한다(6.12장). 앱은 `isNativeBottomAccessoryAvailable`로 대체 UI를 고른다.
   - 탭 하나를 따로 표시하는 탭 바(위 두 기능)의 전환용 탭 바: 미리보기용 `UITabBarController`로 그린다(6.1장).
 - 아직 도입하지 않은 iOS 26 기능: 직접 만드는 glass 효과(`UIGlassEffect`). 도입할 때 위 규칙을 따르고 7장에 기록한다.
@@ -678,6 +678,14 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - iOS 18.5: 검색 탭은 일반 탭처럼 표시된다. iOS 26 이후 속성은 설정하지 않는다.
 - 검증: `SearchTabUITests`(검색어 입력, 결과 push, 뒤로가기 후 검색어 유지), `TabsLayoutTest`(iosTest).
 
+**강조 탭 변경** (`setProminentTabIfAvailable`, 7장 2026-12-17)
+- iPhone Duo의 바깥 화면(27.3)에서는 탭 바가 내비게이션 바 버튼과 함께 화면 오른쪽 가장자리의 세로 레일에 놓인다. 이 배치에서 강조 탭을 한 번 바꾼 뒤 다시 바꾸면(예: 검색 탭 연결 뒤 분리) UIKit이 `-[_UILendableViewContainer lend]`에서 "View has already been loaned out" 예외를 던져 앱이 종료됐다. 호출 경로는 `setProminentTabIdentifier:animated:` → `-[UITabBar _prominentItemDidChangeAnimated:]` → `_UITabBarHostedPlatterViewsHandle`이다.
+  - 연타와 상관없이 천천히 바꿔도 났다. 애니메이션을 끄거나, 바 버튼의 제목을 고정하거나, 같은 탭을 다시 설정(`setTabs`)해도 났다.
+  - 예제 앱의 화면을 순수 UIKit `UITabBarController`(Swift)로 바꿔도 같은 예외가 났다. UIKit 문제다.
+  - 탭 바를 숨긴 상태(`setTabBarHidden(true, animated: false)`)에서 바꾸고 다시 보이면 예외가 나지 않았다.
+  - iPhone 17(27.3)과 iosTest 창(Duo에서도 탭 바가 아래에 놓임)에서는 재현되지 않았다.
+- 그래서 `setProminentTabIfAvailable`은 창에 있고 보이는 탭 바를 잠깐 숨긴 채 애니메이션 없이 바꾸고 다시 보인다. 이미 숨긴 탭 바(`hidesTabBar` 화면)는 그대로 둔다. 어느 기기에서 문제가 나는지 미리 알 수 없어 모든 기기에 적용한다. 그래서 iPhone에서도 강조 탭 변경에 애니메이션이 없다.
+
 ### 6.11 모달: 시트와 전체 화면 커버 (iOS)
 
 **API** (commonMain `NativePresentation.kt`): 엔트리 메타데이터에 `nativeSheet(detents)`나 `nativeFullScreenCover()`를 더한다. `nativeScreen(...)`과 `+`로 합친다. 다른 플랫폼은 `NavEntry.nativePresentation`으로 읽는다. 별도 모달 백스택은 두지 않는다(7장 2026-12-16).
@@ -872,6 +880,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-17 | 화면이 맨 위에 있는 동안 액세서리를 숨기는 `nativeScreen(hidesBottomAccessory)`를 둔다. 선택된 탭에서 나타나는 화면이 정하므로 뒤로 버튼·스와이프 pop을 시작할 때 다시 붙는다. 바로 위 결정 중 "액세서리를 `null`로 넘긴다"를 대체한다. | 액세서리 유무가 탭 묶음 폭을 바꾼다(27.3: 188pt ↔ 290pt, 6.12장). 앱이 `null`을 넘기는 방식은 UIKit이 시작한 pop에서 백스택이 바뀌는 전환 끝에야 액세서리를 붙여, 돌아온 탭 바가 좁게 나왔다가 넓어졌다. 화면 metadata는 라이브러리가 전환 시작에 읽을 수 있다. 검토한 대안: 맨 위 화면에 툴바가 있으면 자동으로 떼는 방식은 API가 늘지 않지만, 툴바 선언이 push가 시작된 뒤 등록되어 push에서 늦게 떼고 바로 위 결정(자동으로 하지 않음)을 뒤집는다. 전환 상태를 앱에 알리는 방식은 앱이 백스택 밖의 상태를 따로 다뤄야 한다. `nativeScreen`의 기존 오버로드에 매개변수를 더하면 1.0.0 바이너리 호환이 깨지므로 새 오버로드로 더했다. |
 | 2026-12-17 | 액세서리 content view의 trait이 `None`·`Unspecified`이면 배치를 바꾸지 않는다(이전: `Expanded`). | UIKit은 액세서리를 애니메이션으로 뗄 때 약 0.3초 동안 창에 남은 뷰에 `None`을 준다(27.3 iosTest). 스와이프를 취소해 한 줄 자리의 액세서리를 뗄 때 펼친 배치가 잠깐 그려졌다(녹화 프레임). |
 | 2026-12-17 | 전환 중에 바 버튼(`leading`, `trailing`, 왼쪽 라벨)이 바뀌어 적용을 미룰 때도 툴바는 바로 적용한다(6.7장). | 툴바 선언은 push가 시작된 뒤에 등록되는데, 같은 화면의 바 버튼이 바뀌어 전체 적용이 전환 끝으로 미뤄졌다. 그래서 예제 Row 5에서 툴바가 push가 끝난 뒤에 나타나고 FAB가 약 48pt 튀었다(27.3 녹화 프레임). 툴바는 navigation controller의 것이지만 push 중에 보이면 UIKit이 들어오는 화면과 함께 옮긴다(27.3 iosTest: 바 버튼이 기다리는 동안 툴바가 보이고 화면의 안전 영역이 창보다 크다). 바 버튼을 미루는 기존 동작은 그대로 둔다. |
+| 2026-12-17 | 강조 탭(`prominentTab`) 변경은 보이는 탭 바를 잠깐 숨긴 채 애니메이션 없이 적용한다(6.10장 **강조 탭 변경**). | iPhone Duo 바깥 화면(27.3)에서 강조 탭을 다시 바꾸면 UIKit이 "View has already been loaned out"으로 앱을 종료했다. 순수 UIKit 대조군도 같았고, 애니메이션 끄기와 같은 탭 다시 설정은 효과가 없었으며, 숨긴 상태에서 바꾸면 나지 않았다. 문제가 나는 배치를 미리 알 수 없어 모든 기기에 적용한다. 비용: iPhone에서도 강조 탭이 바뀔 때 애니메이션이 없다. 검토한 대안: 예제에서 토글을 빼는 방식은 앱이 런타임에 `prominentTab`을 바꾸면 같은 크래시가 나므로 라이브러리에서 막는다. |
 
 ## 9. Git과 배포
 

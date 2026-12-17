@@ -82,8 +82,8 @@ fun HomeScreen(
     NativeBarItems(
         trailing = listOf(
             NativeBarButton(
-                title = "검색 탭 전환",
-                systemImage = "link",
+                title = if (separatesSearchTab) "검색 탭 연결" else "검색 탭 분리",
+                systemImage = if (separatesSearchTab) "link" else "magnifyingglass.circle",
                 onClick = onToggleSearchTab,
             ),
             NativeBarButton(

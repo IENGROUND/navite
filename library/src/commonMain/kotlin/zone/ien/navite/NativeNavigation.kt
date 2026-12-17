@@ -219,8 +219,8 @@ public fun <T : Any> NativeStack(
  * @param prominentTab index in [tabs] of the tab the tab bar emphasizes, or `null`. iOS 27 and
  *   later only (ignored below): UIKit's `prominentTabIdentifier`. A [NativeSearchTab] is then
  *   shown apart from the other tabs as a round button. `null` leaves it to UIKit, which
- *   emphasizes a search tab whose `automaticallyActivatesSearch` is on. Other platforms receive
- *   it as [NativeNavigationScope.prominentTab].
+ *   emphasizes a search tab whose `automaticallyActivatesSearch` is on. A change applies without
+ *   animation. Other platforms receive it as [NativeNavigationScope.prominentTab].
  * @param tabBarMinimizeBehavior when the tab bar minimizes as the user scrolls. iOS 26 and later
  *   only (ignored below): UIKit's `tabBarMinimizeBehavior`. Other platforms receive it as
  *   [NativeNavigationScope.tabBarMinimizeBehavior].

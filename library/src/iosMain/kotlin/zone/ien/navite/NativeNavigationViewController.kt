@@ -667,7 +667,7 @@ private class TabsLayout(
                 if (uiTab.badgeValue != badge) uiTab.badgeValue = badge
             }
         }
-        tabBarController.setProminentTabIfAvailable(prominentTab?.let(uiTabs::getOrNull), animated = !rebuilt)
+        tabBarController.setProminentTabIfAvailable(prominentTab?.let(uiTabs::getOrNull))
         tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior)
         if (accessory != null && tabBarController.accessory == null && isNativeBottomAccessoryAvailable) {
             tabBarController.accessory = BottomAccessory()

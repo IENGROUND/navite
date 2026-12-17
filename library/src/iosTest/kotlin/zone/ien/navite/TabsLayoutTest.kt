@@ -190,6 +190,32 @@ class TabsLayoutTest {
         prominent.value = null
         apply()
         assertFalse(tabs.showsTabApart)
+        // The change goes through while the tab bar is hidden for the call; it is shown again.
+        assertFalse(tabs.tabBarHidden)
+    }
+
+    @Test
+    fun aProminentTabChangeLeavesAHiddenTabBarHidden() {
+        val prominent = mutableStateOf<Int?>(1)
+        val tabs = show {
+            NativeTabs(
+                tabs = listOf(NativeTab("Home", "house", listOf("home", "detail")), NativeSearchTab(listOf("search"))),
+                selectedTab = 0,
+                onTabSelected = {},
+                prominentTab = prominent.value,
+                entryProvider = { key -> NavEntry(key, metadata = nativeScreen(title = key, hidesTabBar = key == "detail")) {} },
+            ) {}
+        }
+        spin()
+        assertTrue(tabs.tabBarHidden, "the detail on top hides the tab bar")
+        prominent.value = null
+        apply()
+        assertFalse(tabs.showsTabApart)
+        assertTrue(tabs.tabBarHidden)
+        prominent.value = 1
+        apply()
+        assertEquals(isIos27, tabs.showsTabApart)
+        assertTrue(tabs.tabBarHidden)
     }
 
     @Test

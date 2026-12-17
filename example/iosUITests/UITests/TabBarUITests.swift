@@ -110,35 +110,28 @@ final class TabBarUITests: ExampleAppTestCase {
         expectText("일시정지", "대체 UI에서 재생")
     }
 
-    // TEMP PROBE
-    func testProbeRapidConnectTaps() throws {
-        try requireAccessory()
+    /// iPhone Duo의 바깥 화면(27.3)에서는 탭 바가 내비게이션 바 버튼과 가장자리 레일을 함께 쓴다. 이 배치에서 강조 탭을
+    /// 다시 바꾸면 UIKit이 "View has already been loaned out"으로 앱을 종료했다(순수 UIKit도 같음). 라이브러리는 탭 바를
+    /// 잠깐 숨긴 채 바꾼다. 기기와 상관없이 반복 전환과 연타 뒤에 앱이 살아 있는지 본다.
+    func testRepeatedSearchTabTogglesKeepTheAppRunning() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27, "prominentTab은 iOS 27 이상")
         launch()
+        // 기기에 따라 버튼이 내비게이션 바 밖의 레일에 있으므로 이름으로 찾는다.
+        for label in ["검색 탭 연결", "검색 탭 분리", "검색 탭 연결", "검색 탭 분리"] {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 5), label)
+            button.tap()
+            pause(1)
+            XCTAssertEqual(app.state, .runningForeground, label)
+        }
         let button = app.buttons["검색 탭 연결"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5))
-        let frame = button.frame
-        log("CHECK window \(app.windows.firstMatch.frame) button \(frame)")
-        let point = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+        let point = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: button.frame.midX, dy: button.frame.midY))
         point.doubleTap()
         pause(0.3)
         point.doubleTap()
-        pause(1.5)
-        XCTAssertEqual(app.state, .runningForeground, "두 번 연타 뒤")
         for _ in 0..<6 { point.tap() }
         pause(1.5)
-        XCTAssertEqual(app.state, .runningForeground, "여섯 번 연타 뒤")
-    }
-
-    func testProbeSlowConnectTaps() throws {
-        try requireAccessory()
-        launch()
-        for label in ["검색 탭 전환", "검색 탭 전환", "검색 탭 전환", "검색 탭 전환"] {
-            let button = app.buttons[label].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 5), label)
-            log("CHECK tap \(label) at \(button.frame)")
-            button.tap()
-            pause(2)
-            XCTAssertEqual(app.state, .runningForeground, label)
-        }
+        XCTAssertEqual(app.state, .runningForeground, "연타 뒤")
     }
 }

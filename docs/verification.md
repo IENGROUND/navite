@@ -58,12 +58,12 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - `xcodebuild.log`: 테스트 결과와 `[HARNESS]` 단계 표시
   - `app.log`: 앱의 시스템 로그
   - `shots/`: 약 1초 간격 스크린샷
-- 현재 테스트 목록(2026-12-17 기준, 총 24개)
+- 현재 테스트 목록(2026-12-17 기준, 총 25개)
   - `NavigationUITests`(10개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), Home 오른쪽 바 버튼으로 미니 플레이어 끄기·켜기(탭 묶음 폭과 Settings의 미니 플레이어), Home 오른쪽 바 버튼으로 검색 탭 연결·분리(iOS 27 이상), 미리보기의 내비게이션 바 숨김·복원
   - `ScrollUITests`(3개): 당겨서 새로고침과 배지, 탭 전환 후 스크롤 위치 유지, 가로 화면
   - `SearchTabUITests`(1개): 검색 탭에서 입력, 걸러진 결과 push, 뒤로가기 후 검색어 유지
   - `ModalUITests`(6개): 시트 스와이프 닫기(pop과 상태 초기화)와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 뒤로가기 가드와 시트 안 키보드, 시트 안 툴바(상태를 따르는 활성 여부, 버튼 동작, push한 화면에서 숨김과 돌아왔을 때 표시), 전체 화면 커버(스와이프로 닫히지 않음, 커버 안 push와 FAB, 닫기 버튼)
-  - `TabBarUITests`(4개): 아래로 스크롤할 때 탭 바 최소화와 인라인 액세서리, 전체 화면 커버 아래 액세서리 상태 유지, 탭 바를 숨긴 화면의 액세서리와 FAB 위치, iOS 26 미만 Settings 화면의 대체 플레이어
+  - `TabBarUITests`(5개): 아래로 스크롤할 때 탭 바 최소화와 인라인 액세서리, 전체 화면 커버 아래 액세서리 상태 유지, 탭 바를 숨긴 화면의 액세서리와 FAB 위치, iOS 26 미만 Settings 화면의 대체 플레이어, 검색 탭 연결·분리 반복과 연타 뒤 앱 유지(iOS 27 이상, iPhone Duo 회귀)
   - Compose 텍스트 필드는 XCUITest의 `textFields`로 드러나지 않고, 입력한 값도 식별자로 찾을 수 없다. 좌표로 눌러 `app.typeText`로 입력하고 결과는 화면의 다른 반응으로 확인한다.
 - 아래 검증 기록은 당시의 기능 데모 예제를 기준으로 한다. 최소 예제에는 앱 내부 추적 로그를 넣지 않는다.
 - 2026-11-13 루트 전환을 추가한 뒤 13개를 실행했다.
@@ -198,6 +198,14 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
     - iOS 18.5(iPhone 16): 전체 24개 중 20개 통과, 4개(iOS 26·27 전용) 건너뜀.
   - Gradle: 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
   - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 최신 예제를 띄웠다. iOS 27 미만과 다른 플랫폼에서는 이 버튼이 모양을 바꾸지 않는다.
+- 2026-12-17 iPhone Duo(27.3)에서 검색 탭 연결·분리 버튼을 누르면 앱이 종료되는 문제를 고쳤다(architecture 6.10장 **강조 탭 변경**, 7장 2026-12-17). iOS 26 이상 검증은 27.x로만 했다.
+  - 증상: 사용자 iPhone Duo 시뮬레이터의 크래시 보고서 2건(17:31, 17:48). `setProminentTabIdentifier:animated:` 안의 `-[_UILendableViewContainer lend]`가 "View has already been loaned out"을 던졌다.
+  - 재현: 새 iPhone Duo(27.3) 시뮬레이터에서 XCUITest로 재현했다. 연결 뒤 분리에서 매번 종료됐고, 천천히 눌러도 같았다. iPhone 17·18 Pro(27.3)에서는 연타, 탭 바 최소화, 미니 플레이어 끔, 검색 탭 방문·입력·push, 가로 화면, push·pop 뒤 토글 모두 재현되지 않았다. iosTest 창에서는 Duo에서도 탭 바가 아래에 놓여 재현되지 않았다.
+  - 원인 확인: 애니메이션 끄기, 바 버튼 제목 고정, 같은 탭 다시 설정(`setTabs`)은 효과가 없었다. 예제 화면을 순수 UIKit `UITabBarController`(Swift, 임시)로 바꿔도 같은 예외가 났다. 탭 바를 숨긴 채 바꾸면 나지 않았다.
+  - 수정: `setProminentTabIfAvailable`이 보이는 탭 바를 잠깐 숨기고 애니메이션 없이 바꾼 뒤 다시 보인다.
+  - 라이브러리 `iosSimulatorArm64Test` 184개: iOS 27.3(iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. `TabsLayoutTest`가 바꾼 뒤 탭 바가 다시 보이는지, `hidesTabBar` 화면에서는 숨긴 채 남는지 확인한다.
+  - XCUITest: 새 `TabBarUITests.testRepeatedSearchTabTogglesKeepTheAppRunning`이 iPhone Duo(27.3)에서 통과했다(수정 전에는 같은 동작에서 종료). iPhone 17(27.3)에서 `TabBarUITests`, `NavigationUITests`, `SearchTabUITests` 16개 중 15개 통과, 1개(18.5 전용) 건너뜀. iOS 18.5(iPhone 16)에서 `TabBarUITests` 5개 중 1개 통과, 4개(iOS 26·27 전용) 건너뜀.
+  - 확인하지 않은 것: iOS 26.x, iPad, Duo 안쪽 화면.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

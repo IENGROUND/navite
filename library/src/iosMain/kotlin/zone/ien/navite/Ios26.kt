@@ -68,11 +68,21 @@ internal val isIos27: Boolean by lazy { isIosAtLeast(27) }
 /**
  * iOS 27 and later (ignored below): the tab bar emphasizes [tab]; `null` leaves it to UIKit, which
  * emphasizes a `UISearchTab` whose `automaticallyActivatesSearch` is on.
+ *
+ * A tab bar on screen takes the change while it is hidden for the call, without animation. On
+ * the iPhone Duo's cover display (27.3), where the tab bar shares an edge rail with the
+ * navigation bar's buttons, UIKit threw "View has already been loaned out" when a shown tab bar
+ * emphasized a tab again after an earlier change. A plain UIKit tab bar controller did the same,
+ * also without animation; hidden, the change went through.
  */
-internal fun UITabBarController.setProminentTabIfAvailable(tab: UITab?, animated: Boolean) {
+internal fun UITabBarController.setProminentTabIfAvailable(tab: UITab?) {
     if (!isIos27) return
     val identifier = tab?.identifier
-    if (prominentTabIdentifier != identifier) setProminentTabIdentifier(identifier, animated = animated)
+    if (prominentTabIdentifier == identifier) return
+    val shown = !tabBarHidden && viewIfLoaded?.window != null
+    if (shown) setTabBarHidden(true, animated = false)
+    setProminentTabIdentifier(identifier, animated = false)
+    if (shown) setTabBarHidden(false, animated = false)
 }
 
 /**
