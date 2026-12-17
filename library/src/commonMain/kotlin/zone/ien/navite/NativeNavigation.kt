@@ -289,32 +289,6 @@ internal fun requireValidTabs(tabs: List<NativeTab<*>>, prominentTab: Int?) {
     require(prominentTab == null || prominentTab in tabs.indices) { "prominentTab $prominentTab is not an index of tabs" }
 }
 
-/** [NativeTabs] as released before `prominentTab`, kept for binary compatibility. */
-@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-@Composable
-public fun <T : Any> NativeTabs(
-    tabs: List<NativeTab<T>>,
-    selectedTab: Int,
-    onTabSelected: (Int) -> Unit,
-    sharedBackStack: List<T> = emptyList(),
-    onSharedBack: () -> Unit = { (sharedBackStack as? MutableList<T>)?.removeLastOrNull() },
-    entryDecorators: List<NavEntryDecorator<T>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
-    entryProvider: (key: T) -> NavEntry<T>,
-    otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,
-) {
-    NativeTabs(
-        tabs = tabs,
-        selectedTab = selectedTab,
-        onTabSelected = onTabSelected,
-        sharedBackStack = sharedBackStack,
-        onSharedBack = onSharedBack,
-        prominentTab = null,
-        entryDecorators = entryDecorators,
-        entryProvider = entryProvider,
-        otherPlatforms = otherPlatforms,
-    )
-}
-
 /**
  * What [NativeStack] and [NativeTabs] hand the app's UI on platforms other than iOS. The library
  * draws nothing there: these are the same declarations iOS shows natively ([nativeScreen]
