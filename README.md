@@ -519,7 +519,7 @@ This fragment extends the quick start with your `Settings` route, provider, and 
 - Deep links are parsed by your app. Select the tab and replace/extend its Kotlin stack with all destinations; controllers below the top are created when first shown.
 
 <a id="4-android와-desktop"></a>
-Tab icons can also use Compose `Painter` values: `NativeTab(title = "Home", backStack = home, image = homePainter, selectedImage = selectedHomePainter)`. The host renders both images before the tab appears, fits them within 25×25pt, and uses UIKit template tint. `image` takes precedence over `systemImage`; omitting `selectedImage` uses the default tab image. The existing SF Symbols constructor and trailing `onBack` lambda remain supported.
+Tab icons can also use Compose `Painter` values: `NativeTab(title = "Home", backStack = home, image = homePainter, selectedImage = selectedHomePainter)`. The host renders both images before the tab appears, fits them within 25×25pt, and uses UIKit template tint by default. Set `preservesImageColors = true` to keep the original colors of both images on iOS. `image` takes precedence over `systemImage`; omitting `selectedImage` uses the default tab image. The existing SF Symbols constructor and trailing `onBack` lambda remain supported. On iOS, pass `selectionAnimation = NativeTabIconAnimation(frames)` to play a sequence of `Painter` frames once when the tab becomes selected. After playback the tab uses its selected-state image. Reduce Motion skips playback.
 
 Wrap `NativeTabs` in `NativeTabBarTint(color) { ... }` to set the selected tab icon and label tint. Color changes update the existing tab bar; `Color.Unspecified` restores the system tint. Unselected tab colors and bar appearance remain controlled by UIKit.
 

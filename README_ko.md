@@ -519,7 +519,7 @@ NativeTabs(
 - 딥링크 해석은 앱이 합니다. 탭을 선택하고 Kotlin 스택을 목적지 목록으로 교체하거나 확장합니다. 맨 위가 아닌 컨트롤러는 실제로 보일 때 처음 만듭니다.
 
 <a id="4-android와-desktop"></a>
-탭 아이콘에도 Compose `Painter`를 사용할 수 있습니다: `NativeTab(title = "Home", backStack = home, image = homePainter, selectedImage = selectedHomePainter)`. 호스트가 탭 표시 전에 두 이미지를 최대 25×25pt로 준비하고 UIKit template tint를 적용합니다. `image`는 `systemImage`보다 우선하며, `selectedImage`를 생략하면 기본 이미지를 사용합니다. 기존 SF Symbols 생성자와 trailing `onBack` 람다도 유지합니다.
+탭 아이콘에도 Compose `Painter`를 사용할 수 있습니다: `NativeTab(title = "Home", backStack = home, image = homePainter, selectedImage = selectedHomePainter)`. 호스트가 탭 표시 전에 두 이미지를 최대 25×25pt로 준비하고 기본으로 UIKit의 탭 색상을 적용합니다. `preservesImageColors = true`를 지정하면 iOS에서 두 이미지의 원본 색상을 유지합니다. `image`는 `systemImage`보다 우선하며, `selectedImage`를 생략하면 기본 이미지를 사용합니다. 기존 SF Symbols 생성자와 trailing `onBack` 람다도 유지합니다. iOS에서는 `selectionAnimation = NativeTabIconAnimation(frames)`을 넘기면 탭을 새로 선택할 때 `Painter` 프레임을 한 번 재생합니다. 재생이 끝나면 선택 이미지를 표시하고, 동작 줄이기가 켜져 있으면 선택 이미지를 바로 표시합니다.
 
 `NativeTabBarTint(color) { NativeTabs(...) { ... } }`로 선택 탭 아이콘·제목 색을 지정할 수 있습니다. 색상이 바뀌면 기존 탭 바에 반영하고, `Color.Unspecified`는 시스템 기본색을 복원합니다. 비선택 탭 색과 바 외형은 UIKit 기본값을 유지합니다.
 

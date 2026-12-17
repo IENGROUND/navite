@@ -4,6 +4,30 @@ final class NavigationUITests: ExampleAppTestCase {
     private let hiddenTabBarRow = "Row 4 · iOS 하단 탭 바 숨김"
     private let toolbarRow = "Row 5 · 하단 툴바"
 
+    func testProfileTabSelectedAndUnselected() {
+        launch()
+        let myTab = app.tabBars.buttons["MY"]
+        let homeTab = app.tabBars.buttons["Home"]
+        XCTAssertTrue(myTab.waitForExistence(timeout: 5))
+        XCTAssertFalse(myTab.isSelected)
+
+        myTab.tap()
+        expectText("예제 프로필", "MY 탭 선택")
+        XCTAssertTrue(myTab.isSelected)
+        let selected = XCTAttachment(screenshot: myTab.screenshot())
+        selected.name = "MY-selected"
+        selected.lifetime = .keepAlways
+        add(selected)
+
+        homeTab.tap()
+        expectText(hiddenTabBarRow, "Home 탭 복귀")
+        XCTAssertFalse(myTab.isSelected)
+        let unselected = XCTAttachment(screenshot: myTab.screenshot())
+        unselected.name = "MY-unselected"
+        unselected.lifetime = .keepAlways
+        add(unselected)
+    }
+
     func testPushAndNativeBack() {
         launch()
         let homeTab = app.tabBars.buttons["Home"]

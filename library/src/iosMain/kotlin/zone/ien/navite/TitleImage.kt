@@ -109,12 +109,35 @@ internal fun renderNativeImage(
 
 /** 탭 아이콘은 호스트에서 준비하여 첫 화면 표시 전 UIKit에 전달합니다. */
 @Composable
-internal fun rememberNativeTabImage(painter: Painter?): UIImage? {
+internal fun rememberNativeTabImage(painter: Painter?, preservesImageColors: Boolean): UIImage? {
     val density = LocalDensity.current
-    return remember(painter, density) {
-        painter?.let {
-            renderNativeImage(it, density, height = 25f, maxWidth = 25f)
-                ?.imageWithRenderingMode(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate)
+    return remember(painter, density, preservesImageColors) {
+        painter?.let { renderNativeTabImage(it, density, preservesImageColors) }
+    }
+}
+
+@Composable
+internal fun rememberNativeTabAnimation(
+    animation: NativeTabIconAnimation?,
+    preservesImageColors: Boolean,
+): TabIconAnimation? {
+    val density = LocalDensity.current
+    return remember(animation?.frames, animation?.frameDurationMillis, density, preservesImageColors) {
+        animation?.let {
+            val frames = it.frames.map { frame ->
+                renderNativeTabImage(frame, density, preservesImageColors) ?: return@remember null
+            }
+            TabIconAnimation(frames, it.frameDurationMillis / 1000.0)
         }
     }
+}
+
+private fun renderNativeTabImage(painter: Painter, density: Density, preservesImageColors: Boolean): UIImage? {
+    val renderingMode = if (preservesImageColors) {
+        UIImageRenderingMode.UIImageRenderingModeAlwaysOriginal
+    } else {
+        UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate
+    }
+    return renderNativeImage(painter, density, height = 25f, maxWidth = 25f)
+        ?.imageWithRenderingMode(renderingMode)
 }
