@@ -83,6 +83,13 @@ internal class NativeScreenFrame(
         val frame by frame
         providers { frame(content) }
     }
+
+    /** Only the providers: for UI that is not a screen (iOS: the tab bar's bottom accessory). */
+    @Composable
+    fun Provide(content: @Composable () -> Unit) {
+        val providers by providers
+        providers(content)
+    }
 }
 
 internal val LocalNativeScreenFrame = staticCompositionLocalOf<NativeScreenFrame?> { null }

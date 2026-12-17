@@ -27,6 +27,7 @@ Routes, back stacks, entry providers, screens, ViewModels, and the root `App()` 
 - [Migrating an existing Navigation 3 app](#migration)
   - [Adding the library to a basic Material 3 app](#material3-integration)
 - [API](#api)
+  - [Tab bar minimization and accessory](#tab-bar-accessory)
   - [Navigation and tab tint](#navigation-tint)
   - [Modals: sheets and full-screen covers](#modals)
   - [Menu items and bar buttons](#bars)
@@ -47,6 +48,7 @@ Routes, back stacks, entry providers, screens, ViewModels, and the root `App()` 
 - Native push/pop transitions, back buttons, cancellable edge-swipe back, back-button history menus, and tab reselection.
 - Independent tab stacks with retained screen state; shared screens can be pushed above any selected tab.
 - Navigation bar titles, collapsing large titles, image bar buttons, badges and primary actions, menu items with enabled state and badges, bottom toolbars, `UISearchController` search, and a tab bar search tab (`UISearchTab`).
+- Tab bar minimization and an accessory above the tab bar (e.g. a mini player, declared in Compose) on iOS 26+.
 - Compose image tab icons, navigation tint, and selected-tab tint.
 - Vertical scrolling backed by UIKit physics, bounce, scroll-to-top, and keyboard insets.
 - Navigation 3 decorators for saveable state and per-entry ViewModels; optional iOS scene restoration.
@@ -547,6 +549,44 @@ NativeTabs(
 - `NativeSearchTab(search, automaticallyActivatesSearch = true)` activates the search field as soon as the tab is selected on iOS 26+. Closing the search returns UIKit to the previous tab and calls `onTabSelected`. With `prominentTab = null`, iOS 27+ then emphasizes this search tab. It is ignored below iOS 26.
 - On Android, Desktop, and Web, the app draws it from `NativeNavigationScope.tabs` (`role` is `NativeTabRole.Search`) and `prominentTab`.
 
+<a id="tab-bar-accessory"></a>
+
+#### Tab bar minimization and accessory
+
+On iOS 26+, the tab bar can minimize as the user scrolls down, and an accessory such as a mini player can sit above it. Both are ignored below iOS 26.
+
+```kotlin
+var playing by rememberSaveable { mutableStateOf(false) }
+
+NativeTabs(
+    tabs = tabs,
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
+    bottomAccessory = { placement ->
+        AppTheme {
+            MiniPlayer(
+                compact = placement == NativeAccessoryPlacement.Inline,
+                playing = playing,
+                onPlayPause = { playing = !playing },
+            )
+        }
+    },
+    entryProvider = entryProvider,
+) { MaterialChrome() }
+```
+
+- `tabBarMinimizeBehavior` is UIKit's `tabBarMinimizeBehavior`: `Automatic` (the default, the system behavior) or `OnScrollDown` (minimizes when scrolling down, expands when scrolling up). The tab bar follows the scroll of screens connected with `rememberNativeScroll`.
+- `bottomAccessory` is UIKit's `bottomAccessory`. `null` removes the accessory; a lambda again brings the same accessory back, animated.
+  - It gets `NativeAccessoryPlacement.Inline` while the tab bar is minimized and `Expanded` otherwise. The inline placement is narrow, so draw fewer controls.
+  - UIKit sizes it (48pt high). The system glass draws its background, so the accessory draws none.
+  - The accessory is not a screen: it runs inside `NativeNavigationFrame`'s `providers`, not its `frame` (theme, Scaffold). Wrap it in the theme it needs.
+  - Its composition is created again when the accessory comes back on screen (after a full-screen cover, or after `null`). `rememberSaveable` values survive this and `remember` values do not, so keep state such as playback in the app.
+  - On `hidesTabBar` screens and shared screens, UIKit keeps the accessory at the bottom (`Inline`), and the native scroll padding and FAB move above it. Sheets appear above the accessory; full-screen covers hide it.
+  - `NativeStack` has no tab bar and no accessory.
+- To draw the same UI inside a screen below iOS 26, check that `isNativeBottomAccessoryAvailable` is `false`. The library draws no replacement.
+- On Android, Desktop, and Web, the app reads `NativeNavigationScope.tabBarMinimizeBehavior` and `bottomAccessory` and draws them itself, e.g. `bottomAccessory?.invoke(NativeAccessoryPlacement.Expanded)` above its `NavigationBar`.
+
 <a id="navigation-tint"></a>
 
 ### Native navigation and tab tint
@@ -945,12 +985,12 @@ These are the repository's configured versions, not a claim that every version c
 | iOS | 18.2+, `iosArm64` and `iosSimulatorArm64`; Liquid Glass requires an iOS 26+ SDK build |
 | Other library targets | `jvm`, browser-only `js` and `wasmJs` |
 
-CI runs JVM, Android host, iOS simulator, JS, and Wasm tests and builds the Android/desktop examples. It does not build the iOS app or run XCUITest. The repository records XCUITest runs on iOS 18.5 and 27.2 and manual Android checks in [the verification history](docs/verification.md); these are prior results, not a guarantee for every current change. The latest record (2026-12-16, modals) passed 16 UI tests on iOS 18.5 and 27.3. In the first full iOS 18.5 run, one test failed while the simulator stalled; it passed on rerun.
+CI runs JVM, Android host, iOS simulator, JS, and Wasm tests and builds the Android/desktop examples. It does not build the iOS app or run XCUITest. The repository records XCUITest runs on iOS 18.5 and 27.2 and manual Android checks in [the verification history](docs/verification.md); these are prior results, not a guarantee for every current change. The latest record (2026-12-17, tab bar minimization and accessory) ran 20 UI tests: 19 passed on iOS 27.3 and 17 on iOS 18.5, and the rest were skipped as specific to other OS versions.
 
 Known boundaries:
 
-- Behavior that only exists on iOS 26+ is ignored or falls back to the earlier appearance below iOS 26. The native FAB is a glass button on iOS 26+ and a filled button below. `NativeBarSubtitle` is the navigation bar subtitle on iOS 26+ and the `prompt` below. `NativeSearchTab`'s `automaticallyActivatesSearch` applies on iOS 26+ only, and `NativeTabs`' `prominentTab` on iOS 27+ only.
-- Tab-bar minimization, `bottomAccessory`, and explicit glass effects are not available yet.
+- Behavior that only exists on iOS 26+ is ignored or falls back to the earlier appearance below iOS 26. The native FAB is a glass button on iOS 26+ and a filled button below. `NativeBarSubtitle` is the navigation bar subtitle on iOS 26+ and the `prompt` below. `NativeSearchTab`'s `automaticallyActivatesSearch` and `NativeTabs`' `tabBarMinimizeBehavior` and `bottomAccessory` apply on iOS 26+ only, and `prominentTab` on iOS 27+ only.
+- Explicit glass effects (`UIGlassEffect`) are not available yet. Tab bar minimization and the accessory were checked on iPhone only, not on iPad.
 - Tabs are root-only. Switch root declarations for login/main flows; nested tabs are not supported.
 - iOS never calls `otherPlatforms`, so its `NavDisplay` transition settings and `sceneStrategy` do not apply. Entries not declared as [modals](#modals) are pushed full screens. Present dialogs within screen content instead of making them navigation entries.
 - Swiping a sheet down only consults the back handlers of the sheet's top screen. If a screen was pushed inside the sheet, the whole sheet closes without the handlers of the screens below. Modals were checked on iPhone only; sheet heights and placement in iPad regular width are not verified.

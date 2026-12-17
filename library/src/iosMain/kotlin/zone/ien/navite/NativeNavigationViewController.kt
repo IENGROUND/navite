@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.InternalComposeUiApi
@@ -188,6 +189,8 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         sharedEntries: List<NavEntry<*>>,
         onSharedBack: () -> Unit,
         prominentTab: Int?,
+        tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior,
+        bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?,
     ) {
         val declaration = rememberRootDeclaration(root)
         val currentOnTabSelected by rememberUpdatedState(onTabSelected)
@@ -195,6 +198,11 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         val titleImages = rememberTitleImages(entriesPerTab.flatten() + sharedEntries)
         val tint = LocalNativeTabBarTint.current
         val navigationTint = LocalNativeNavigationTint.current
+        val screenFrame = LocalNativeScreenFrame.current
+        // In the host composition, which saves and restores its state: the accessory's own
+        // composition comes and goes with its view.
+        val accessoryStates = rememberSaveableStateHolder()
+        val accessory = bottomAccessory?.let { BottomAccessoryContent(it, screenFrame, accessoryStates) }
         val states = tabs.mapIndexed { index, tab ->
             key(index) {
                 TabState(
@@ -214,6 +222,8 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
                 shared = SharedState(sharedEntries) { currentOnSharedBack() },
                 tint = tint,
                 prominentTab = prominentTab,
+                minimizeBehavior = tabBarMinimizeBehavior,
+                bottomAccessory = accessory,
             )
             root.updateTint(navigationTint)
         }
@@ -457,15 +467,17 @@ internal class NativeNavigationRootController(
         shared: SharedState,
         tint: Color = Color.Unspecified,
         prominentTab: Int? = null,
+        minimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
+        bottomAccessory: BottomAccessoryContent? = null,
     ) {
         val current = layout as? TabsLayout
+        val update = { tabsLayout: TabsLayout ->
+            tabsLayout.update(tabs, selectedTab, onTabSelected, shared, tint, prominentTab, minimizeBehavior, bottomAccessory)
+        }
         if (current != null && current.declaration === declaration) {
-            current.update(tabs, selectedTab, onTabSelected, shared, tint, prominentTab)
+            update(current)
         } else {
-            show(
-                TabsLayout(declaration, leases, titleImages, systemTheme, tintModal, modalPresenter)
-                    .also { it.update(tabs, selectedTab, onTabSelected, shared, tint, prominentTab) },
-            )
+            show(TabsLayout(declaration, leases, titleImages, systemTheme, tintModal, modalPresenter).also(update))
         }
     }
 
@@ -568,7 +580,7 @@ private class TabsLayout(
     private val onModalCreated: (ModalNavigationController) -> Unit,
     private val presenter: ModalPresenter,
 ) : RootLayout {
-    private val tabBarController = UITabBarController()
+    private val tabBarController = NativeTabBarController()
     private val defaultTint = tabBarController.tabBar.tintColor
     override val controller: UIViewController get() = tabBarController
     override val navigationControllers: List<UINavigationController> get() = stacks.flatMap { it.navigationControllers }
@@ -584,6 +596,10 @@ private class TabsLayout(
 
     /** The app's selected tab, as of the last [update]. */
     private var appSelectedTab = -1
+
+    /** Created with the first accessory the app declares (iOS 26+). */
+    private var bottomAccessory: BottomAccessory? = null
+    private var updated = false
 
     private val delegate = object : NSObject(), UITabBarControllerDelegateProtocol {
         override fun tabBarController(
@@ -612,6 +628,8 @@ private class TabsLayout(
         shared: SharedState,
         tint: Color,
         prominentTab: Int? = null,
+        minimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
+        accessory: BottomAccessoryContent? = null,
     ) {
         tabBarController.tabBar.tintColor = if (tint == Color.Unspecified) defaultTint else tint.toUIColor()
         this.onTabSelected = onTabSelected
@@ -652,6 +670,13 @@ private class TabsLayout(
             }
         }
         tabBarController.setProminentTabIfAvailable(prominentTab?.let(uiTabs::getOrNull), animated = !rebuilt)
+        tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior)
+        if (accessory != null && bottomAccessory == null && isNativeBottomAccessoryAvailable) {
+            bottomAccessory = BottomAccessory()
+        }
+        // The first accessory is in place when the tabs appear; later changes animate.
+        bottomAccessory?.update(tabBarController, accessory, animated = updated)
+        updated = true
         // The shared screens sit on the selected tab. Only a tab that stays on screen animates:
         // when the app selects another tab while shared screens are shown, they leave the
         // previous tab and appear on the new one without a push or pop animation. Likewise only
@@ -678,6 +703,7 @@ private class TabsLayout(
 
     override fun dispose() {
         tabBarController.delegate = null
+        bottomAccessory?.remove(tabBarController)
         stacks.forEach { it.dispose() }
         stacks = emptyList()
     }

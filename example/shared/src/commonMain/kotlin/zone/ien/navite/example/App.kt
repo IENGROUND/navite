@@ -1,8 +1,9 @@
 package zone.ien.navite.example
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -16,8 +17,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,12 +30,14 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
+import zone.ien.navite.NativeAccessoryPlacement
 import zone.ien.navite.NativeNavigationFrame
 import zone.ien.navite.NativePresentation
 import zone.ien.navite.NativeScrollContent
 import zone.ien.navite.NativeSearchTab
 import zone.ien.navite.NativeSheetDetent
 import zone.ien.navite.NativeTab
+import zone.ien.navite.NativeTabBarMinimizeBehavior
 import zone.ien.navite.NativeTabs
 import zone.ien.navite.nativeBarTransitionPlaceholder
 import zone.ien.navite.nativeFullScreenCover
@@ -55,13 +56,24 @@ fun App() {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var pendingUpdates by rememberSaveable { mutableIntStateOf(0) }
     var recipient by rememberSaveable { mutableStateOf(recipients.first()) }
+    // 미니 플레이어 상태. 액세서리 밖(앱)에 둔다.
+    var track by rememberSaveable { mutableIntStateOf(0) }
+    var playing by rememberSaveable { mutableStateOf(false) }
+    val miniPlayer: @Composable (NativeAccessoryPlacement) -> Unit = { placement ->
+        MiniPlayer(
+            placement = placement,
+            track = track,
+            playing = playing,
+            onPlayPause = { playing = !playing },
+            onNext = { track = (track + 1) % tracks.size },
+        )
+    }
     val stacks = listOf(home, settings, searchStack)
     val openDetail: (Int) -> Unit = { id -> stacks[selectedTab].add(DetailRoute(id)) }
 
     // 추가: iOS의 각 화면에도 기존 앱 테마와 스크롤 바운스를 적용한다.
     NativeNavigationFrame(frame = { content ->
-        val colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-        MaterialTheme(colorScheme = colorScheme) {
+        ExampleTheme {
             Surface { NativeScrollContent { content() } }
         }
     }) {
@@ -77,6 +89,10 @@ fun App() {
             onTabSelected = { selectedTab = it },
             // iOS 27 이상: 검색 탭을 탭 묶음 밖의 원형 버튼으로 강조한다. 그 아래에서는 무시된다.
             prominentTab = 2,
+            // iOS 26 이상: 아래로 스크롤하면 탭 바가 줄어들고, 미니 플레이어가 탭 바 위에 붙는다.
+            // 그 아래에서는 무시된다(iOS 18은 Settings 화면에 대체 UI를 그린다).
+            tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
+            bottomAccessory = miniPlayer,
             entryProvider = entryProvider {
                 // 추가: UIKit이 push 전에 제목을 알 수 있도록 엔트리에 metadata를 선언한다.
                 entry<HomeRoute>(metadata = nativeScreen(title = "Home", largeTitle = true)) {
@@ -90,6 +106,7 @@ fun App() {
                         onOpenPreview = { settings.add(DetailRoute(id = 42, preview = true)) },
                         onOpenNote = { settings.add(NoteRoute) },
                         onOpenWelcome = { settings.add(WelcomeRoute) },
+                        miniPlayer = { miniPlayer(NativeAccessoryPlacement.Expanded) },
                     )
                 }
                 // 모달: 시트와 전체 화면 커버. 뒤에 push한 엔트리는 같은 모달 안에 쌓인다.
@@ -167,21 +184,31 @@ fun App() {
                     }
                 },
                 bottomBar = {
-                    NavigationBar {
-                        tabs.forEachIndexed { index, tab ->
-                            NavigationBarItem(
-                                selected = selectedTab == index,
-                                onClick = { onTabSelected(index) },
-                                icon = {
-                                    BadgedBox(badge = {
-                                        tab.badgeCount?.takeIf { it > 0 }?.let { count ->
-                                            Badge { Text(text = count.toString()) }
+                    Column {
+                        // 다른 플랫폼: 앱이 직접 탭 바 위에 그린다.
+                        bottomAccessory?.let { accessory ->
+                            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                                Box(modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                                    accessory(NativeAccessoryPlacement.Expanded)
+                                }
+                            }
+                        }
+                        NavigationBar {
+                            tabs.forEachIndexed { index, tab ->
+                                NavigationBarItem(
+                                    selected = selectedTab == index,
+                                    onClick = { onTabSelected(index) },
+                                    icon = {
+                                        BadgedBox(badge = {
+                                            tab.badgeCount?.takeIf { it > 0 }?.let { count ->
+                                                Badge { Text(text = count.toString()) }
+                                            }
+                                        }) {
+                                            Text(text = tab.title)
                                         }
-                                    }) {
-                                        Text(text = tab.title)
-                                    }
-                                },
-                            )
+                                    },
+                                )
+                            }
                         }
                     }
                 },

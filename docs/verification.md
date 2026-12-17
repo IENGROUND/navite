@@ -138,6 +138,19 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
     - large에서 끌어내린 시트를 핸들러가 막으면 UIKit은 시트를 medium에 둔다(27.3 스크린샷).
   - Gradle: `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 80개), 예제 Android 빌드(`assembleDebug`)와 Desktop `jar`가 통과했다.
   - 수동 확인: `run-sample.sh`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다. Android 에뮬레이터(Pixel_10_Pro AVD)에서는 adb로 메모 시트를 열어 Material 3 바텀시트와 시트 머리글(닫기, 새 메모)을 확인했다. '도장 찍기' 후 아래로 스와이프하면 닫히고 다시 열면 '도장 0개'였다(pop). 시스템 뒤로가기도 시트를 닫았다. 확인 중 예제 상단 바가 시트 뒤에서 시트 제목과 Back을 보여 주던 것을 시트 아래 화면 제목으로 고쳤다.
+- 2026-12-17 탭 바 최소화(`tabBarMinimizeBehavior`)와 탭 바 액세서리(`bottomAccessory`)를 추가했다(architecture 6.12장, 7장 2026-12-17). 예제에 미니 플레이어와 `OnScrollDown`을 넣었다. iOS 26 이상 검증은 27.x로만 했다.
+  - 라이브러리 `iosSimulatorArm64Test` 177개: iOS 27.3(iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. `TabsLayoutTest`에 새 테스트 6개를 더했다. 18.5에서는 iOS 26 기능이 아무것도 적용되지 않는 것을 확인한다.
+  - XCUITest 20개(새 `TabBarUITests` 4개 포함)
+    - iOS 27.3(iPhone 17): 19개 통과, iOS 26 미만 전용 1개는 건너뛰었다.
+    - iOS 18.5(iPhone 16): 17개 통과, iOS 26 이상 전용 3개는 건너뛰었다. 예제 Settings 화면의 대체 미니 플레이어를 확인했다.
+    - 처음 27.3 전체 실행에서 `ScrollUITests.testTabSwitchKeepsScroll`이 실패했다. 예제가 `OnScrollDown`으로 바뀌어 스크롤 뒤 탭 바가 줄었고, 줄어든 탭 바는 XCUITest에서 `TabBar`로 잡히지 않는다. 테스트가 위로 크게 스크롤해 탭 바를 펼친 뒤 위치를 재도록 고쳤다. 짧고 느린 스크롤로는 펼쳐지지 않았고(순수 UIKit과 같음), 줄어든 탭 바의 버튼은 접근성에 "Home"으로 노출되지 않았다.
+    - 예제 미니 플레이어의 아이콘을 글자 기호에서 벡터로 바꾼 뒤 `TabBarUITests`만 27.3과 18.5에서 다시 실행해 통과했다. "⏭"가 U+FE0E를 붙여도 컬러 이모지로 그려졌기 때문이다.
+  - pop 전환은 설계와 다르게 구현했다. iosTest에서 presentation layer를 측정하니, UIKit은 내비게이션 전환이 끝날 때까지 액세서리를 옮기지 않았다. alongside 애니메이션이나 전환 시작의 애니메이션 표시로 탭 바를 보여도 액세서리가 끝에서 점프했다. 전환이 끝난 뒤 보이는 방식으로 바꾸고 27.3 녹화 영상에서 뒤로 버튼, 느린 스와이프, 취소한 스와이프를 확인했다.
+  - 예제를 잠시 `Automatic`으로 바꿔 XCUITest로 확인했다. iPhone 27.3에서는 빠르게 스크롤해도 탭 바가 줄지 않았다. 확인 뒤 되돌렸다.
+  - 연결한 예제 앱과 iosTest 바이너리의 `nm -u`에 `UITabAccessory`, `UITraitTabAccessoryEnvironment` 기호가 없다.
+  - Gradle: `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 81개), 예제 Android 빌드(`assembleDebug`)와 Desktop `jar`가 통과했다.
+  - 수동 확인: `run-sample.sh`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄워 탭 바 위 미니 플레이어를 확인했다. Android 에뮬레이터(emulator-5554)에서는 `NavigationBar` 위의 미니 플레이어와 재생 버튼을 확인했다.
+  - 확인하지 않은 것: iPad, 가로 모드의 액세서리, 공유 화면의 액세서리, 상태 복원 뒤 액세서리의 `rememberSaveable`, 다크 모드의 액세서리 색.
   - 확인하지 않은 것: iPad, 검색이 활성화된 화면 위의 present, 루트 컨트롤러의 present 전달(호스트 alert), 탭 전환과 루트 전환 시 실제 UIKit dismiss(iosTest는 가짜 presenter로만 확인), 모달에 가린 화면의 키보드 여백 무시(`isCoveredByModal`).
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 

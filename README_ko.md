@@ -27,6 +27,7 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
 - [기존 Navigation 3 앱에서 옮기기](#migration)
   - [기본 Material 3 앱에 적용하기](#material3-integration)
 - [API](#api)
+  - [탭 바 최소화와 액세서리](#tab-bar-accessory)
   - [내비게이션과 탭 강조색](#navigation-tint)
   - [모달: 시트와 전체 화면 커버](#modals)
   - [메뉴 아이템과 바 버튼](#bars)
@@ -47,6 +48,7 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
 - 네이티브 push/pop 전환, 뒤로 버튼, 취소 가능한 가장자리 스와이프, 뒤로 버튼 길게 누르기 메뉴, 선택한 탭 다시 누르기
 - 탭별 독립 백스택과 화면 상태 유지, 선택된 탭 위에 여는 공유 화면
 - 내비게이션 바 제목, 접히는 큰 제목, 이미지 바 버튼, 배지·주요 액션, 활성 상태와 배지를 갖는 메뉴 항목, 하단 툴바, `UISearchController` 검색, 탭 바 검색 탭(`UISearchTab`)
+- iOS 26 이상의 탭 바 최소화와 탭 바 위 액세서리(미니 플레이어 등, Compose로 선언)
 - Compose 이미지 기반 탭 아이콘, 내비게이션 강조색과 선택 탭 색 지정
 - UIKit 스크롤 물리, 바운스, 상태 바 탭으로 맨 위 이동, 키보드 여백
 - Navigation 3 decorator를 통한 저장 가능 상태와 엔트리별 ViewModel 관리, 선택적인 iOS scene 상태 복원
@@ -547,6 +549,44 @@ NativeTabs(
 - `NativeSearchTab(search, automaticallyActivatesSearch = true)`는 iOS 26 이상에서 검색 탭을 고르는 즉시 검색 필드를 활성화합니다. 검색을 닫으면 UIKit이 이전 탭으로 돌아가며 `onTabSelected`를 호출합니다. 이때 `prominentTab`이 `null`이면 iOS 27 이상에서 이 검색 탭을 강조합니다. iOS 26 미만에서는 무시합니다.
 - Android·Desktop·Web에서는 `NativeNavigationScope.tabs`의 `role`(`NativeTabRole.Search`)과 `prominentTab`을 사용해 앱이 직접 그립니다.
 
+<a id="tab-bar-accessory"></a>
+
+#### 탭 바 최소화와 액세서리
+
+iOS 26 이상에서 아래로 스크롤하면 탭 바가 줄어들게 하고, 탭 바 위에 미니 플레이어 같은 액세서리를 둘 수 있습니다. 둘 다 iOS 26 미만에서는 무시합니다.
+
+```kotlin
+var playing by rememberSaveable { mutableStateOf(false) }
+
+NativeTabs(
+    tabs = tabs,
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
+    bottomAccessory = { placement ->
+        AppTheme {
+            MiniPlayer(
+                compact = placement == NativeAccessoryPlacement.Inline,
+                playing = playing,
+                onPlayPause = { playing = !playing },
+            )
+        }
+    },
+    entryProvider = entryProvider,
+) { MaterialChrome() }
+```
+
+- `tabBarMinimizeBehavior`는 UIKit의 `tabBarMinimizeBehavior`입니다. `Automatic`(기본값, 시스템 기본 동작)과 `OnScrollDown`(아래로 스크롤하면 줄고 위로 스크롤하면 펼침)을 지원합니다. 탭 바는 `rememberNativeScroll`로 연결한 화면의 스크롤을 따라 줄어듭니다.
+- `bottomAccessory`는 UIKit의 `bottomAccessory`입니다. `null`이면 액세서리를 내리고, 다시 람다를 주면 같은 액세서리를 애니메이션과 함께 올립니다.
+  - 탭 바가 줄었을 때는 `NativeAccessoryPlacement.Inline`, 평소에는 `Expanded`를 받습니다. 한 줄 배치는 폭이 좁으므로 버튼을 줄여 그립니다.
+  - 크기는 UIKit이 정합니다(높이 48pt). 배경은 시스템 glass가 그리므로 액세서리는 배경을 그리지 않습니다.
+  - 액세서리는 화면이 아니라서 `NativeNavigationFrame`의 `frame`(테마, Scaffold)을 거치지 않고 `providers`만 거칩니다. 테마가 필요하면 액세서리 안에서 감쌉니다.
+  - 액세서리의 composition은 액세서리가 다시 화면에 나올 때(전체 화면 커버를 닫거나 `null`에서 돌아올 때) 새로 만들어집니다. `rememberSaveable` 값은 유지되고 `remember` 값은 초기화되므로, 재생 상태 같은 값은 앱에 둡니다.
+  - `hidesTabBar` 화면과 공유 화면에서는 UIKit처럼 액세서리가 화면 아래에 `Inline`으로 남습니다. 네이티브 스크롤 여백과 FAB는 액세서리 위로 올라갑니다. 시트는 액세서리 위에 뜨고, 전체 화면 커버는 액세서리를 가립니다.
+  - `NativeStack`에는 탭 바가 없어 액세서리를 지원하지 않습니다.
+- iOS 26 미만에서 같은 UI를 화면 안에 그리려면 `isNativeBottomAccessoryAvailable`이 `false`인지 확인합니다. 라이브러리는 대체 UI를 그리지 않습니다.
+- Android·Desktop·Web에서는 `NativeNavigationScope.tabBarMinimizeBehavior`와 `bottomAccessory`를 받아 앱이 직접 그립니다. 예를 들어 `NavigationBar` 위에 `bottomAccessory?.invoke(NativeAccessoryPlacement.Expanded)`를 둡니다.
+
 <a id="navigation-tint"></a>
 
 ### 네이티브 내비게이션과 탭 강조색
@@ -945,12 +985,12 @@ struct ContentView: View {
 | iOS | 18.2 이상, `iosArm64`·`iosSimulatorArm64`. Liquid Glass는 iOS 26 이상 SDK 빌드 필요 |
 | 기타 라이브러리 타깃 | `jvm`, 브라우저 전용 `js`·`wasmJs` |
 
-CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Desktop 예제 빌드를 실행합니다. iOS 앱 빌드와 XCUITest는 실행하지 않습니다. [검증 이력](docs/verification.md)에 iOS 18.5·27.2 XCUITest와 Android 수동 검증 기록이 있습니다. 과거 결과이며 현재의 모든 변경을 보증하지 않습니다. 최근 기록(2026-12-16, 모달 추가)은 iOS 18.5와 27.3에서 UI 테스트 16개 통과입니다. 18.5 첫 전체 실행에서는 시뮬레이터가 멈춘 구간에 1개가 실패했고, 재실행에서 통과했습니다.
+CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Desktop 예제 빌드를 실행합니다. iOS 앱 빌드와 XCUITest는 실행하지 않습니다. [검증 이력](docs/verification.md)에 iOS 18.5·27.2 XCUITest와 Android 수동 검증 기록이 있습니다. 과거 결과이며 현재의 모든 변경을 보증하지 않습니다. 최근 기록(2026-12-17, 탭 바 최소화와 액세서리 추가)에서는 UI 테스트 20개를 실행했습니다. iOS 27.3에서 19개, 18.5에서 17개가 통과했고, 나머지는 해당 OS 버전 전용이라 건너뛰었습니다.
 
 알려진 제약은 다음과 같습니다.
 
-- iOS 26 이상에서만 적용되는 동작은 그보다 낮은 버전에서 무시되거나 기존 모양으로 표시됩니다. 네이티브 FAB는 iOS 26 이상에서 glass 버튼, 그 아래에서 filled 버튼입니다. `NativeBarSubtitle`은 iOS 26 이상에서 내비게이션 바 부제목, 그 아래에서 `prompt`입니다. `NativeSearchTab`의 `automaticallyActivatesSearch`는 iOS 26 이상, `NativeTabs`의 `prominentTab`은 iOS 27 이상에서만 적용됩니다.
-- 탭 바 최소화, `bottomAccessory`, 직접 만드는 glass 효과는 아직 제공하지 않습니다.
+- iOS 26 이상에서만 적용되는 동작은 그보다 낮은 버전에서 무시되거나 기존 모양으로 표시됩니다. 네이티브 FAB는 iOS 26 이상에서 glass 버튼, 그 아래에서 filled 버튼입니다. `NativeBarSubtitle`은 iOS 26 이상에서 내비게이션 바 부제목, 그 아래에서 `prompt`입니다. `NativeSearchTab`의 `automaticallyActivatesSearch`, `NativeTabs`의 `tabBarMinimizeBehavior`와 `bottomAccessory`는 iOS 26 이상, `prominentTab`은 iOS 27 이상에서만 적용됩니다.
+- 직접 만드는 glass 효과(`UIGlassEffect`)는 아직 제공하지 않습니다. 탭 바 최소화와 액세서리는 iPhone에서만 확인했고 iPad에서는 확인하지 않았습니다.
 - 탭은 루트에서만 사용합니다. 로그인·메인 흐름은 루트 선언을 바꾸며, 중첩 탭은 지원하지 않습니다.
 - iOS는 `otherPlatforms`를 실행하지 않으므로 안의 `NavDisplay` 전환 설정과 `sceneStrategy`는 적용되지 않습니다. [모달](#modals)로 선언하지 않은 엔트리는 push되는 전체 화면입니다. 다이얼로그는 내비게이션 엔트리 대신 화면 내용 안에서 띄웁니다.
 - 시트를 스와이프할 때는 시트 맨 위 화면의 뒤로가기 핸들러만 확인합니다. 시트 안에서 push한 화면이 위에 있으면 아래 화면의 핸들러를 거치지 않고 시트 전체가 닫힙니다. 모달은 iPhone에서만 확인했으며 iPad regular 너비의 시트 높이와 위치는 검증하지 않았습니다.

@@ -1,7 +1,18 @@
 package zone.ien.navite
 
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.CFunction
+import kotlinx.cinterop.COpaque
+import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.interpretCPointer
+import kotlinx.cinterop.interpretObjCPointer
+import kotlinx.cinterop.invoke
+import kotlinx.cinterop.objcPtr
+import kotlinx.cinterop.rawValue
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.useContents
+import platform.Foundation.NSClassFromString
 import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIBarButtonItem
 import platform.UIKit.UIButtonConfiguration
@@ -9,9 +20,18 @@ import platform.UIKit.UIImage
 import platform.UIKit.UINavigationItem
 import platform.UIKit.UISearchTab
 import platform.UIKit.UITab
+import platform.UIKit.UITabAccessory
+import platform.UIKit.UITabAccessoryEnvironment
 import platform.UIKit.UITabBarController
+import platform.UIKit.UITabBarMinimizeBehaviorAutomatic
+import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
+import platform.UIKit.UITraitCollection
+import platform.UIKit.UIView
 import platform.UIKit.UIViewController
 import platform.UIKit.tabBarItem
+import platform.objc.sel_registerName
+import platform.posix.RTLD_DEFAULT
+import platform.posix.dlsym
 
 /*
  * UIKit API introduced after iOS 18.2 (the minimum supported version) is called only from this
@@ -21,6 +41,13 @@ import platform.UIKit.tabBarItem
  * iOS 26.4 SDK, so these APIs compile, but calling their selectors on an older iOS crashes with
  * `unrecognized selector`. The OS version checks and the calls live here; other files call the
  * functions below and never compare OS versions themselves.
+ *
+ * Classes introduced after iOS 18.2 are never referenced as classes from Kotlin: no constructor
+ * call, `is`/`as` check, companion or class literal. Kotlin/Native links the class symbol of such
+ * a reference strongly, so dyld stops the app at launch on an older iOS, even when the code never
+ * runs (`Symbol not found: _OBJC_CLASS_$_UITabAccessory`, observed on iOS 18.5). Their methods and
+ * properties are selector calls, which only need the version check. [tabAccessoryIfAvailable]
+ * creates such an object through the Objective-C runtime instead.
  */
 
 /** iOS 26 or later. */
@@ -98,3 +125,59 @@ internal fun UINavigationItem.setSubtitleOrPrompt(text: String?) {
 internal fun UIBarButtonItem.hideSharedBackgroundIfAvailable() {
     if (isIos26) hidesSharedBackground = true
 }
+
+/** iOS 26 and later (ignored below): when the tab bar minimizes as the content scrolls. */
+internal fun UITabBarController.setMinimizeBehaviorIfAvailable(behavior: NativeTabBarMinimizeBehavior) {
+    if (!isIos26) return
+    val value = when (behavior) {
+        NativeTabBarMinimizeBehavior.Automatic -> UITabBarMinimizeBehaviorAutomatic
+        NativeTabBarMinimizeBehavior.OnScrollDown -> UITabBarMinimizeBehaviorOnScrollDown
+    }
+    if (tabBarMinimizeBehavior != value) tabBarMinimizeBehavior = value
+}
+
+/**
+ * A `UITabAccessory` showing [contentView] (iOS 26+), or `null` below. Created through the
+ * Objective-C runtime: `UITabAccessory(contentView)` in Kotlin would link the class strongly and
+ * stop the app at launch on iOS 18 (see the top of this file).
+ */
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+internal fun tabAccessoryIfAvailable(contentView: UIView): UITabAccessory? {
+    if (!isIos26) return null
+    val accessoryClass = NSClassFromString("UITabAccessory") ?: return null
+    val send = dlsym(RTLD_DEFAULT, "objc_msgSend")
+        ?.reinterpret<CFunction<(COpaquePointer?, COpaquePointer?, COpaquePointer?) -> COpaquePointer?>>()
+        ?: return null
+    val allocated = send(interpretCPointer<COpaque>(accessoryClass.objcPtr()), sel_registerName("alloc"), null)
+    val accessory = send(allocated, sel_registerName("initWithContentView:"), interpretCPointer(contentView.objcPtr()))
+        ?: return null
+    val reference = interpretObjCPointer<Any>(accessory.rawValue)
+    // Balances alloc: the Kotlin reference above retains the object for as long as it lives.
+    val _ = send(accessory, sel_registerName("release"), null)
+    return uncheckedCast(reference)
+}
+
+/** A cast the compiler does not check, so it does not reference the class (see the top of this file). */
+@Suppress("UNCHECKED_CAST")
+private fun <T> uncheckedCast(value: Any): T = value as T
+
+/** iOS 26 and later (ignored below): the view UIKit lays out above the tab bar, or none. */
+internal fun UITabBarController.setBottomAccessoryIfAvailable(accessory: UITabAccessory?, animated: Boolean) {
+    if (isIos26 && bottomAccessory != accessory) setBottomAccessory(accessory, animated = animated)
+}
+
+/** Whether the tab bar shows a bottom accessory (always `false` below iOS 26). */
+internal val UITabBarController.hasBottomAccessory: Boolean
+    get() = isIos26 && bottomAccessory != null
+
+/**
+ * The placement a bottom accessory's content view gets from its traits: [NativeAccessoryPlacement.Inline]
+ * while UIKit shows it in line with the minimized tab bar (or at the bottom of a screen that hides the
+ * tab bar), [NativeAccessoryPlacement.Expanded] otherwise.
+ */
+internal val UITraitCollection.accessoryPlacement: NativeAccessoryPlacement
+    get() = if (isIos26 && tabAccessoryEnvironment == UITabAccessoryEnvironment.UITabAccessoryEnvironmentInline) {
+        NativeAccessoryPlacement.Inline
+    } else {
+        NativeAccessoryPlacement.Expanded
+    }

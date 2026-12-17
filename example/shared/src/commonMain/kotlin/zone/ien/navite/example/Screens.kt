@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -45,6 +48,7 @@ import zone.ien.navite.NativeBarText
 import zone.ien.navite.NativeFloatingActionButton
 import zone.ien.navite.NativePullToRefresh
 import zone.ien.navite.NativeSearchBar
+import zone.ien.navite.isNativeBottomAccessoryAvailable
 import zone.ien.navite.isNativeFloatingActionButtonAvailable
 import zone.ien.navite.nativeContentPadding
 import zone.ien.navite.rememberNativeScroll
@@ -103,6 +107,7 @@ fun SettingsScreen(
     onOpenPreview: () -> Unit,
     onOpenNote: () -> Unit,
     onOpenWelcome: () -> Unit,
+    miniPlayer: @Composable () -> Unit = {},
 ) {
     NativeBarItems(
         leading = listOf(
@@ -127,6 +132,15 @@ fun SettingsScreen(
         Text(text = "새 업데이트 ${pendingUpdates}건")
         Button(onClick = onClearUpdates, enabled = pendingUpdates > 0) {
             Text(text = "업데이트 모두 확인")
+        }
+        // iOS 26 미만에는 탭 바 액세서리가 없다. 같은 미니 플레이어를 화면 안에 그린다.
+        // 다른 플랫폼은 앱의 Scaffold가 탭 바 위에 그린다.
+        if (LocalNativeScreen.current && !isNativeBottomAccessoryAvailable) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { miniPlayer() }
         }
     }
 }

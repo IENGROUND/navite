@@ -75,8 +75,32 @@ class NativeNavigationScopeTest {
     }
 
     @Test
+    fun tabBarMinimizeBehaviorAndBottomAccessoryReachTheScope() {
+        val defaults = scope(listOf(entry("home")), tabs)
+        assertEquals(NativeTabBarMinimizeBehavior.Automatic, defaults.tabBarMinimizeBehavior)
+        assertNull(defaults.bottomAccessory)
+        val accessory: @Composable (NativeAccessoryPlacement) -> Unit = {}
+        val scope = OtherPlatformScope(
+            tabEntries = listOf(entry("home")),
+            sharedEntries = emptyList(),
+            onBack = {},
+            tabs = tabs,
+            selectedTab = 0,
+            onTabSelected = {},
+            bar = NativeBarState(),
+            tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
+            bottomAccessory = accessory,
+        )
+        assertEquals(NativeTabBarMinimizeBehavior.OnScrollDown, scope.tabBarMinimizeBehavior)
+        assertSame(accessory, scope.bottomAccessory)
+    }
+
+    @Test
     fun scopeImplementedAgainstOneZeroZeroStillCompiles() {
-        assertNull(OneZeroZeroScope().prominentTab)
+        val scope = OneZeroZeroScope()
+        assertNull(scope.prominentTab)
+        assertEquals(NativeTabBarMinimizeBehavior.Automatic, scope.tabBarMinimizeBehavior)
+        assertNull(scope.bottomAccessory)
     }
 
     /** Implements only the members of 1.0.0, as an app's preview fake may. */
