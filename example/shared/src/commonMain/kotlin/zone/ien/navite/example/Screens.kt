@@ -1,11 +1,12 @@
 package zone.ien.navite.example
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -45,13 +47,21 @@ import zone.ien.navite.NativeBarText
 import zone.ien.navite.NativeFloatingActionButton
 import zone.ien.navite.NativePullToRefresh
 import zone.ien.navite.NativeSearchBar
+import zone.ien.navite.isNativeBottomAccessoryAvailable
 import zone.ien.navite.isNativeFloatingActionButtonAvailable
 import zone.ien.navite.nativeContentPadding
 import zone.ien.navite.rememberNativeScroll
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpenDetail: (Int) -> Unit, onRefreshCompleted: () -> Unit) {
+fun HomeScreen(
+    onOpenDetail: (Int) -> Unit,
+    onRefreshCompleted: () -> Unit,
+    showsMiniPlayer: Boolean = true,
+    onToggleMiniPlayer: () -> Unit = {},
+    separatesSearchTab: Boolean = true,
+    onToggleSearchTab: () -> Unit = {},
+) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -67,6 +77,22 @@ fun HomeScreen(onOpenDetail: (Int) -> Unit, onRefreshCompleted: () -> Unit) {
     }
 
     NativeBarSubtitle(if (isRefreshing) "새로고침 중" else "당겨서 새로고침")
+    // 탭 바 모양 비교용. 미니 플레이어(탭 바 액세서리)를 끄면 탭 묶음이 탭 내용 폭으로 줄어든다.
+    // 검색 탭 분리·연결은 iOS 27 이상에서만 모양이 바뀐다(prominentTab).
+    NativeBarItems(
+        trailing = listOf(
+            NativeBarButton(
+                title = if (separatesSearchTab) "검색 탭 연결" else "검색 탭 분리",
+                systemImage = if (separatesSearchTab) "link" else "magnifyingglass.circle",
+                onClick = onToggleSearchTab,
+            ),
+            NativeBarButton(
+                title = if (showsMiniPlayer) "미니 플레이어 끄기" else "미니 플레이어 켜기",
+                systemImage = if (showsMiniPlayer) "rectangle.bottomthird.inset.filled" else "rectangle",
+                onClick = onToggleMiniPlayer,
+            ),
+        ),
+    )
     val hasNativeRefresh = NativePullToRefresh(isRefreshing = isRefreshing, onRefresh = onRefresh)
     // 추가: 기존 LazyColumn의 스크롤을 iOS 네이티브 내비게이션 바에 연결한다.
     val scroll = rememberNativeScroll(state, background = MaterialTheme.colorScheme.surface)
@@ -78,13 +104,14 @@ fun HomeScreen(onOpenDetail: (Int) -> Unit, onRefreshCompleted: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
         ) {
             items(50) { id ->
-                ListItem(
-                    headlineContent = {
-                        val title = if (id == tabBarHiddenDetailId) "Row $id · iOS 하단 탭 바 숨김" else "Row $id"
-                        Text(text = title)
-                    },
-                    modifier = Modifier.clickable { onOpenDetail(id) },
-                )
+                ListItem(onClick = { onOpenDetail(id) }) {
+                    val title = when (id) {
+                        tabBarHiddenDetailId -> "Row $id · iOS 하단 탭 바 숨김"
+                        toolbarDetailId -> "Row $id · 하단 툴바"
+                        else -> "Row $id"
+                    }
+                    Text(text = title)
+                }
             }
         }
     }
@@ -103,6 +130,7 @@ fun SettingsScreen(
     onOpenPreview: () -> Unit,
     onOpenNote: () -> Unit,
     onOpenWelcome: () -> Unit,
+    miniPlayer: (@Composable () -> Unit)? = null,
 ) {
     NativeBarItems(
         leading = listOf(
@@ -128,6 +156,15 @@ fun SettingsScreen(
         Button(onClick = onClearUpdates, enabled = pendingUpdates > 0) {
             Text(text = "업데이트 모두 확인")
         }
+        // iOS 26 미만에는 탭 바 액세서리가 없다. 같은 미니 플레이어를 화면 안에 그린다.
+        // 다른 플랫폼은 앱의 Scaffold가 탭 바 위에 그린다.
+        if (miniPlayer != null && LocalNativeScreen.current && !isNativeBottomAccessoryAvailable) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { miniPlayer() }
+        }
     }
 }
 
@@ -150,16 +187,13 @@ fun SearchScreen(onOpenDetail: (Int) -> Unit) {
     ) {
         items(results.size, key = { results[it] }) { index ->
             val id = results[index]
-            ListItem(
-                headlineContent = { Text(text = "Result $id") },
-                modifier = Modifier.clickable { onOpenDetail(id) },
-            )
+            ListItem(onClick = { onOpenDetail(id) }) { Text(text = "Result $id") }
         }
     }
 }
 
 @Composable
-fun DetailScreen(id: Int) {
+fun DetailScreen(id: Int, showsToolbar: Boolean = false) {
     var isFavorite by rememberSaveable { mutableStateOf(false) }
     var noteCount by rememberSaveable { mutableIntStateOf(0) }
     val toggleFavorite: () -> Unit = { isFavorite = !isFavorite }
@@ -174,6 +208,25 @@ fun DetailScreen(id: Int) {
                 onClick = toggleFavorite,
             ),
         ),
+        // iOS: 탭의 UINavigationController 하단 툴바. 툴바가 없는 화면으로 돌아가면 숨겨진다.
+        toolbar = if (showsToolbar) {
+            listOf(
+                NativeBarButton(
+                    title = "메모 빼기",
+                    systemImage = "minus.circle",
+                    enabled = noteCount > 0,
+                    onClick = { noteCount-- },
+                ),
+                NativeBarButton(
+                    title = "메모 비우기",
+                    systemImage = "trash",
+                    enabled = noteCount > 0,
+                    onClick = { noteCount = 0 },
+                ),
+            )
+        } else {
+            emptyList()
+        },
     )
     NativeBarLeadingLabel(
         text = "메모 $noteCount",
@@ -208,9 +261,6 @@ fun DetailScreen(id: Int) {
         ) {
             Text(text = "Selected item: $id")
             Text(text = if (isFavorite) "즐겨찾기에 추가됨" else "즐겨찾기 미등록")
-            if (!LocalNativeScreen.current) {
-                Button(onClick = toggleFavorite) { Text(text = favoriteActionTitle) }
-            }
             Text(text = "메모 수 ${noteCount}개")
         }
     }

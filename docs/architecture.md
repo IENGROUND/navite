@@ -63,8 +63,10 @@
   - Material 3 + Navigation 3 앱에 라이브러리를 연결하는 최소 예제다. Home·Settings 두 탭이 각각 백스택을 가지며 `DetailRoute(id)`를 연다.
   - `App()`이 `rememberNavBackStack`, 탭 선택 상태, `entryProvider`와 기존 `Scaffold`·`NavDisplay`를 직접 선언한다. 별도 내비게이션 상태 홀더를 두지 않는다.
   - 도입 접점은 `NativeTabs`, 엔트리의 `nativeScreen` metadata, `NativeNavigationFrame`의 테마·`NativeScrollContent`, 화면의 스크롤·여백 연결이다. `App.kt`의 `추가:` 주석으로 구분한다.
-  - Settings 탭에서 메모 시트(`NoteRoute`, 시트 안에서 `RecipientRoute` push, 작성 중 뒤로가기 가드)와 소개 전체 화면 커버(`WelcomeRoute`)를 연다. Android·Desktop은 `Modals.kt`의 `NativeSheetSceneStrategy`로 시트를 바텀시트로 띄운다.
-  - 로그인·공유 화면·검색·메뉴·툴바·제목 이미지 등 선택 기능의 데모는 포함하지 않는다. 라이브러리 API는 그대로 제공한다.
+  - Settings 탭에서 메모 시트(`NoteRoute`, 시트 안에서 `RecipientRoute` push, 작성 중 뒤로가기 가드, 하단 툴바)와 소개 전체 화면 커버(`WelcomeRoute`)를 연다. Android·Desktop은 `Modals.kt`의 `NativeSheetSceneStrategy`로 시트를 바텀시트로 띄운다.
+  - Home 탭의 Row 5 상세(`toolbarDetailId`)는 하단 툴바(메모 빼기, 메모 비우기)를 선언하고 탭 바를 숨긴다. 이 화면은 `nativeScreen(hidesBottomAccessory = true)`로 미니 플레이어 액세서리를 빼고(6.7장, 6.12장), Android·Desktop은 `App.kt`의 `Scaffold`가 툴바를 탭 바 위에 그린다.
+  - Home 화면의 오른쪽 바 버튼(`NativeBarItems(trailing)`)으로 탭 바 모양을 비교한다. 검색 탭 분리·연결은 `prominentTab`을 2와 `null` 사이에서 바꾼다(iOS 27 이상에서만 모양이 바뀐다). 미니 플레이어 버튼은 미니 플레이어를 끄고 켠다. 앱 상태(`showsMiniPlayer`)로 `bottomAccessory`를 `null`로 넘기거나 되돌리고, iOS 18의 Settings 대체 UI도 함께 따른다. 끄면 탭 묶음이 탭 내용 폭으로 줄어든다(6.12장 **탭 묶음의 폭**). Android·Desktop은 `App.kt`의 `TopAppBar`가 화면의 `trailing`을 텍스트 버튼으로 그린다.
+  - 로그인·공유 화면·메뉴·제목 이미지 등 선택 기능의 데모는 포함하지 않는다. 라이브러리 API는 그대로 제공한다.
 - `example/iosApp`: SwiftUI `App` → `UIViewControllerRepresentable` → `MainViewController()` 구조다. `MainViewController()`는 `NativeNavigationViewController { App() }`를 반환한다. 선택적인 프로세스 간 상태 복원이나 추적 코드는 넣지 않는다.
 - `example/iosUITests`: 예제 앱을 실제 터치로 검증하는 XCUITest 프로젝트다(5장).
 - `example/run-sample.sh`: 예제 앱을 iOS 시뮬레이터와 Android 에뮬레이터에 설치하고 실행한다. 사람이 직접 만져 보는 용도다(5장).
@@ -164,7 +166,10 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
 
 **UIKit 구현 지침**
 - 화면은 엔트리마다 `ComposeUIViewController`를 하나씩 두고, 엔트리 고유 키와 컨트롤러를 매핑해 재사용한다.
-- 상세 화면의 탭 바 숨김은 `UITabBarController.setTabBarHidden(_:animated:)`로 처리한다. 하단 탭 바는 상세 화면을 열 때 숨긴다. 복귀 중에는 현재 UIKit 탭 항목으로 만든 비대화형 탭 바를 이전 화면에 붙이고, 전환을 마치면 실제 탭 바로 교체한다. 탭 하나를 따로 표시하는 탭 바(iOS 26 이상 검색 탭, iOS 27 이상 강조 탭)는 같은 탭 구성의 미리보기용 `UITabBarController`로 그린다(`TabBarPreview.kt`, 7장 2026-12-16). 탭이 보이는 화면의 하단 안전 영역은 `additionalSafeAreaInsets`로 전환 중 유지한다. 전환을 취소하면 현재 화면에 맞춰 탭 바 표시 상태를 복원한다. iPad의 상단 탭 바는 UIKit 표시 애니메이션을 사용한다.
+- 상세 화면의 탭 바 숨김은 `UITabBarController.setTabBarHidden(_:animated:)`로 처리한다. 하단 탭 바는 순수 UIKit의 `hidesBottomBarWhenPushed`와 같은 모양으로 전환한다(27.3, 18.5 대조군 녹화, 7장 2026-12-17).
+  - iOS 26 이상: 탭 바는 제자리에서 전환과 함께 페이드되고, 탭 바 액세서리도 전환을 따라 움직인다(6.12장 **push와 pop**). 나타나는 화면의 `viewWillAppear`에서 전환의 alongside 애니메이션으로 `setTabBarHidden(_, animated: true)`를 부른다. 다음 main queue 턴에 등록하면 UIKit이 탭 바와 액세서리를 전환이 끝난 뒤에야 바꾼다. 두 화면의 안전 영역은 UIKit이 전환 중 유지하므로 전환용 탭 바를 쓰지 않는다.
+  - iOS 26 미만: 탭 바가 그 탭 바를 보이는 화면과 함께 움직인다. push는 실제 탭 바를 바로 숨기고 나가는 화면에, pop은 돌아오는 화면에 현재 UIKit 탭 항목으로 만든 비대화형 탭 바를 붙인다. 전환을 마치면 실제 탭 바로 교체한다. 탭 바를 붙인 화면은 전환 중 하단 안전 영역을 `additionalSafeAreaInsets`로 유지한다.
+  - 전환을 취소하면 현재 화면에 맞춰 탭 바 표시 상태를 복원한다. iPad의 상단 탭 바는 UIKit 표시 애니메이션을 사용한다.
 - 타이틀은 `navigationItem.title`, toolbar는 `navigationItem`의 bar button item 또는 `toolbarItems`로 구성한다. 버튼 동작은 selector 대신 `UIAction` 클로저로 연결한다.
 - 네이티브에서 시작된 pop(뒤로 버튼, 스와이프)은 `UINavigationControllerDelegate`의 `navigationController(_:didShow:animated:)`에서 감지한다. 인터랙티브 전환은 `transitionCoordinator`로 완료 여부를 확인한다.
 - 최소 지원 버전이 18.2이므로 iOS 18에서 추가된 UIKit API(`UITab`, `UITabGroup`, `UITabBarController.tabs`)는 쓸 수 있다. `NativeTabs`는 `UITabBarController.tabs`(`UITab`, 검색 탭은 `UISearchTab`)로 탭을 만든다(7장 2026-12-16).
@@ -215,7 +220,7 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
 - **18.2보다 나중에 나온 UIKit API는 `Ios26.kt`에서만 부른다** (2026-12-16 결정, 7장).
   - Kotlin/Native에는 Swift `#available` 같은 컴파일 검사가 없다. 바인딩이 iOS 26.4 SDK로 만들어져 iOS 26 API도 컴파일되지만, iOS 18에서 그 셀렉터를 부르면 `unrecognized selector`로 크래시가 난다.
   - 그래서 OS 버전 확인(`isIos26` 등)과 이런 API 호출을 `iosMain`의 `Ios26.kt` 한 파일에 둔다. 다른 파일은 `Ios26.kt`의 함수만 부르고 OS 버전을 직접 비교하지 않는다. 버전 비교가 흩어지지 않고, iOS 18.x에서 확인할 범위가 이 파일로 좁혀진다.
-  - iOS 26 전용 클래스(예: `UITabAccessory`)를 iOS 18에서 참조만 해도 문제가 되는지는 아직 확인하지 않았다. 그런 클래스를 도입할 때 iOS 18.x 시뮬레이터에서 확인한다.
+  - **18.2보다 나중에 나온 클래스는 Kotlin에서 클래스로 참조하지 않는다.** 생성자 호출, `is`/`as` 검사, companion, 클래스 리터럴이 여기에 해당한다. Kotlin/Native는 이런 참조의 클래스 기호(`_OBJC_CLASS_$_...`)를 강하게 링크한다. 그래서 그 코드를 실행하지 않아도 iOS 18에서는 dyld가 실행 즉시 앱을 종료한다(`Symbol not found: _OBJC_CLASS_$_UITabAccessory`, 18.5 실측, 7장 2026-12-17). 그런 클래스의 메서드와 속성은 셀렉터 호출이라 버전 확인만 하면 된다. 객체를 만들어야 하면 `Ios26.kt`의 `tabAccessoryIfAvailable`처럼 Objective-C 런타임(`NSClassFromString`, `objc_msgSend`)으로 만든다. 검증은 연결한 바이너리의 `nm -u`에 해당 기호가 없는지 보고, iOS 18.x 시뮬레이터에서 실행하는 방법으로 한다. 18.0에 나온 `UITab`, `UISearchTab`은 해당하지 않는다.
 - **공개 API는 OS 버전과 상관없이 선언한다.** iOS 26 전용 옵션은 그보다 낮은 버전에서 조용히 무시하고, KDoc에 적용 버전("iOS 26 이상에서만 적용")을 적는다.
   - 대체 UI가 필요한 기능은 `isXxxAvailable`을 함께 제공해 앱이 대체 UI를 고르게 한다. 라이브러리는 대체 모양을 직접 그리지 않는다.
   - iOS가 아닌 플랫폼에는 같은 선언을 `NativeNavigationScope`로 넘긴다. 라이브러리는 그 플랫폼의 UI를 그리지 않는다(6.2장).
@@ -227,9 +232,10 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
   - 바의 텍스트 라벨(`NativeBarLeadingLabel`): iOS 26 이상에서 `hidesSharedBackground`로 공유 glass 배경을 끈다.
   - 탭 선택 이미지: iOS 26.1 이상은 `UITab.selectedImage`, 그 아래는 탭 화면의 `tabBarItem.selectedImage`다. 두 경우 모두 탭 바에 반영된다(18.5, 27.3 확인).
   - 검색 탭의 `automaticallyActivatesSearch`(`NativeSearchTab`): iOS 26 이상에서만 적용한다.
-  - 강조 탭(`NativeTabs`의 `prominentTab`): iOS 27 이상에서 `prominentTabIdentifier`로 적용한다.
-  - 탭 하나를 따로 표시하는 탭 바(위 두 기능)의 전환용 탭 바: 미리보기용 `UITabBarController`로 그린다(6.1장).
-- 아직 도입하지 않은 iOS 26 기능: 탭 바 최소화(`tabBarMinimizeBehavior`), 탭 바 accessory(`bottomAccessory`), 직접 만드는 glass 효과(`UIGlassEffect`). 도입할 때 위 규칙을 따르고 7장에 기록한다.
+  - 강조 탭(`NativeTabs`의 `prominentTab`): iOS 27 이상에서 `prominentTabIdentifier`로 적용한다. 화면에 보이는 탭 바는 호출하는 동안 잠깐 숨긴 채 애니메이션 없이 바꾼다(6.10장 **강조 탭 변경**).
+  - 탭 바 최소화(`NativeTabs`의 `tabBarMinimizeBehavior`)와 탭 바 액세서리(`bottomAccessory`): iOS 26 이상에서만 적용한다(6.12장). 앱은 `isNativeBottomAccessoryAvailable`로 대체 UI를 고른다.
+  - push·pop 중 하단 탭 바: iOS 26 이상은 제자리에서 전환과 함께 바꾸고, 그 아래는 탭 바를 보이는 화면에 전환용 탭 바를 붙인다(6.1장).
+- 아직 도입하지 않은 iOS 26 기능: 직접 만드는 glass 효과(`UIGlassEffect`). 도입할 때 위 규칙을 따르고 7장에 기록한다.
 - 최소 지원 버전은 iOS 18.2다. 라이브러리 klib에는 배포 타깃이 따로 없어 빌드가 새 API 사용을 막지 못한다. 예제 앱의 Deployment Target(18.2)과 iOS 18.x 시뮬레이터 실행으로 이를 검증한다. 18.2보다 나중에 나온 API를 `Ios26.kt` 밖에서 부르지 않았는지도 함께 확인한다.
 - 특정 플랫폼이나 OS 버전에서 지원하지 않는 기능을 지원하는 것처럼 가정하지 않는다. 지원하지 않는 기능은 문서에 명시하거나 명확하게 동작을 생략한다.
 
@@ -490,6 +496,15 @@ NativeBarItems(
 - **툴바**
   - `toolbar`는 화면의 `toolbarItems`가 된다. 버튼 사이에는 flexible space를 넣는다.
   - 툴바는 navigation controller 하나에 하나뿐이다. 그래서 나타나는 화면(`viewWillAppear`)이 자기 항목 유무에 따라 보이거나 숨긴다. 스와이프를 취소해 원래 화면이 다시 나타날 때도 같다.
+  - iOS 26 이상의 툴바는 화면 아래에 떠 있는 glass 버튼이다. UIKit은 이 툴바를 `UINavigationController.toolbar` 밖의 별도 뷰로 그리고, `toolbar` 객체는 창에 붙이지 않는다(27.3 실측: `toolbar.window`가 nil이고 frame은 화면 전체).
+    - 탭 바가 보이는 화면에서는 떠 있는 탭 바가 툴바 자리를 덮는다. 툴바 버튼이 탭 바 영역 안에 놓이고, 그 위치의 터치는 탭 바가 받는다. 순수 UIKit 대조군(27.3)도 같았다. iOS 18은 툴바를 탭 바 위에 놓는다.
+    - 탭 바를 숨긴 화면에서는 탭 바 액세서리가 아래에 남아 툴바를 덮는다(순수 UIKit 대조군 27.3: 액세서리 y 768–816, 툴바 버튼 y 784–804, 터치는 액세서리가 받음, 6.12장).
+    - 그래서 `NativeTabs`에서 툴바를 쓰는 화면은 탭 바와 액세서리를 숨긴다(`nativeScreen(hidesTabBar = true, hidesBottomAccessory = true)`, 6.12장). 라이브러리가 툴바를 보고 자동으로 하지 않고 `NativeBarItems` KDoc에 적었다(7장 2026-12-17).
+  - 탭 바를 숨긴 화면의 하단 여백(`ComposeScreenController.screenBottomInset`)은 툴바 높이를 포함한다. iOS 18은 툴바 frame으로 계산한다. iOS 26 이상은 툴바가 창 밖에 있어 frame으로 잴 수 없으므로 화면의 안전 영역을 쓴다(`showsFloatingToolbar`, 27.3: 82pt). 이전에는 iOS 26 이상에서 여백이 홈 인디케이터(34pt)뿐이어서 FAB가 툴바 버튼을 덮었다.
+  - **툴바의 적용 시점**: 툴바는 전환을 기다리지 않는다. `NativeBarItems`는 push가 시작된 뒤에 등록되고(아래 **제목의 적용 시점**), 그때 `leading`·`trailing`이나 왼쪽 라벨이 바뀌면 `NativeBarApplier`는 바 버튼을 전환이 끝난 뒤로 미룬다. 툴바는 이때도 `toolbarItems`를 바로 설정하고 보인다(`applyToolbarEarly`). UIKit은 push 중에 보인 툴바를 들어오는 화면과 함께 옮기고, 화면의 안전 영역도 처음부터 툴바를 포함한다. 그래서 FAB 같은 내용이 최종 위치에서 들어온다. 이전에는 툴바도 바 버튼과 함께 미뤄져, push가 끝난 뒤에 툴바가 나타나고 FAB가 약 48pt 위로 튀었다(27.3 녹화 프레임, 7장 2026-12-17).
+  - 예제
+    - Home의 Row 5 상세(`DetailScreen(showsToolbar = true)`): 탭 바를 숨기고 툴바를 보인다. `hidesBottomAccessory`로 이 화면이 맨 위에 있는 동안 미니 플레이어 액세서리가 빠진다. FAB는 push를 시작할 때부터 툴바 위에 놓인다. 툴바가 없는 화면으로 돌아가면 툴바가 숨겨지고, 액세서리는 pop을 시작할 때, 탭 바는 pop이 끝난 뒤 돌아온다.
+    - 메모 시트(`NoteScreen`): 시트의 `ModalNavigationController`가 툴바를 가지며, 시트 안에서 push한 받는 사람 화면에서는 숨겨진다(6.11장).
 - **재생성 최소화**: 버튼 모양(`BarShape`: 제목, 아이콘, 활성 여부, 메뉴 구성)이 같으면 UIKit 아이템을 새로 만들지 않는다. 클릭할 때 최신 선언의 람다를 찾아 호출하므로, 다시 그릴 때마다 람다가 새로 생겨도 깜빡임이 없고 열린 메뉴도 닫히지 않는다. 버튼·메뉴·툴바의 액션은 `NativeBarApplier`를 약하게 참조해 화면 컨트롤러로 돌아가는 강한 참조 순환을 만들지 않는다.
 - **적용 시점**: 선언은 `NativeBarState`에 등록되고, 화면 호스트가 리스너로 같은 프레임에 바로 반영한다.
 - **제목**: 선언한 제목이 있으면 그것을, 없으면 metadata 제목을 쓴다. 값이 바뀔 때만 `navigationItem.title`에 쓴다. 화면은 자주 다시 그려지고(예: 1초마다 바뀌는 타이머) 그때마다 같은 제목을 다시 선언하기 때문이다.
@@ -531,7 +546,7 @@ NativeBarItems(
 - 바 버튼과 툴바 버튼이 ViewModel을 바꾼다. 개수가 0이면 "Decrease"가 비활성이 된다.
 - 동적 타이틀 "Detail 3 (1)"이 메뉴의 Reset 뒤에 metadata 타이틀로 돌아간다.
 - 메뉴의 내비게이션 동작이 동작한다.
-- 툴바는 Detail에서만 보이고 Home으로 돌아오면 숨겨진다. 탭 바가 보이는 화면(Detail 42)에서는 툴바가 탭 바 위에 표시된다.
+- 툴바는 Detail에서만 보이고 Home으로 돌아오면 숨겨진다. 탭 바가 보이는 화면(Detail 42)에서는 툴바가 탭 바 위에 표시된다. 2026-12-17에 다시 재 보니 iOS 26 이상(27.3)에서는 떠 있는 탭 바가 툴바를 덮었다(6.7장 툴바).
 - 아직 composition되지 않은 화면은 툴바 표시를 결정하지 않는다. 그래서 툴바가 있는 화면끼리 push하거나 pop할 때 깜빡임이 없다(100ms 간격 추적으로 확인).
 - iOS 26 이상에서는 내비게이션 바 버튼이 glass 캡슐로 묶이고 툴바 버튼이 떠 있는 glass 버튼이 된다. iOS 18에서는 기존 모양이다.
 
@@ -666,6 +681,14 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - iOS 18.5: 검색 탭은 일반 탭처럼 표시된다. iOS 26 이후 속성은 설정하지 않는다.
 - 검증: `SearchTabUITests`(검색어 입력, 결과 push, 뒤로가기 후 검색어 유지), `TabsLayoutTest`(iosTest).
 
+**강조 탭 변경** (`setProminentTabIfAvailable`, 7장 2026-12-17)
+- iPhone Duo의 바깥 화면(27.3)에서는 탭 바가 내비게이션 바 버튼과 함께 화면 오른쪽 가장자리의 세로 레일에 놓인다. 이 배치에서 강조 탭을 한 번 바꾼 뒤 다시 바꾸면(예: 검색 탭 연결 뒤 분리) UIKit이 `-[_UILendableViewContainer lend]`에서 "View has already been loaned out" 예외를 던져 앱이 종료됐다. 호출 경로는 `setProminentTabIdentifier:animated:` → `-[UITabBar _prominentItemDidChangeAnimated:]` → `_UITabBarHostedPlatterViewsHandle`이다.
+  - 연타와 상관없이 천천히 바꿔도 났다. 애니메이션을 끄거나, 바 버튼의 제목을 고정하거나, 같은 탭을 다시 설정(`setTabs`)해도 났다.
+  - 예제 앱의 화면을 순수 UIKit `UITabBarController`(Swift)로 바꿔도 같은 예외가 났다. UIKit 문제다.
+  - 탭 바를 숨긴 상태(`setTabBarHidden(true, animated: false)`)에서 바꾸고 다시 보이면 예외가 나지 않았다.
+  - iPhone 17(27.3)과 iosTest 창(Duo에서도 탭 바가 아래에 놓임)에서는 재현되지 않았다.
+- 그래서 `setProminentTabIfAvailable`은 창에 있고 보이는 탭 바를 잠깐 숨긴 채 애니메이션 없이 바꾸고 다시 보인다. 이미 숨긴 탭 바(`hidesTabBar` 화면)는 그대로 둔다. 어느 기기에서 문제가 나는지 미리 알 수 없어 모든 기기에 적용한다. 그래서 iPhone에서도 강조 탭 변경에 애니메이션이 없다.
+
 ### 6.11 모달: 시트와 전체 화면 커버 (iOS)
 
 **API** (commonMain `NativePresentation.kt`): 엔트리 메타데이터에 `nativeSheet(detents)`나 `nativeFullScreenCover()`를 더한다. `nativeScreen(...)`과 `+`로 합친다. 다른 플랫폼은 `NavEntry.nativePresentation`으로 읽는다. 별도 모달 백스택은 두지 않는다(7장 2026-12-16).
@@ -704,18 +727,99 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - 상태 복원: 복원한 백스택의 모달은 루트가 화면에 나타난 뒤(`viewDidAppear`) 애니메이션 없이 띄운다. 화면 밖에서는 present할 수 없다.
 - 상태 저장과 ViewModel 정리, 바 아이템, 검색, FAB, 네이티브 스크롤은 모달 안의 `StackCoordinator`가 기존 방식으로 처리한다. 스와이프로 닫힌 시트의 화면은 콜백을 보낸 뒤 composition에서 내린다.
 
-**Android와 Desktop**: 라이브러리는 모달을 그리지 않는다. 앱이 `NavDisplay`의 `SceneStrategy`에서 `nativePresentation`을 읽는다. 예제의 `NativeSheetSceneStrategy`는 맨 위 시트 엔트리를 Material 3 `ModalBottomSheet`(`OverlayScene`)로 띄우고, 시트의 바 선언을 별도 `NativeBarState`로 모아 시트 머리글에 그린다. 이 단순한 전략에서는 시트 뒤에 push한 엔트리가 전체 화면으로 보인다.
+**Android와 Desktop**: 라이브러리는 모달을 그리지 않는다. 앱이 `NavDisplay`의 `SceneStrategy`에서 `nativePresentation`을 읽는다. 예제의 `NativeSheetSceneStrategy`는 맨 위 시트 엔트리를 Material 3 `ModalBottomSheet`(`OverlayScene`)로 띄우고, 시트의 바 선언을 별도 `NativeBarState`로 모아 시트 머리글에 그린다. 툴바 선언은 시트 아래쪽에 그린다. 시트가 절반 높이로 열려 있으면 바텀시트의 아래쪽이 화면 밖에 있어서 툴바는 시트를 끝까지 올려야 보인다. 이 단순한 전략에서는 시트 뒤에 push한 엔트리가 전체 화면으로 보인다.
 
 **검증**
 - `ModalUpdateTest`(commonTest): 세그먼트 분할, 모달 유지 판단, 스와이프 보고와 새 상태 우선, 메타데이터 접근자.
 - `ModalCoordinatorTest`(iosTest): 앱 scene이 없는 테스트 프로세스에서는 UIKit present가 끝나지 않는다(iOS 27.3 실측: 애니메이션 없이 띄워도 `isBeingPresented`에 머문다). 그래서 `ModalCoordinator`의 present·dismiss를 `ModalPresenter`로 분리하고, 테스트는 모달마다 자기 창에 띄우는 가짜 presenter를 쓴다. UIKit 자체의 시트 전환과 스와이프는 XCUITest로 확인한다.
-- `ModalUITests`(XCUITest, iOS 18.5와 27.3): 시트 스와이프 닫기와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 핸들러 가드와 키보드, 커버의 닫기 버튼과 커버 안 push. 결과는 docs/verification.md 8장에 있다.
+- `ModalUITests`(XCUITest, iOS 18.5와 27.3): 시트 스와이프 닫기와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 핸들러 가드와 키보드, 시트 안 툴바(상태를 따르는 활성 여부, push한 화면에서 숨김과 돌아왔을 때 표시), 커버의 닫기 버튼과 커버 안 push. 결과는 docs/verification.md 8장에 있다.
 - 확인하지 않은 것: 루트의 present 전달(호스트 alert), 모달에 가린 화면의 키보드 알림 무시, 탭·루트 전환 때의 실제 UIKit dismiss(iosTest의 가짜 presenter로만 확인), 검색이 활성화된 화면 위의 present.
 
 **한계**
 - 시트를 스와이프할 때는 시트 맨 위 화면의 핸들러만 확인한다. 시트 안에서 push한 화면이 위에 있으면 아래 화면의 핸들러를 거치지 않고 시트 전체가 닫힌다(뒤로 버튼 길게 누르기 메뉴와 같은 성격, 6.9장).
 - 처음 버전에서 뺀 것: 사용자 지정 높이, 선택한 높이 상태, grabber, `largestUndimmedDetentIdentifier`, 모서리 반경, edge-attached, iPad `prefersPageSizing`, `formSheet`·popover·`overFullScreen`·커스텀·zoom 전환, 앱 옵션으로서의 `isModalInPresentation`, iOS 26 이후 시트 API(glass 배경, `preferredPlacement`, `backgroundEffect`), 자동 닫기 버튼, 다른 플랫폼에서 라이브러리가 그리는 시트, scope의 세그먼트 도우미.
 - iPad regular 너비에서 시트 높이와 위치는 확인하지 않았다.
+
+### 6.12 탭 바 최소화와 액세서리 (iOS 26 이상)
+
+**API** (commonMain `NativeTabBarAccessory.kt`, `NativeNavigation.kt`)
+- `NativeTabs(tabBarMinimizeBehavior = ...)`: `Automatic`(기본값)과 `OnScrollDown`만 있다. UIKit의 `onScrollUp`과 `never`는 요청이 없어 넣지 않았다.
+- `NativeTabs(bottomAccessory = { placement -> ... })`: Compose로 선언하는 액세서리다. 배치는 `NativeAccessoryPlacement`(`Expanded`, `Inline`)로 받는다. `null`이면 액세서리가 없다.
+- `isNativeBottomAccessoryAvailable`: iOS 26 이상에서만 `true`다. 다른 플랫폼은 항상 `false`다.
+- `nativeScreen(hidesBottomAccessory = true)`: 그 화면이 맨 위에 있는 동안 액세서리를 숨긴다(아래 **화면별 숨김**). 1.0.0의 `nativeScreen` 두 오버로드는 그대로 두고, `hidesBottomAccessory`를 필수로 받는 오버로드를 더했다(`hidesNavigationBar`는 `Boolean?`, `null`이면 선언하지 않음). 두 필수 매개변수 오버로드는 JVM 시그니처가 같아질 수 없어 하나로 합쳤다.
+- 다른 플랫폼: `NativeNavigationScope.tabBarMinimizeBehavior`와 `bottomAccessory`로 넘긴다. 마지막 엔트리가 `hidesBottomAccessory`이면 `bottomAccessory`는 `null`이다. 1.0.0 기준으로 scope를 구현한 앱 코드가 컴파일되도록 기본값을 둔다(7장 2026-12-16 `prominentTab`과 같은 이유).
+- `NativeStack`에는 탭 바가 없으므로 두 기능을 두지 않는다.
+
+**최소화** (`Ios26.kt`의 `setMinimizeBehaviorIfAvailable`)
+- 시스템은 `setContentScrollView`로 등록한 스크롤 뷰를 보고 탭 바를 줄인다. Navite의 스크롤 proxy(6.5장)는 실제 `UIScrollView`라서 순수 UIKit과 결과가 같다(27.3 실측). 빠르게 아래로 끌면 줄고, 위로 끌면 펼쳐진다. 느리고 짧게 끈 뒤 맨 위로 돌아가도 펼쳐지지 않는 것까지 순수 UIKit과 같다.
+- 스크롤하지 않는 화면(`nativeContentPadding`만 쓰는 화면)에서는 줄지 않는다.
+- iPhone(27.3)에서 `Automatic`은 빠르게 아래로 스크롤해도 탭 바를 줄이지 않는다(예제를 잠시 `Automatic`으로 바꿔 XCUITest로 확인). iPad에서는 확인하지 않았다.
+
+**액세서리 구조** (`BottomAccessory.kt`)
+- `TabsLayout`은 처음 액세서리를 받을 때 `BottomAccessory`를 만들고, 탭이 있는 동안 유지한다. `UITabAccessory`와 content view를 하나씩 만들어 재사용한다.
+  - `null`을 받으면 `setBottomAccessory(nil, animated)`로 내린다. 다시 람다를 받으면 같은 객체를 붙인다. 처음 적용할 때만 애니메이션 없이 붙인다.
+  - 람다가 바뀌면 상태(`mutableStateOf`)만 바꾼다. `null`인 동안에도 마지막 람다를 유지해서, 다시 나타날 때 바로 그린다.
+- UIKit은 content view를 하나만 쓴다(`initWithContentView:`, readonly). 배치 변화는 그 뷰의 trait `tabAccessoryEnvironment`로 알린다. `Regular`는 `Expanded`, `Inline`은 `Inline`으로 바꾼다. 그 밖(`None`, `Unspecified`)에서는 마지막 배치를 유지한다. UIKit은 액세서리를 애니메이션으로 뗄 때 약 0.3초 동안 창에 남은 뷰에 `None`을 준다(27.3 iosTest 측정). 이전처럼 `Expanded`로 바꾸면, 한 줄 자리에서 사라지는 액세서리가 잠깐 펼친 배치로 그려졌다(녹화 프레임). 뷰는 `traitCollectionDidChange`와 `didMoveToWindow`에서 trait을 읽는다. `registerForTraitChanges`는 26.0 클래스 `UITraitTabAccessoryEnvironment`를 참조해야 해서 쓰지 않는다(6.4장).
+- `UITabAccessory`는 Objective-C 런타임으로 만든다(6.4장).
+- content view에는 `ComposeUIView(opaque = false)`를 올린다. CMP는 이 뷰가 창에 들어가면 composition을 만들고, 창에서 나가면 바로 dispose한다(27.3 실측). 탭 전환과 시트에서는 composition이 유지된다. 전체 화면 커버와 `null`에서는 다시 만들어진다.
+- 상태: 호스트 composition의 `rememberSaveableStateHolder`로 감싼다. 그래서 액세서리 안의 `rememberSaveable`은 composition을 다시 만들어도 유지되고, 호스트 상태와 함께 저장된다. `remember`는 초기화되므로 재생 상태 같은 값은 앱이 갖는다.
+- 순환 참조: composition 람다는 상태 객체만 잡는다. 뷰를 잡으면 뷰 → composition → 뷰로 참조가 돌아 둘 다 해제되지 않는다.
+- 테마: `NativeNavigationFrame`의 `providers`만 적용하고 `frame`은 적용하지 않는다(`NativeScreenFrame.Provide`). `frame`은 Scaffold, Surface 같은 화면 UI를 그릴 수 있어 높이 48pt인 액세서리에 맞지 않는다. 앱은 액세서리 안에서 테마를 감싼다.
+- 크기, 터치, 접근성: UIKit이 content view의 크기와 위치를 정한다(iPhone 17, 27.3: 펼침 폭 360pt, 한 줄 222pt, 높이 48pt). 터치와 접근성은 `ComposeUIView`가 처리한다. XCUITest는 액세서리 안 버튼을 접근성 라벨로 찾아 탭한다.
+
+**탭 바를 숨긴 화면** (`hidesTabBar`, 공유 화면)
+- UIKit은 `hidesBottomBarWhenPushed` 화면에서도 액세서리를 화면 아래에 `Inline`으로 남긴다(순수 UIKit 대조군, 27.3: 하단 안전 영역 76pt). Navite도 액세서리를 그대로 둔다.
+- 이 화면의 하단 여백은 원래 창의 하단 안전 영역(홈 인디케이터, 34pt)이다. 액세서리가 있으면 스택(`UINavigationController.view`)의 하단 안전 영역을 쓴다(`NativeTabBarController.bottomInsetWithHiddenTabBar`). 그래서 네이티브 스크롤 여백과 FAB가 액세서리 위로 올라간다.
+  - 탭 바가 아직 보이는 push 시작 시점에는 같은 창 크기에서 마지막으로 잰 값을 쓴다. 탭 바를 숨긴 직후 다시 잰다.
+  - 액세서리가 없거나 iOS 26 미만이면 이전처럼 창의 값을 쓴다.
+- 검토한 대안: 탭 바와 함께 액세서리를 숨기는 방식은 UIKit 동작과 다르다. 또 composition이 다시 만들어져서 돌아올 때 액세서리가 잠깐 비어 보인다.
+- 이 화면에 툴바가 있으면 액세서리가 툴바를 덮는다(순수 UIKit도 같음). 그 화면은 `hidesBottomAccessory`로 액세서리를 숨긴다(6.7장 툴바, 예제 Row 5, 아래 **화면별 숨김**).
+
+**탭 묶음의 폭** (iPhone 18 Pro 크기 402pt, 27.3 순수 UIKit 측정, 탭 2개와 검색 탭)
+- 검색 탭을 강조하면(원형 버튼으로 분리):
+  - 액세서리가 없으면 탭 묶음은 내용 폭만큼이다(x 21pt, 폭 188pt, 탭 94pt). 검색 원형 버튼(x 319pt, 폭 62pt)과 110pt 떨어진다.
+  - 액세서리가 있으면 UIKit은 탭 묶음을 액세서리 폭에 맞춰 늘린다(폭 290pt, 탭 141pt, 원형 버튼과 8pt).
+- 검색 탭을 강조하지 않으면(같은 묶음에 세 번째 탭):
+  - 액세서리가 없으면 묶음이 가운데에 내용 폭으로 놓인다(x 64pt, 폭 274pt, 탭 94pt).
+  - 액세서리가 있으면 묶음이 액세서리 폭이 된다(x 21pt, 폭 360pt, 탭 124pt).
+- `tabBarMinimizeBehavior`와 `UITabBar.itemPositioning`(`.centered`, `.fill`)은 폭을 바꾸지 않았다. 27.3 SDK에서 이 배치에 영향을 주는 API는 `prominentTabIdentifier`, `automaticallyActivatesSearch`, `bottomAccessory`뿐이다. 액세서리 없이 분리한 묶음을 원형 버튼까지 늘리는 방법은 없다.
+- 그래서 액세서리를 붙이거나 떼면 탭 바 모양이 바뀐다.
+
+**화면별 숨김** (`hidesBottomAccessory`, 7장 2026-12-17)
+- `NativeTabBarController.screenHidesAccessory`: 선택된 탭에서 UIKit이 보이는 화면이 액세서리를 숨기는지다. `BottomAccessory`는 앱이 액세서리를 선언했고 이 값이 `false`일 때만 붙인다.
+- 화면은 나타날 때(`viewWillAppear` 뒤의 `updateTabBarVisibility`, 스택 갱신 뒤의 같은 함수) 자기 값을 쓴다. 탭 바 처리보다 먼저 쓴다.
+  - push: 숨기는 화면이 나타나면서 액세서리를 애니메이션으로 뗀다.
+  - 뒤로 버튼·스와이프 pop: 돌아오는 화면의 `viewWillAppear`가 전환 시작에 액세서리를 다시 붙인다. Kotlin 백스택은 전환이 끝난 뒤에 바뀌므로, 앱이 `bottomAccessory`를 `null`로 바꾸는 방식으로는 이 시점을 맞출 수 없다. 탭 바는 아래 **push와 pop**처럼 전환과 함께 돌아오고, 처음부터 넓은 모양이다.
+  - 스와이프 취소: 전환 완료 콜백과 다시 나타나는 원래 화면이 그 화면의 값으로 되돌린다. 스와이프하는 동안에는 액세서리가 탭 바와 함께 손가락을 따라 올라온다. 취소하면 아래로 돌아간 뒤 사라진다(27.3 녹화 프레임). 완료 콜백은 탭 바를 먼저 되돌리고 액세서리를 뗀다. 순서가 반대이면 탭 바가 보이는 상태에서 떼어져, 액세서리가 FAB 위(약 750pt)로 올라가며 사라졌다.
+  - 탭 전환에서도 나타나는 화면이 정한다(iosTest). 전체 화면 커버를 닫을 때도 같은 경로(`viewWillAppear`)지만 확인하지 않았다. 모달 안 화면은 탭 바 컨트롤러가 없어 관여하지 않는다.
+- 앱 상태 변화(같은 화면의 metadata 변경)는 스택 갱신에서 애니메이션 없이 반영한다.
+- 이전 방식(앱이 백스택의 맨 위를 보고 `null`을 넘김)에서는 pop이 끝난 뒤에 액세서리가 붙었다. 전환 중과 직후의 탭 바가 좁은 모양으로 나왔다가 넓어졌다.
+
+**push와 pop** (탭 바를 숨기는 화면, 7장 2026-12-17)
+- 순수 UIKit `hidesBottomBarWhenPushed`(27.3 대조군, presentation layer 측정)
+  - push: 탭 아이콘이 첫 프레임에 사라지고, 빈 glass가 제자리에서 전환 곡선을 따라 약 0.3초 동안 페이드된다. 액세서리는 전환을 따라 내려가며(735pt에서 798pt, 폭 360pt에서 346pt) `Inline`이 된다.
+  - pop: 탭 바가 처음부터 보이고, 액세서리가 전환을 따라 올라간다.
+  - 스와이프 pop: 액세서리 위치가 손가락 진행을 따라간다.
+- Navite는 나타나는 화면의 `viewWillAppear`에서 전환의 alongside 애니메이션으로 `setTabBarHidden(_, animated: true)`를 등록한다(`transitionTabBarInPlace`). 액세서리가 있든 없든 같은 경로다.
+  - push는 순수 UIKit과 프레임 단위로 같다. pop은 탭 바가 페이드인된다. alongside 안에서는 `animated: false`로 불러도 페이드되어, 처음부터 보이는 모양은 얻지 못했다.
+  - 스와이프 pop: 탭 바의 투명도와 액세서리 위치가 손가락 진행을 따라간다(27.3 예제, 손을 멈춘 동안의 프레임).
+  - 등록 시점: 같은 `viewWillAppear` 안이어야 한다. 다음 main queue 턴에 등록하면 27.3은 탭 바와 액세서리가 전환 내내 그대로 있다가 끝에서 점프했고, 18.5는 등록되지 않았다. 이전에 "UIKit은 전환이 끝날 때까지 액세서리를 옮기지 않는다"고 본 것은 이 때문이었다.
+  - 안전 영역: UIKit이 전환 중 두 화면의 안전 영역을 유지한다(27.3: 139pt). 그래서 전환용 탭 바와 `additionalSafeAreaInsets` 예약을 쓰지 않는다. push에서는 숨긴 직후 `performWithoutAnimation` 안에서 레이아웃하고 하단 여백을 다시 잰다(위 **탭 바를 숨긴 화면**).
+  - 스와이프 취소: 완료 콜백이 맨 위 화면에 맞춰 탭 바를 애니메이션 없이 다시 숨긴다. UIKit은 화면에서는 변경을 되돌리지만 탭 바의 상태는 바뀐 채로 둔다. 그래서 애니메이션으로 숨기면 탭 바와 액세서리가 한 프레임 다 보였다가 내려간다(27.3 대조군: 투명도 1, 액세서리 735pt). 순수 UIKit도 덜하지만 같은 모양이다(투명도 0.71, 753pt).
+- iOS 26 미만은 6.1장의 전환용 탭 바를 쓴다. 액세서리는 없다.
+
+**모달**: 시트는 액세서리 위에 뜨고, 액세서리 composition은 유지된다. 전체 화면 커버는 탭 바 컨트롤러를 창에서 떼므로 composition이 dispose되고, 커버를 닫으면 다시 만들어진다.
+
+**검증**
+- `NativeNavigationScopeTest`(commonTest): scope 전달과 기본값, 1.0.0 기준 구현의 컴파일, `hidesBottomAccessory` metadata와 마지막 엔트리에서만 `bottomAccessory`가 `null`인지.
+- `TabsLayoutTest`(iosTest, 18.5와 27.3): 최소화 값 반영, 액세서리 객체 유지·`null`·재설정, 런타임 생성의 참조 수, trait과 배치의 대응, 탭 바를 숨긴 화면의 여백, push와 pop 중 탭 바 상태와 액세서리의 화면상 위치(iOS 26 이상은 전환용 탭 바 없이 시작값과 끝값 사이, 그 아래는 전환용 탭 바), `hidesBottomAccessory` 화면이 맨 위일 때만 떼기(위로 push, 탭 전환 포함), UIKit이 시작한 pop에서 백스택이 바뀌기 전에 다시 붙이기. 18.5에서는 아무것도 적용되지 않는지 확인한다.
+- `TabBarUITests`(XCUITest): 스크롤로 줄이고 펼치기, 한 줄 배치에서 탭, 전체 화면 커버 뒤 `rememberSaveable` 유지, 탭 바를 숨긴 화면에서 FAB가 액세서리 위에 있는지, 뒤로 버튼과 스와이프로 돌아오면 펼친 배치인지. 18.5에서는 예제의 대체 UI를 확인한다.
+- 영상(27.3, 녹화 프레임): 뒤로 버튼 pop, 느린 스와이프 pop, 취소한 스와이프. 2026-12-17 push와 pop 변경 뒤에는 push, 뒤로 버튼 pop, 손을 멈춘 느린 스와이프(취소와 완료, Row 4와 Row 5)를 다시 봤다. 취소 직후의 깜빡임은 녹화 프레임의 액세서리 위치로 비교했다.
+- 툴바가 있는 숨김 화면(2026-12-17): `TabsLayoutTest`가 여백이 툴바를 포함하는지, `NavigationUITests`가 예제 Row 5(`hidesBottomAccessory`)에서 FAB와 툴바 위치, 스와이프 취소 뒤 액세서리가 다시 빠지는지, 탭 바와 액세서리 복귀와 넓은 탭 묶음을 확인한다. 27.3 녹화 프레임으로 push, 뒤로 버튼 pop, 취소한 스와이프를 봤다. `TabsLayoutTest`는 push 중에 바 버튼이 기다리는 동안 툴바가 이미 보이고 화면의 안전 영역이 툴바를 포함하는지도 확인한다. 액세서리를 남긴 채 툴바를 쓰는 화면은 UIKit이 툴바를 덮으므로 지원하지 않는다.
+- 확인하지 않은 것: iPad(사이드바, 상단 탭 바), 가로 모드, 공유 화면의 액세서리(탭 바 숨김 화면과 같은 코드 경로), 상태 복원 뒤 액세서리의 `rememberSaveable`.
+
+**한계**
+- 처음 버전에서 뺀 것: `onScrollUp`·`never` 최소화, 탭별 액세서리 표시(앱이 `null`로 처리한다), iPad 사이드바와 탭 그룹. 화면별 숨김은 `hidesBottomAccessory`로 지원한다.
 
 ## 7. 결정 기록
 
@@ -775,6 +879,17 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-16 | 시트의 맨 위 화면에 back 핸들러가 켜져 있으면 스와이프 닫기를 막고 그 핸들러에 back을 보낸다. | 뒤로 버튼과 가장자리 스와이프(6.9장)와 같은 의미다. 저장 확인 같은 패턴을 시트에서도 같은 코드로 쓴다. 대안이었던 `isModalInPresentation` 공개 옵션은 핸들러와 같은 일을 하는 두 번째 수단이 되어 넣지 않았다. |
 | 2026-12-16 | 루트 컨트롤러의 `presentViewController`는 맨 위 모달에서 present한다. | 호스트 composition의 alert는 루트에서 present하는데, 모달이 떠 있으면 UIKit이 거부한다. |
 | 2026-12-16 | `ModalCoordinator`의 present·dismiss를 `ModalPresenter`로 분리하고, iosTest는 모달을 자기 창에 띄우는 가짜를 쓴다. | 앱 scene이 없는 테스트 프로세스에서는 UIKit present가 끝나지 않는다(애니메이션 없이도). `UIApplication`이 없어 창을 scene에 붙일 수도 없다(시도하면 크래시). 대안이었던 "iosTest에서 모달을 빼고 XCUITest만"은 멱등성, 전환 중 상태, 탭 전환 규칙을 빠르게 확인할 수 없다. |
+| 2026-12-17 | 탭 바 최소화는 `NativeTabs(tabBarMinimizeBehavior)`로 지정하고, 처음 버전은 `Automatic`과 `OnScrollDown`만 둔다(6.12장). | 스크롤 proxy가 실제 `UIScrollView`라서 시스템 최소화가 그대로 동작한다. 순수 UIKit 대조군과 결과가 같은 것을 27.3에서 확인했다. 요청한 값만 넣고, 다른 값은 enum에 항목을 더해 나중에 추가할 수 있다. |
+| 2026-12-17 | 탭 바 액세서리는 `NativeTabs(bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?)`로 선언한다. 액세서리 객체와 content view는 탭이 있는 동안 하나씩 재사용하고, composition에는 `NativeNavigationFrame.providers`만 적용한다. 액세서리 안의 `rememberSaveable`은 호스트의 `SaveableStateHolder`로 유지한다. | UIKit은 content view를 하나만 쓰고 배치를 trait으로 알린다(SDK 헤더와 27.3 실측). 그래서 람다 하나가 배치를 인자로 받는다. CMP는 창에서 나간 `ComposeUIView`의 composition을 바로 dispose하므로(전체 화면 커버, `null`) 상태는 앱이나 `rememberSaveable`에 둔다. `frame`은 화면 UI를 그릴 수 있어 48pt 액세서리에 맞지 않는다. 검토한 대안: 배치마다 다른 람다(expanded, inline)는 UIKit의 뷰 하나 구조와 맞지 않는다. `null`일 때 액세서리를 버리고 새로 만드는 방식은 상태 유지가 어렵다. |
+| 2026-12-17 | 18.2보다 나중에 나온 클래스는 Kotlin에서 클래스로 참조하지 않는다. `UITabAccessory`는 Objective-C 런타임(`NSClassFromString`, `objc_msgSend`)으로 만든다(6.4장). | `UITabAccessory(contentView)`를 Kotlin에서 부르면 그 분기를 실행하지 않아도 iOS 18.5에서 앱이 실행 즉시 종료됐다(dyld `Symbol not found: _OBJC_CLASS_$_UITabAccessory`). Kotlin/Native는 클래스 기호를 강하게 링크하고, 라이브러리는 앱의 링크 옵션을 정할 수 없다. 런타임으로 만들자 `nm -u`에서 기호가 사라졌고, 18.5에서 실행되고 27.3에서 같은 객체가 동작했다. 메서드와 속성 호출은 셀렉터 호출이라 기존 버전 확인으로 충분하다. |
+| 2026-12-17 | 탭 바를 숨긴 화면에서도 액세서리를 화면 아래에 둔다. 이 화면의 하단 여백은 액세서리가 있으면 스택의 하단 안전 영역을 쓴다. | 순수 UIKit `hidesBottomBarWhenPushed`가 같은 동작이다(27.3: 액세서리가 아래에 `Inline`으로 남고 하단 안전 영역 76pt). 창의 값(34pt)을 그대로 쓰면 FAB가 액세서리에 겹쳤다(스크린샷 확인). 검토한 대안: 탭 바와 함께 액세서리를 숨기면 UIKit과 다르고, composition이 다시 만들어져 돌아올 때 잠깐 비어 보인다. |
+| 2026-12-17 | 액세서리가 있으면 pop에서 전환용 탭 바를 쓰지 않는다. 전환 중에는 탭 바를 숨긴 채 두고, 전환이 끝나면 `setTabBarHidden(false, animated: true)`로 보인다. | UIKit은 내비게이션 전환이 끝날 때까지 액세서리를 옮기지 않는다(27.3 측정: 화면상 위치가 전환 내내 그대로였다가 끝에서 점프). 그래서 전환용 탭 바(2026-12-07)는 액세서리에 가려졌고, 전환이 끝날 때 액세서리가 점프했다(영상 확인). 설계 때 계획한 alongside 애니메이션과 전환 시작의 애니메이션 표시도 같은 점프를 냈다. 전환 뒤에 보이면 액세서리가 UIKit 애니메이션으로 부드럽게 올라간다. 순수 UIKit처럼 스와이프 진행을 따라 올리려면 `hidesBottomBarWhenPushed`가 필요하지만, 이전 화면의 큰 제목을 먼저 접어서 쓰지 않는다. 액세서리가 없으면 기존 방식을 유지한다. |
+| 2026-12-17 | `NativeTabs`에서 툴바를 쓰는 화면은 앱이 탭 바를 숨기고 액세서리를 `null`로 넘긴다. 라이브러리는 이를 자동으로 하지 않고 KDoc에 적는다. iOS 26 이상에서 탭 바를 숨긴 화면의 하단 여백은 툴바가 보이면 화면의 안전 영역을 쓴다. | iOS 26 이상의 떠 있는 툴바는 탭 바가 보이면 탭 바에, 탭 바를 숨기면 액세서리에 덮인다(순수 UIKit 대조군, 27.3). 또 `UINavigationController.toolbar`가 창 밖에 있어 기존의 frame 계산이 0을 내서 FAB가 툴바를 덮었다(17e 27.3 XCUITest). 화면의 안전 영역은 툴바를 포함한다(82pt). 검토한 대안: 툴바가 있으면 라이브러리가 탭 바를 숨기는 방식은 툴바 선언이 push가 시작된 뒤 등록되어 탭 바가 늦게 숨겨지고, `hidesTabBar`와 겹치는 규칙이 생긴다. 탭 바와 툴바를 함께 두고 한계로만 적는 방식은 툴바를 쓸 수 없는 화면을 남긴다. |
+| 2026-12-17 | 화면이 맨 위에 있는 동안 액세서리를 숨기는 `nativeScreen(hidesBottomAccessory)`를 둔다. 선택된 탭에서 나타나는 화면이 정하므로 뒤로 버튼·스와이프 pop을 시작할 때 다시 붙는다. 바로 위 결정 중 "액세서리를 `null`로 넘긴다"를 대체한다. | 액세서리 유무가 탭 묶음 폭을 바꾼다(27.3: 188pt ↔ 290pt, 6.12장). 앱이 `null`을 넘기는 방식은 UIKit이 시작한 pop에서 백스택이 바뀌는 전환 끝에야 액세서리를 붙여, 돌아온 탭 바가 좁게 나왔다가 넓어졌다. 화면 metadata는 라이브러리가 전환 시작에 읽을 수 있다. 검토한 대안: 맨 위 화면에 툴바가 있으면 자동으로 떼는 방식은 API가 늘지 않지만, 툴바 선언이 push가 시작된 뒤 등록되어 push에서 늦게 떼고 바로 위 결정(자동으로 하지 않음)을 뒤집는다. 전환 상태를 앱에 알리는 방식은 앱이 백스택 밖의 상태를 따로 다뤄야 한다. `nativeScreen`의 기존 오버로드에 매개변수를 더하면 1.0.0 바이너리 호환이 깨지므로 새 오버로드로 더했다. |
+| 2026-12-17 | 액세서리 content view의 trait이 `None`·`Unspecified`이면 배치를 바꾸지 않는다(이전: `Expanded`). | UIKit은 액세서리를 애니메이션으로 뗄 때 약 0.3초 동안 창에 남은 뷰에 `None`을 준다(27.3 iosTest). 스와이프를 취소해 한 줄 자리의 액세서리를 뗄 때 펼친 배치가 잠깐 그려졌다(녹화 프레임). |
+| 2026-12-17 | 전환 중에 바 버튼(`leading`, `trailing`, 왼쪽 라벨)이 바뀌어 적용을 미룰 때도 툴바는 바로 적용한다(6.7장). | 툴바 선언은 push가 시작된 뒤에 등록되는데, 같은 화면의 바 버튼이 바뀌어 전체 적용이 전환 끝으로 미뤄졌다. 그래서 예제 Row 5에서 툴바가 push가 끝난 뒤에 나타나고 FAB가 약 48pt 튀었다(27.3 녹화 프레임). 툴바는 navigation controller의 것이지만 push 중에 보이면 UIKit이 들어오는 화면과 함께 옮긴다(27.3 iosTest: 바 버튼이 기다리는 동안 툴바가 보이고 화면의 안전 영역이 창보다 크다). 바 버튼을 미루는 기존 동작은 그대로 둔다. |
+| 2026-12-17 | 강조 탭(`prominentTab`) 변경은 보이는 탭 바를 잠깐 숨긴 채 애니메이션 없이 적용한다(6.10장 **강조 탭 변경**). | iPhone Duo 바깥 화면(27.3)에서 강조 탭을 다시 바꾸면 UIKit이 "View has already been loaned out"으로 앱을 종료했다. 순수 UIKit 대조군도 같았고, 애니메이션 끄기와 같은 탭 다시 설정은 효과가 없었으며, 숨긴 상태에서 바꾸면 나지 않았다. 문제가 나는 배치를 미리 알 수 없어 모든 기기에 적용한다. 비용: iPhone에서도 강조 탭이 바뀔 때 애니메이션이 없다. 검토한 대안: 예제에서 토글을 빼는 방식은 앱이 런타임에 `prominentTab`을 바꾸면 같은 크래시가 나므로 라이브러리에서 막는다. |
+| 2026-12-17 | 하단 탭 바는 push·pop에서 순수 UIKit `hidesBottomBarWhenPushed`와 같은 모양으로 전환한다(6.1장, 6.12장 **push와 pop**). iOS 26 이상은 나타나는 화면의 `viewWillAppear`에서 전환의 alongside 애니메이션으로 `setTabBarHidden(_, animated: true)`를 부르고, 전환용 탭 바와 안전 영역 예약을 쓰지 않는다. iOS 26 미만은 push에서도 나가는 화면에 전환용 탭 바를 붙인다. 스와이프를 취소하면 완료 콜백에서 탭 바를 애니메이션 없이 다시 숨긴다. 이 결정은 2026-12-16의 미리보기용 `UITabBarController`(`TabBarPreview.kt` 삭제)와 2026-12-17의 "액세서리가 있으면 pop이 끝난 뒤 탭 바를 보인다"를 대체한다. | push에서 탭 바가 한 프레임에 사라지고, 27.3에서는 액세서리가 첫 프레임에 바닥으로 점프했다(사용자 보고). 순수 UIKit 대조군(27.3, 18.5 녹화와 presentation layer 측정): 27.3은 아이콘이 첫 프레임에 사라지고 빈 glass가 전환 곡선을 따라 페이드되며 액세서리가 전환을 따라 내려간다. pop은 반대로 올라간다. 18.5는 탭 바가 나가는 화면과 함께 밀려 나간다. "UIKit은 전환이 끝날 때까지 액세서리를 옮기지 않는다"는 이전 결론은 Navite가 다음 main queue 턴에 등록해서 생긴 결과였다. 같은 시점에 등록하면 27.3에서 순수 UIKit과 프레임 단위로 같았다. 다음 턴에 등록하면 27.3은 끝에서 점프했고, 18.5는 등록되지 않았다. 두 화면의 안전 영역은 UIKit이 전환 중 그대로 둔다(27.3: 139pt). 그래서 다음 턴으로 미루던 원래 이유(나가는 화면의 큰 제목이 먼저 접힘, 2026-11-18)가 생기지 않는다(`sharedPushHidesTabBarAndKeepsOutgoingScreenInsets`). 검토한 대안: 18.5에서 alongside 애니메이션으로 숨기면 탭 바가 아래로 미끄러져 UIKit 모양과 다르다. alongside 안에서 `animated: false`로 보여도 27.3은 페이드한다. 그래서 pop의 탭 바는 순수 UIKit처럼 처음부터 다 보이지 않고 페이드인된다. 스와이프 pop에서는 탭 바와 액세서리가 손가락을 따라간다(27.3 대조군과 예제). 취소한 뒤 애니메이션으로 다시 숨기면 UIKit이 남긴 탭 바 상태 때문에 탭 바와 액세서리가 한 프레임 다 보였다가 내려갔다(대조군: 투명도 1, 액세서리 735pt). 애니메이션 없이 숨기면 나지 않았다. |
 
 ## 9. Git과 배포
 

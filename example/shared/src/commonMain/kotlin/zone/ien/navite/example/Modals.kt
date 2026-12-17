@@ -1,7 +1,7 @@
 package zone.ien.navite.example
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,9 +15,10 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,7 +55,23 @@ fun NoteScreen(recipient: String, onPickRecipient: () -> Unit, onClose: () -> Un
     var stamps by rememberSaveable { mutableIntStateOf(0) }
     var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
     val requestClose = { if (text.isEmpty()) onClose() else confirmingDiscard = true }
-    NativeBarItems(leading = listOf(NativeBarButton(title = "닫기", onClick = requestClose)))
+    NativeBarItems(
+        leading = listOf(NativeBarButton(title = "닫기", onClick = requestClose)),
+        // iOS: 시트 안 UINavigationController의 하단 툴바. 이 화면이 시트의 맨 위일 때만 보인다.
+        toolbar = listOf(
+            NativeBarButton(
+                title = "메모 지우기",
+                systemImage = "trash",
+                enabled = text.isNotEmpty(),
+                onClick = {
+                    text = ""
+                    confirmingDiscard = false
+                },
+            ),
+            NativeBarButton(title = "받는 사람 선택", systemImage = "person.crop.circle", onClick = onPickRecipient),
+            NativeBarButton(title = "도장 빼기", systemImage = "minus.circle", enabled = stamps > 0, onClick = { stamps-- }),
+        ),
+    )
     // iOS: back이 활성화된 핸들러가 있으면 시트를 아래로 스와이프해도 닫지 않고 이 핸들러가 받는다.
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
@@ -93,19 +110,17 @@ fun NoteScreen(recipient: String, onPickRecipient: () -> Unit, onClose: () -> Un
             }
         }
         item {
-            ListItem(
-                headlineContent = { Text(text = "받는 사람: $recipient") },
-                modifier = Modifier.clickable(onClick = onPickRecipient),
-            )
+            ListItem(onClick = onPickRecipient) { Text(text = "받는 사람: $recipient") }
         }
         item {
             ListItem(
-                headlineContent = { Text(text = "도장 ${stamps}개") },
                 trailingContent = { TextButton(onClick = { stamps++ }) { Text(text = "도장 찍기") } },
-            )
+            ) {
+                Text(text = "도장 ${stamps}개")
+            }
         }
         items(30) { index ->
-            ListItem(headlineContent = { Text(text = "메모 줄 ${index + 1}") })
+            ListItem { Text(text = "메모 줄 ${index + 1}") }
         }
     }
 }
@@ -124,10 +139,7 @@ fun RecipientScreen(onSelect: (String) -> Unit) {
         modifier = Modifier.fillMaxSize(),
     ) {
         items(recipients.size) { index ->
-            ListItem(
-                headlineContent = { Text(text = recipients[index]) },
-                modifier = Modifier.clickable { onSelect(recipients[index]) },
-            )
+            ListItem(onClick = { onSelect(recipients[index]) }) { Text(text = recipients[index]) }
         }
     }
 }
@@ -174,8 +186,13 @@ private class SheetScene<T : Any>(
 
     @OptIn(ExperimentalMaterial3Api::class)
     override val content: @Composable () -> Unit = {
-        val sheetState = rememberModalBottomSheetState(
-            skipPartiallyExpanded = NativeSheetDetent.Medium !in sheet.detents,
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = if (NativeSheetDetent.Medium in sheet.detents) {
+                setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
+            } else {
+                setOf(SheetValue.Hidden, SheetValue.Expanded)
+            },
         )
         // 시트의 바 선언은 앱의 상단 바 대신 시트 머리글에 그린다.
         val bar = remember { NativeBarState() }
@@ -201,7 +218,9 @@ private class SheetScene<T : Any>(
                         TextButton(onClick = button.onClick, enabled = button.enabled) { Text(text = button.title) }
                     }
                 }
-                entry.Content()
+                Box(modifier = Modifier.weight(1f)) { entry.Content() }
+                // 시트의 툴바 선언은 시트 아래쪽에 그린다.
+                if (bar.toolbar.isNotEmpty()) ToolbarRow(bar.toolbar)
             }
         }
     }

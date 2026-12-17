@@ -174,6 +174,12 @@ internal class NativeBarApplier(private val controller: UIViewController) {
     private var images: Map<Painter, UIImage?> = emptyMap()
     private var imageScale = 0f
 
+    /** The toolbar shape set as the controller's `toolbarItems`, or `null` before the screen applied one. */
+    private var appliedToolbar: List<BarShape.ButtonShape>? = null
+
+    /** The declared toolbar buttons, looked up at tap time. */
+    private var toolbarContent: List<NativeBarButton> = emptyList()
+
     /**
      * Title used when no [NativeBarItems] title is declared (the entry's `nativeScreen` title).
      * Until it is set, a screen without a declared title keeps whatever title the app set.
@@ -213,7 +219,10 @@ internal class NativeBarApplier(private val controller: UIViewController) {
     fun apply(content: NativeBarContent?) {
         latest = content
         applyTitle()
-        if (waitingForTransition) return
+        if (waitingForTransition) {
+            applyToolbarEarly(content)
+            return
+        }
 
         val navigation = controller.navigationController
         val transition = navigation?.transitionCoordinator
@@ -222,6 +231,9 @@ internal class NativeBarApplier(private val controller: UIViewController) {
                 (leadingLabel != null) != appliedHasLeadingLabel
         }
         if (transition != null && changesNavigationItems) {
+            // The toolbar does not wait: shown as the push starts, it moves in with the screen, whose
+            // safe area (and the content above it, e.g. a floating button) has it from the start.
+            applyToolbarEarly(content)
             val applier = WeakReference(this)
             waitingForTransition = true
             if (transition.animateAlongsideTransition(animation = null, completion = {
@@ -240,15 +252,43 @@ internal class NativeBarApplier(private val controller: UIViewController) {
         apply(latest)
     }
 
+    /** The toolbar part of [applyItems], while the navigation items wait for the transition. */
+    private fun applyToolbarEarly(declared: NativeBarContent?) {
+        val content = contentWithInitialItems(declared)
+        val toolbar = content.shape().toolbar
+        val missing = toolbar.flatMap { button -> listOfNotNull(button.image) + button.menu.mapNotNull { it.image } }
+            .filter { it !in images }
+        if (missing.isNotEmpty()) {
+            val scale = currentScale()
+            images = images + missing.associateWith { painter ->
+                renderNativeImage(painter, Density(scale), height = 22f, maxWidth = 22f)
+                    ?.imageWithRenderingMode(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate)
+            }
+        }
+        applyToolbar(content, toolbar)
+    }
+
+    private fun applyToolbar(content: NativeBarContent?, toolbar: List<BarShape.ButtonShape>) {
+        toolbarContent = content?.toolbar.orEmpty()
+        if (toolbar != appliedToolbar) {
+            controller.setToolbarItems(toolbarItems(toolbar), animated = false)
+            appliedToolbar = toolbar
+        }
+        updateToolbarVisibility(animated = true, onlyIfTop = true)
+    }
+
+    private fun currentScale(): Float =
+        controller.traitCollection.displayScale.toFloat().takeIf { it > 0f } ?: UIScreen.mainScreen.scale.toFloat()
+
     private fun contentWithInitialItems(content: NativeBarContent?): NativeBarContent? =
         content ?: initialTrailing?.let { NativeBarContent(null, emptyList(), it, emptyList()) }
 
     private fun applyItems(declared: NativeBarContent?) {
         val content = contentWithInitialItems(declared)
         appliedContent = content
+        toolbarContent = content?.toolbar.orEmpty()
         val shape = content.shape()
-        val scale = controller.traitCollection.displayScale.toFloat().takeIf { it > 0f }
-            ?: UIScreen.mainScreen.scale.toFloat()
+        val scale = currentScale()
         val hasLeadingLabel = leadingLabel != null
         val leadingTexts = content?.leadingComponents.orEmpty().filterIsInstance<NativeBarText>()
         leadingTexts.forEach { text ->
@@ -259,6 +299,8 @@ internal class NativeBarApplier(private val controller: UIViewController) {
         val appliedTrailing = appliedShape?.trailing.orEmpty()
         val previousShape = appliedShape.takeIf { scale == imageScale }
         val previousImages = if (scale == imageScale) images else emptyMap()
+        // Images rendered for another scale: the toolbar items are made again too.
+        if (scale != imageScale) appliedToolbar = null
         val painters = (shape.leading.filterIsInstance<BarShape.ButtonShape>() + shape.trailing + shape.toolbar).flatMap { button ->
             listOfNotNull(button.image) + button.menu.mapNotNull { it.image }
         }.toSet()
@@ -364,10 +406,7 @@ internal class NativeBarApplier(private val controller: UIViewController) {
                 dispatch_async(dispatch_get_main_queue()) { enableInstalledItems() }
             }
         }
-        if (shape.toolbar != previousShape?.toolbar) {
-            controller.setToolbarItems(toolbarItems(shape.toolbar), animated = false)
-        }
-        updateToolbarVisibility(animated = true, onlyIfTop = true)
+        applyToolbar(content, shape.toolbar)
     }
 
     /**
@@ -385,10 +424,10 @@ internal class NativeBarApplier(private val controller: UIViewController) {
      * have one.
      */
     fun updateToolbarVisibility(animated: Boolean, onlyIfTop: Boolean) {
-        val shape = appliedShape ?: return
+        val toolbar = appliedToolbar ?: return
         val navigation = controller.navigationController ?: return
         if (onlyIfTop && navigation.topViewController !== controller) return
-        val hidden = shape.toolbar.isEmpty()
+        val hidden = toolbar.isEmpty()
         if (navigation.toolbarHidden != hidden) navigation.setToolbarHidden(hidden, animated)
     }
 
@@ -428,7 +467,7 @@ internal class NativeBarApplier(private val controller: UIViewController) {
 
     private fun toolbarItems(buttons: List<BarShape.ButtonShape>): List<UIBarButtonItem> {
         val applier = WeakReference(this)
-        val items = buttons.mapIndexed { index, button -> barButton(button) { applier.get()?.appliedContent?.toolbar?.getOrNull(index) } }
+        val items = buttons.mapIndexed { index, button -> barButton(button) { applier.get()?.toolbarContent?.getOrNull(index) } }
         return when (items.size) {
             0 -> emptyList()
             1 -> listOf(UIBarButtonItem.flexibleSpaceItem(), items.single(), UIBarButtonItem.flexibleSpaceItem())

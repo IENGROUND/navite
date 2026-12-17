@@ -58,11 +58,12 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - `xcodebuild.log`: 테스트 결과와 `[HARNESS]` 단계 표시
   - `app.log`: 앱의 시스템 로그
   - `shots/`: 약 1초 간격 스크린샷
-- 현재 테스트 목록(2026-12-16 기준, 총 16개)
-  - `NavigationUITests`(7개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 미리보기의 내비게이션 바 숨김·복원
+- 현재 테스트 목록(2026-12-17 기준, 총 25개)
+  - `NavigationUITests`(10개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), Home 오른쪽 바 버튼으로 미니 플레이어 끄기·켜기(탭 묶음 폭과 Settings의 미니 플레이어), Home 오른쪽 바 버튼으로 검색 탭 연결·분리(iOS 27 이상), 미리보기의 내비게이션 바 숨김·복원
   - `ScrollUITests`(3개): 당겨서 새로고침과 배지, 탭 전환 후 스크롤 위치 유지, 가로 화면
   - `SearchTabUITests`(1개): 검색 탭에서 입력, 걸러진 결과 push, 뒤로가기 후 검색어 유지
-  - `ModalUITests`(5개): 시트 스와이프 닫기(pop과 상태 초기화)와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 뒤로가기 가드와 시트 안 키보드, 전체 화면 커버(스와이프로 닫히지 않음, 커버 안 push와 FAB, 닫기 버튼)
+  - `ModalUITests`(6개): 시트 스와이프 닫기(pop과 상태 초기화)와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 뒤로가기 가드와 시트 안 키보드, 시트 안 툴바(상태를 따르는 활성 여부, 버튼 동작, push한 화면에서 숨김과 돌아왔을 때 표시), 전체 화면 커버(스와이프로 닫히지 않음, 커버 안 push와 FAB, 닫기 버튼)
+  - `TabBarUITests`(5개): 아래로 스크롤할 때 탭 바 최소화와 인라인 액세서리, 전체 화면 커버 아래 액세서리 상태 유지, 탭 바를 숨긴 화면의 액세서리와 FAB 위치, iOS 26 미만 Settings 화면의 대체 플레이어, 검색 탭 연결·분리 반복과 연타 뒤 앱 유지(iOS 27 이상, iPhone Duo 회귀)
   - Compose 텍스트 필드는 XCUITest의 `textFields`로 드러나지 않고, 입력한 값도 식별자로 찾을 수 없다. 좌표로 눌러 `app.typeText`로 입력하고 결과는 화면의 다른 반응으로 확인한다.
 - 아래 검증 기록은 당시의 기능 데모 예제를 기준으로 한다. 최소 예제에는 앱 내부 추적 로그를 넣지 않는다.
 - 2026-11-13 루트 전환을 추가한 뒤 13개를 실행했다.
@@ -138,7 +139,87 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
     - large에서 끌어내린 시트를 핸들러가 막으면 UIKit은 시트를 medium에 둔다(27.3 스크린샷).
   - Gradle: `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 80개), 예제 Android 빌드(`assembleDebug`)와 Desktop `jar`가 통과했다.
   - 수동 확인: `run-sample.sh`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다. Android 에뮬레이터(Pixel_10_Pro AVD)에서는 adb로 메모 시트를 열어 Material 3 바텀시트와 시트 머리글(닫기, 새 메모)을 확인했다. '도장 찍기' 후 아래로 스와이프하면 닫히고 다시 열면 '도장 0개'였다(pop). 시스템 뒤로가기도 시트를 닫았다. 확인 중 예제 상단 바가 시트 뒤에서 시트 제목과 Back을 보여 주던 것을 시트 아래 화면 제목으로 고쳤다.
+- 2026-12-17 탭 바 최소화(`tabBarMinimizeBehavior`)와 탭 바 액세서리(`bottomAccessory`)를 추가했다(architecture 6.12장, 7장 2026-12-17). 예제에 미니 플레이어와 `OnScrollDown`을 넣었다. iOS 26 이상 검증은 27.x로만 했다.
+  - 라이브러리 `iosSimulatorArm64Test` 177개: iOS 27.3(iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. `TabsLayoutTest`에 새 테스트 6개를 더했다. 18.5에서는 iOS 26 기능이 아무것도 적용되지 않는 것을 확인한다.
+  - XCUITest 20개(새 `TabBarUITests` 4개 포함)
+    - iOS 27.3(iPhone 17): 19개 통과, iOS 26 미만 전용 1개는 건너뛰었다.
+    - iOS 18.5(iPhone 16): 17개 통과, iOS 26 이상 전용 3개는 건너뛰었다. 예제 Settings 화면의 대체 미니 플레이어를 확인했다.
+    - 처음 27.3 전체 실행에서 `ScrollUITests.testTabSwitchKeepsScroll`이 실패했다. 예제가 `OnScrollDown`으로 바뀌어 스크롤 뒤 탭 바가 줄었고, 줄어든 탭 바는 XCUITest에서 `TabBar`로 잡히지 않는다. 테스트가 위로 크게 스크롤해 탭 바를 펼친 뒤 위치를 재도록 고쳤다. 짧고 느린 스크롤로는 펼쳐지지 않았고(순수 UIKit과 같음), 줄어든 탭 바의 버튼은 접근성에 "Home"으로 노출되지 않았다.
+    - 예제 미니 플레이어의 아이콘을 글자 기호에서 벡터로 바꾼 뒤 `TabBarUITests`만 27.3과 18.5에서 다시 실행해 통과했다. "⏭"가 U+FE0E를 붙여도 컬러 이모지로 그려졌기 때문이다.
+  - pop 전환은 설계와 다르게 구현했다. iosTest에서 presentation layer를 측정하니, UIKit은 내비게이션 전환이 끝날 때까지 액세서리를 옮기지 않았다. alongside 애니메이션이나 전환 시작의 애니메이션 표시로 탭 바를 보여도 액세서리가 끝에서 점프했다. 전환이 끝난 뒤 보이는 방식으로 바꾸고 27.3 녹화 영상에서 뒤로 버튼, 느린 스와이프, 취소한 스와이프를 확인했다.
+  - 예제를 잠시 `Automatic`으로 바꿔 XCUITest로 확인했다. iPhone 27.3에서는 빠르게 스크롤해도 탭 바가 줄지 않았다. 확인 뒤 되돌렸다.
+  - 연결한 예제 앱과 iosTest 바이너리의 `nm -u`에 `UITabAccessory`, `UITraitTabAccessoryEnvironment` 기호가 없다.
+  - Gradle: `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`(라이브러리 각 81개), 예제 Android 빌드(`assembleDebug`)와 Desktop `jar`가 통과했다.
+  - 수동 확인: `run-sample.sh`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄워 탭 바 위 미니 플레이어를 확인했다. Android 에뮬레이터(emulator-5554)에서는 `NavigationBar` 위의 미니 플레이어와 재생 버튼을 확인했다.
+  - 확인하지 않은 것: iPad, 가로 모드의 액세서리, 공유 화면의 액세서리, 상태 복원 뒤 액세서리의 `rememberSaveable`, 다크 모드의 액세서리 색.
   - 확인하지 않은 것: iPad, 검색이 활성화된 화면 위의 present, 루트 컨트롤러의 present 전달(호스트 alert), 탭 전환과 루트 전환 시 실제 UIKit dismiss(iosTest는 가짜 presenter로만 확인), 모달에 가린 화면의 키보드 여백 무시(`isCoveredByModal`).
+- 2026-12-17 예제 메모 시트(`NoteScreen`)에 툴바(메모 지우기, 받는 사람 선택, 도장 빼기)를 넣었다(architecture 6.7장, 6.11장). 라이브러리 코드는 바꾸지 않았다. iOS 26 이상 검증은 27.x로만 했다.
+  - XCUITest: 새 `testTheSheetToolbarFollowsTheNoteAndHidesOnPush`가 시트 아래쪽 툴바, 화면 상태를 따르는 활성 여부, 툴바 버튼 동작, push한 받는 사람 화면에서 숨김, 뒤로 돌아왔을 때 다시 표시를 확인한다.
+    - iOS 27.3(iPhone 17e): `ModalUITests` 6개가 모두 통과했다.
+    - iOS 27.3(iPhone 18 Pro Max): 툴바 테스트가 통과했다. 같은 실행의 `ModalUITests` 전체에서는 `testABackHandlerHoldsTheSheetWhileTyping`이 실패했다. large 시트를 500pt 끌어내리면 이 큰 화면에서는 medium으로 내려갈 뿐 닫기 시도가 일어나지 않아 핸들러가 불리지 않았다. 변경 전 코드(stash)로 같은 시뮬레이터에서 돌려도 같은 단계에서 실패했으므로 이번 변경 때문이 아니다.
+    - iOS 18.5(iPhone 16): `ModalUITests` 6개가 모두 통과했다. 툴바 위치 검사를 고친 뒤 툴바 테스트만 다시 실행해 통과했다.
+    - 첫 27.3 실행에서는 툴바 테스트가 위치 검사에서 실패했다. iOS 26 이상에서는 XCUITest의 툴바 요소가 떠 있는 glass 버튼을 담는 큰 영역(시트 대부분)으로 잡힌다. 테스트가 툴바 요소 대신 버튼의 위치를 보도록 고쳤다. 스크린샷에서는 툴바가 시트 아래쪽에 있었다.
+  - Gradle: 예제 Android 빌드(`assembleDebug`)와 Desktop `jar`가 통과했다. 라이브러리 테스트는 실행하지 않았다(라이브러리 변경 없음).
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다. Android 에뮬레이터(emulator-5554)에서 시트를 끝까지 올리면 아래쪽에 툴바가 보이고, 도장 찍기 후 도장 빼기, 받는 사람 선택 push와 뒤로가기를 확인했다. 시트가 절반 높이일 때는 툴바가 화면 밖에 있다. `run-sample.sh android`의 `installDebug`가 "Failed to install on any devices"로 실패해 같은 APK를 `adb install`로 설치했다.
+- 2026-12-17 예제 Home의 Row 5 상세에 툴바(메모 빼기, 메모 비우기)를 넣었다. iOS 26 이상에서 탭 바를 숨긴 화면의 툴바 여백을 고쳤다(architecture 6.7장, 6.12장, 7장 2026-12-17). iOS 26 이상 검증은 27.x로만 했다.
+  - 처음에는 탭 바를 그대로 두었다. iOS 27.3(iPhone 17e) XCUITest에서 툴바 버튼(y 773–811)이 Home 탭(y 765–819) 안에 놓였고, 스크린샷에 툴바가 보이지 않았다. 툴바 버튼을 누르면 Home 탭이 눌려 루트로 pop했다. 18.5(iPhone 16)에서는 툴바가 탭 바 위에 놓여 통과했다.
+  - 순수 UIKit 대조군(임시 iosTest, 27.3과 18.5): 27.3에서는 탭 바가 보이면 툴바 버튼 위치를 탭 바가, 탭 바를 숨기면(`setTabBarHidden`, `hidesBottomBarWhenPushed` 모두) 액세서리가 hit test로 받았다. 액세서리가 없으면 툴바가 받았다. 18.5는 모든 경우 툴바가 받았다. 27.3의 `UINavigationController.toolbar`는 창에 붙어 있지 않고 frame이 화면 전체였다.
+  - 사용자와 정해 예제 Row 5가 탭 바를 숨기고, 이 화면이 맨 위에 있는 동안 액세서리를 `null`로 넘기게 했다. 그 뒤 27.3에서 FAB(y 738–794)가 툴바 버튼(y 773)을 덮었다. 라이브러리 여백이 홈 인디케이터(34pt)뿐이었다. 툴바가 창 밖이라 frame 계산이 0이었기 때문이다. iOS 26 이상에서는 화면의 안전 영역(82pt)을 쓰도록 고쳤다.
+  - 라이브러리 `iosSimulatorArm64Test` 178개: iOS 27.3(iPhone 17e)과 18.5(iPhone 16)에서 모두 통과했다. 새 `TabsLayoutTest.aScreenThatHidesTheTabBarKeepsItsContentAboveItsToolbar`는 수정 전 27.3에서 여백이 34pt였다(안전 영역 82pt). 18.5의 같은 테스트에서는 여백이 132pt로 툴바 위치보다 컸다. 실제 예제(XCUITest)에서는 83pt였고 FAB가 툴바 바로 위에 놓였다.
+  - XCUITest: `testDetailToolbarFollowsTheScreenAndHidesOnPop`이 탭 바와 미니 플레이어가 없는지, FAB가 툴바 위인지, 활성 여부와 버튼 동작, 스와이프 취소에 유지, pop하면 툴바가 숨겨지고 탭 바와 미니 플레이어가 돌아오는지 확인한다.
+    - iOS 27.3(iPhone 17e): `NavigationUITests` 8개와 `TabBarUITests` 3개(18.5 전용 1개 건너뜀)가 통과했다. FAB y 686–742, 툴바 버튼 y 773–811.
+    - iOS 27.3(iPhone 18 Pro Max): 툴바 테스트가 통과했다. 스크린샷에서 glass 툴바 버튼이 맨 아래, FAB가 그 위에 있다.
+    - iOS 18.5(iPhone 16): 탭 바를 숨긴 예제로 툴바 테스트가 통과했다(라이브러리 수정은 iOS 26 이상에만 적용). 툴바 버튼 y 774–818, FAB y 697–753. 이 변경 전 예제(탭 바 표시)로는 전체 22개가 통과했다(3개는 iOS 26 전용이라 건너뜀).
+    - `ScrollUITests.testTabSwitchKeepsScroll`은 iPhone 17e(27.3, 844pt)에서 두 번 실패했다. 한 번은 탭 전환 뒤, 한 번은 탭 바를 펼친 직후 "Row 12"가 없었다. 탭 바를 펼치는 스크롤이 목록을 맨 위로 되돌리면 이 화면에서는 Row 12가 탭 바 아래에 있다. 같은 테스트가 iPhone 18 Pro Max(27.3)와 18.5에서는 통과했다. 이전 27.3 기록은 iPhone 17(874pt)에서 나왔다. 테스트가 화면 크기에 의존하는 문제로 보고 고치지 않았다.
+  - Gradle: 예제 Android 빌드(`assembleDebug`)와 Desktop `jar`가 통과했다. `NativeBarItems` 변경은 KDoc뿐이라 `jvmTest` 등은 실행하지 않았다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다. Android 에뮬레이터(emulator-5554, `adb install`)에서는 Row 5에서 툴바(메모 빼기, 메모 비우기)가 `NavigationBar` 위에 보이고 미니 플레이어가 사라진다. 뒤로 가면 미니 플레이어가 돌아온다.
+- 2026-12-17 화면별 액세서리 숨김(`nativeScreen(hidesBottomAccessory)`)을 추가하고, 전환 중 바 버튼을 미룰 때도 툴바를 바로 적용하게 했다(architecture 6.7장, 6.12장, 7장 2026-12-17). 예제 Row 5는 액세서리를 `null`로 넘기는 대신 이 metadata를 쓴다. iOS 26 이상 검증은 27.x로만 했다.
+  - 측정(임시 iosTest, 순수 UIKit, iPhone 18 Pro 크기 27.3): 검색 탭을 따로 보인 탭 바에서 탭 묶음 폭은 액세서리가 없으면 188pt, 있으면 290pt였다. 탭 바 최소화 값은 폭에 영향이 없었다. 이전 예제에서 Row 5를 닫을 때 탭 바가 좁았다가 넓어진 원인이다.
+  - 측정(임시 iosTest, 27.3): 액세서리를 애니메이션으로 떼는 약 0.3초 동안 content view의 `tabAccessoryEnvironment`가 `None`이었다. 이때 펼친 배치로 바꾸던 코드를 고쳤다.
+  - 라이브러리 `iosSimulatorArm64Test` 183개: iOS 27.3(iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. 새 `TabsLayoutTest` 3개가 화면별 숨김(위로 push, 탭 전환, pop), UIKit이 시작한 pop에서 백스택이 바뀌기 전에 액세서리가 붙는지, push 중 바 버튼이 기다리는 동안 툴바가 보이는지 확인한다. 툴바 테스트는 `applyToolbarEarly` 호출 두 곳을 막으면 27.3에서 실패했다(`toolbarHidden=true`, 안전 영역 34pt).
+  - `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`: 각 83개 통과. 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - XCUITest 전체 22개
+    - iOS 27.3(iPhone 17): 21개 통과, 1개(18.5 전용) 건너뜀. Row 5 pop 뒤 Home 탭 폭 141pt(넓은 탭 묶음), 스와이프 취소 뒤 미니 플레이어가 다시 빠지는 것을 확인했다.
+    - iOS 18.5(iPhone 16): 19개 통과, 3개(iOS 26 전용) 건너뜀.
+  - 녹화(27.3, `simctl io recordVideo` 프레임): pop을 시작할 때 미니 플레이어가 한 줄 자리로 붙고, pop이 끝난 뒤 탭 바가 처음부터 넓게 올라왔다. 취소한 스와이프에서 액세서리가 펼친 배치로 깜빡이지 않았다. Row 5 push에서 툴바가 화면과 함께 들어오고 FAB가 처음부터 툴바 위에 있었다. 수정 전 녹화에서는 push가 끝난 뒤 툴바가 나타나고 FAB가 약 48pt 튀었다.
+  - `nm -u NaviteExample.debug.dylib`에 `UITabAccessory`, `UITraitTabAccessoryEnvironment` 기호가 없다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다.
+  - 확인하지 않은 것: iPad, iOS 26.x, 전체 화면 커버를 닫을 때 숨김 화면이 맨 위인 경우, Android·Desktop·Web 예제의 실행 화면(`OtherPlatformScope`는 `commonTest`로만 확인).
+- 2026-12-17 예제 Home 화면의 오른쪽 바 버튼에 미니 플레이어 끄기·켜기를 넣었다(architecture 2장 `:example:shared`). 앱 상태로 `bottomAccessory`를 `null`로 넘기거나 되돌리고, iOS 18의 Settings 대체 UI도 같이 따른다. Android·Desktop의 `TopAppBar`가 화면의 `trailing`을 그리게 했고, 이와 겹치던 Detail 화면 안의 즐겨찾기 버튼을 뺐다. 라이브러리 코드는 바꾸지 않았다. iOS 26 이상 검증은 27.x로만 했다.
+  - XCUITest: 새 `testTheHomeBarButtonTurnsTheMiniPlayerOffAndOn`이 버튼 제목 전환, 끄면 미니 플레이어가 바로 빠지고 Settings에도 없는지, 켜면 다시 붙는지 확인한다. iOS 26 이상에서는 Home 탭 폭도 본다.
+    - iOS 27.3(iPhone 17): 전체 23개 중 22개 통과, 1개(18.5 전용) 건너뜀. Home 탭 폭은 처음 141pt, 끄면 94pt, 켜면 141pt였다. 스크린샷에서 Home 오른쪽 버튼, 끈 뒤 검색 원형 버튼과 떨어진 좁은 탭 묶음, 켠 뒤 넓은 탭 묶음과 미니 플레이어를 확인했다.
+    - iOS 18.5(iPhone 16): 전체 23개 중 20개 통과, 3개(iOS 26 전용) 건너뜀.
+  - Gradle: 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 최신 예제를 띄웠다. Android·Desktop 실행 화면(`TopAppBar`의 오른쪽 버튼)은 확인하지 않았다.
+- 2026-12-17 예제 Home 오른쪽 바 버튼에 검색 탭 연결·분리를 넣었다. `prominentTab`을 2와 `null` 사이에서 바꾼다(architecture 2장 `:example:shared`, 6.12장 **탭 묶음의 폭**). 라이브러리 코드는 바꾸지 않았다. iOS 26 이상 검증은 27.x로만 했다.
+  - 측정(임시 iosTest, 순수 UIKit, iPhone 18 Pro 크기 27.3): 검색 탭을 강조하지 않으면 액세서리가 없을 때 세 탭 묶음이 가운데에 274pt(x 64), 있을 때 360pt(x 21)였다. `UITabBar.itemPositioning`(`.centered`, `.fill`)은 강조 여부와 상관없이 배치를 바꾸지 않았다.
+  - XCUITest: 새 `testTheHomeBarButtonConnectsAndSeparatesTheSearchTab`(iOS 27 이상)이 처음 원형 버튼, 연결하면 다른 탭과 같은 폭으로 한 묶음, 연결된 검색 탭 선택, 다시 분리하면 원형 버튼인지 확인한다.
+    - iOS 27.3(iPhone 17): 전체 24개 중 23개 통과, 1개(18.5 전용) 건너뜀. 검색 탭은 분리 62pt(x 319), 연결 124pt(Home과 같은 폭, 미니 플레이어가 있어 화면 폭 묶음), 다시 분리 62pt였다. 스크린샷으로 확인했다.
+    - iOS 18.5(iPhone 16): 전체 24개 중 20개 통과, 4개(iOS 26·27 전용) 건너뜀.
+  - Gradle: 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 최신 예제를 띄웠다. iOS 27 미만과 다른 플랫폼에서는 이 버튼이 모양을 바꾸지 않는다.
+- 2026-12-17 iPhone Duo(27.3)에서 검색 탭 연결·분리 버튼을 누르면 앱이 종료되는 문제를 고쳤다(architecture 6.10장 **강조 탭 변경**, 7장 2026-12-17). iOS 26 이상 검증은 27.x로만 했다.
+  - 증상: 사용자 iPhone Duo 시뮬레이터의 크래시 보고서 2건(17:31, 17:48). `setProminentTabIdentifier:animated:` 안의 `-[_UILendableViewContainer lend]`가 "View has already been loaned out"을 던졌다.
+  - 재현: 새 iPhone Duo(27.3) 시뮬레이터에서 XCUITest로 재현했다. 연결 뒤 분리에서 매번 종료됐고, 천천히 눌러도 같았다. iPhone 17·18 Pro(27.3)에서는 연타, 탭 바 최소화, 미니 플레이어 끔, 검색 탭 방문·입력·push, 가로 화면, push·pop 뒤 토글 모두 재현되지 않았다. iosTest 창에서는 Duo에서도 탭 바가 아래에 놓여 재현되지 않았다.
+  - 원인 확인: 애니메이션 끄기, 바 버튼 제목 고정, 같은 탭 다시 설정(`setTabs`)은 효과가 없었다. 예제 화면을 순수 UIKit `UITabBarController`(Swift, 임시)로 바꿔도 같은 예외가 났다. 탭 바를 숨긴 채 바꾸면 나지 않았다.
+  - 수정: `setProminentTabIfAvailable`이 보이는 탭 바를 잠깐 숨기고 애니메이션 없이 바꾼 뒤 다시 보인다.
+  - 라이브러리 `iosSimulatorArm64Test` 184개: iOS 27.3(iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. `TabsLayoutTest`가 바꾼 뒤 탭 바가 다시 보이는지, `hidesTabBar` 화면에서는 숨긴 채 남는지 확인한다.
+  - XCUITest: 새 `TabBarUITests.testRepeatedSearchTabTogglesKeepTheAppRunning`이 iPhone Duo(27.3)에서 통과했다(수정 전에는 같은 동작에서 종료). iPhone 17(27.3)에서 `TabBarUITests`, `NavigationUITests`, `SearchTabUITests` 16개 중 15개 통과, 1개(18.5 전용) 건너뜀. iOS 18.5(iPhone 16)에서 `TabBarUITests` 5개 중 1개 통과, 4개(iOS 26·27 전용) 건너뜀.
+  - 확인하지 않은 것: iOS 26.x, iPad, Duo 안쪽 화면.
+- 2026-12-17 push·pop 중 하단 탭 바를 순수 UIKit `hidesBottomBarWhenPushed`와 같은 모양으로 바꿨다(architecture 6.1장, 6.12장 **push와 pop**, 7장 2026-12-17). 미리보기용 `UITabBarController`(`TabBarPreview.kt`)를 지웠다. iOS 26 이상 검증은 27.x로만 했다.
+  - 측정(순수 Swift 프로브 앱, `/tmp`의 임시 코드, 27.3과 18.5): push·pop마다 CADisplayLink로 탭 바와 액세서리의 presentation layer를 기록하고 영상을 녹화했다. 27.3은 탭 바가 제자리에서 페이드되고 액세서리가 전환을 따라 움직였다. 18.5는 탭 바가 나가는 화면과 함께 밀려 나갔다. alongside를 `viewWillAppear` 안에서 등록하면 27.3에서 순수 UIKit과 같았고, 다음 main queue 턴에 등록하면 끝에서 점프했다(18.5는 등록되지 않음). 손을 멈춘 느린 스와이프에서 탭 바 투명도와 액세서리가 손가락을 따라갔다. 취소 뒤 완료 콜백에서 animated로 숨기면 한 프레임 다 보였다가 내려갔고, 애니메이션 없이 숨기면 나지 않았다.
+  - 라이브러리 `iosSimulatorArm64Test` 183개: iOS 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. `TabsLayoutTest.theTabBarAndTheAccessoryFollowThePushAndThePop`이 push와 pop 중 탭 바 상태, 전환용 탭 바 여부(18.5만), 안전 영역 유지, 액세서리의 화면상 위치(27.3: 시작값과 끝값 사이)를 확인한다. `viewWillAppear`의 동기 등록을 막으면 27.3에서 실패했다(액세서리 push 중 735pt, pop 중 798pt).
+  - `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`: 각 83개 통과. 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - XCUITest 전체 25개
+    - iOS 27.3(임시 iPhone 17): 24개 통과, 1개(18.5 전용) 건너뜀. 취소 처리를 고치기 전 전체 실행에서는 `ScrollUITests.testTabSwitchKeepsScroll`이 한 번 실패했고(Row 12 위치 857pt와 859.3pt), 단독으로 3번 다시 실행해 모두 통과했다. 탭 전환은 이번 변경과 관계없는 경로다.
+    - iOS 18.5(iPhone 16): 20개 통과, 5개(iOS 26·27 전용) 건너뜀.
+  - 녹화(임시 XCUITest, 손을 멈춘 느린 스와이프와 스크린샷, 영상 프레임 분석)
+    - 27.3 Row 4: push에서 아이콘이 사라지고 glass가 페이드되며 액세서리가 내려갔다. 스와이프 중 액세서리가 손가락을 따라 올라왔다. 취소 직후 액세서리는 809pt에서 817pt로 내려갔다. 고치기 전에는 746pt까지 튀었다가 내려갔다.
+    - 27.3 Row 5(`hidesBottomAccessory`): 취소한 뒤 액세서리가 아래로 돌아간 뒤 사라졌다. 고치기 전에는 FAB 위(약 750pt)로 올라가며 사라졌다.
+    - 18.5 Row 4: push에서 탭 바가 Home과 함께 왼쪽으로 나가고, 뒤로 버튼 pop에서 Home과 함께 들어왔다.
+  - 이번 변경 전부터 있는 문제: 스와이프를 취소한 뒤 다시 스와이프로 Home에 돌아가면 Home의 큰 제목이 접혀 있다. `dev`(34cafe3)와 이번 변경 전 커밋(2bb0231)의 예제도 같았다(27.3). 고치지 않았다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 최신 예제를 띄웠다.
+  - 확인하지 않은 것: iOS 26.x, iPad(상단 탭 바 경로는 바꾸지 않음), 가로 화면의 push·pop, 18.5의 스와이프 취소 녹화.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

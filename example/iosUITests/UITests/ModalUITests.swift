@@ -101,6 +101,47 @@ final class ModalUITests: ExampleAppTestCase {
         expectText("메모 작성", "Settings로 돌아옴")
     }
 
+    /// 시트 안 툴바: 화면 상태를 따르는 활성 상태, 버튼 동작, push한 화면에서 숨김과 돌아왔을 때 표시.
+    func testTheSheetToolbarFollowsTheNoteAndHidesOnPush() {
+        openNote()
+        let removeStamp = app.toolbars.buttons["도장 빼기"]
+        XCTAssertTrue(removeStamp.waitForExistence(timeout: 5), "시트 안 툴바")
+        // iOS 26 이상의 툴바 요소는 떠 있는 버튼을 담는 큰 영역으로 잡히므로 버튼 위치로 확인한다.
+        log("CHECK toolbar button \(removeStamp.frame) sheet bar \(sheetBar.frame) screen \(screenHeight)")
+        XCTAssertGreaterThan(removeStamp.frame.minY, sheetBar.frame.maxY + screenHeight * 0.2, "툴바는 시트 아래쪽")
+        XCTAssertLessThanOrEqual(removeStamp.frame.maxY, screenHeight, "medium 시트에서 툴바가 화면 안에 있음")
+        XCTAssertFalse(removeStamp.isEnabled, "도장이 없으면 비활성")
+        XCTAssertFalse(app.toolbars.buttons["메모 지우기"].isEnabled, "메모가 비어 있으면 비활성")
+
+        tap("도장 찍기")
+        expectText("도장 1개", "목록 버튼으로 도장 추가")
+        expectEnabled(removeStamp, true, "도장이 생기면 활성")
+        removeStamp.tap()
+        expectText("도장 0개", "툴바 버튼 동작")
+        expectEnabled(removeStamp, false, "도장이 없어지면 다시 비활성")
+
+        app.toolbars.buttons["받는 사람 선택"].tap()
+        let recipientBar = app.navigationBars["받는 사람"]
+        XCTAssertTrue(recipientBar.waitForExistence(timeout: 5), "툴바 버튼으로 시트 안 push")
+        XCTAssertTrue(waitUntil(removeStamp, "exists == false"), "툴바가 없는 화면에서는 툴바를 숨김")
+
+        recipientBar.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(sheetBar.waitForExistence(timeout: 5), "뒤로 버튼으로 시트 루트에 돌아옴")
+        XCTAssertTrue(removeStamp.waitForExistence(timeout: 5), "돌아오면 툴바가 다시 보임")
+    }
+
+    private func waitUntil(_ element: XCUIElement, _ format: String, timeout: TimeInterval = 5) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    private func expectEnabled(_ element: XCUIElement, _ enabled: Bool, _ phase: String,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        let ok = waitUntil(element, "isEnabled == \(enabled ? "true" : "false")")
+        log("CHECK \(phase): enabled=\(element.isEnabled)")
+        XCTAssertTrue(ok, phase, file: file, line: line)
+    }
+
     func testTheFullScreenCoverStaysUntilItsCloseButton() {
         launch()
         app.tabBars.buttons["Settings"].tap()

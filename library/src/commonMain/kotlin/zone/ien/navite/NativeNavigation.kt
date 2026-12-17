@@ -219,8 +219,24 @@ public fun <T : Any> NativeStack(
  * @param prominentTab index in [tabs] of the tab the tab bar emphasizes, or `null`. iOS 27 and
  *   later only (ignored below): UIKit's `prominentTabIdentifier`. A [NativeSearchTab] is then
  *   shown apart from the other tabs as a round button. `null` leaves it to UIKit, which
- *   emphasizes a search tab whose `automaticallyActivatesSearch` is on. Other platforms receive
- *   it as [NativeNavigationScope.prominentTab].
+ *   emphasizes a search tab whose `automaticallyActivatesSearch` is on. A change applies without
+ *   animation. Other platforms receive it as [NativeNavigationScope.prominentTab].
+ * @param tabBarMinimizeBehavior when the tab bar minimizes as the user scrolls. iOS 26 and later
+ *   only (ignored below): UIKit's `tabBarMinimizeBehavior`. Other platforms receive it as
+ *   [NativeNavigationScope.tabBarMinimizeBehavior].
+ * @param bottomAccessory a view UIKit lays out above the tab bar, e.g. a mini player, or `null`.
+ *   iOS 26 and later only (ignored below; [isNativeBottomAccessoryAvailable] tells the app when to
+ *   draw a replacement): UIKit's `bottomAccessory`. It gets [NativeAccessoryPlacement.Inline]
+ *   while the tab bar is minimized (and on screens that hide the tab bar, where UIKit keeps it at
+ *   the bottom) and [NativeAccessoryPlacement.Expanded] otherwise, so it can draw a compact layout.
+ *   UIKit sizes it (48 points high); the system glass shows behind it, so it draws no background
+ *   of its own. It runs in its own composition inside [NativeNavigationFrame]'s `providers`, not
+ *   its `frame`: wrap it in the app's theme if it needs one. That composition is created again
+ *   when the accessory comes back on screen (after a full-screen cover, or after `null`):
+ *   `rememberSaveable` values survive it, `remember` values do not, so keep its state in the app.
+ *   A screen can hide it while it is on top with [nativeScreen] `hidesBottomAccessory`, e.g. a
+ *   screen with a toolbar, which the accessory covers. Not for [NativeStack], which has no tab
+ *   bar. Other platforms receive it as [NativeNavigationScope.bottomAccessory].
  */
 @Composable
 public fun <T : Any> NativeTabs(
@@ -230,6 +246,8 @@ public fun <T : Any> NativeTabs(
     sharedBackStack: List<T> = emptyList(),
     onSharedBack: () -> Unit = { (sharedBackStack as? MutableList<T>)?.removeLastOrNull() },
     prominentTab: Int? = null,
+    tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
+    bottomAccessory: (@Composable (placement: NativeAccessoryPlacement) -> Unit)? = null,
     entryDecorators: List<NavEntryDecorator<T>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
     entryProvider: (key: T) -> NavEntry<T>,
     otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,
@@ -244,7 +262,10 @@ public fun <T : Any> NativeTabs(
     val sharedEntries = rememberDecoratedNavEntries(sharedBackStack, decorators, entryProvider)
     val host = LocalNativeNavigationHost.current
     if (host != null) {
-        host.Tabs(tabs, entriesPerTab, selectedTab, onTabSelected, sharedEntries, onSharedBack, prominentTab)
+        host.Tabs(
+            tabs, entriesPerTab, selectedTab, onTabSelected, sharedEntries, onSharedBack, prominentTab,
+            tabBarMinimizeBehavior, bottomAccessory,
+        )
     } else {
         checkWithoutNativeNavigation("NativeTabs")
         val index = selectedTab.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
@@ -256,6 +277,8 @@ public fun <T : Any> NativeTabs(
             selectedTab = index,
             onTabSelected = onTabSelected,
             prominentTab = prominentTab,
+            tabBarMinimizeBehavior = tabBarMinimizeBehavior,
+            bottomAccessory = bottomAccessory,
             content = otherPlatforms,
         )
     }
@@ -388,6 +411,20 @@ public interface NativeNavigationScope<T : Any> {
     public val prominentTab: Int? get() = null
 
     /**
+     * [NativeTabs]' `tabBarMinimizeBehavior` ([NativeTabBarMinimizeBehavior.Automatic] for
+     * [NativeStack]). Defaults so that implementations written before it keep compiling.
+     */
+    public val tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior get() = NativeTabBarMinimizeBehavior.Automatic
+
+    /**
+     * [NativeTabs]' `bottomAccessory`, for the app to draw where it wants (e.g. above its
+     * `NavigationBar` with [NativeAccessoryPlacement.Expanded]), or `null`. Also `null` while the
+     * last entry hides it ([nativeScreen] `hidesBottomAccessory`). Defaults to `null` so that
+     * implementations written before it keep compiling.
+     */
+    public val bottomAccessory: (@Composable (placement: NativeAccessoryPlacement) -> Unit)? get() = null
+
+    /**
      * Whether to show the tab bar: there are [tabs], no shared screen is shown, and no screen
      * pushed on the selected tab has [nativeScreen] `hidesTabBar` (UIKit's
      * `hidesBottomBarWhenPushed` rule: once a screen hides the tab bar, the screens pushed above
@@ -405,10 +442,15 @@ private fun <T : Any> OtherPlatformNavigation(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
     prominentTab: Int? = null,
+    tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
+    bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)? = null,
     content: @Composable NativeNavigationScope<T>.() -> Unit,
 ) {
     val bar = remember { NativeBarState() }
-    val scope = OtherPlatformScope(tabEntries, sharedEntries, onBack, tabs, selectedTab, onTabSelected, bar, prominentTab)
+    val scope = OtherPlatformScope(
+        tabEntries, sharedEntries, onBack, tabs, selectedTab, onTabSelected, bar, prominentTab,
+        tabBarMinimizeBehavior, bottomAccessory,
+    )
     ProvideNativeBarState(bar) { scope.content() }
 }
 
@@ -422,6 +464,8 @@ internal class OtherPlatformScope<T : Any>(
     override val onTabSelected: (Int) -> Unit,
     private val bar: NativeBarState,
     override val prominentTab: Int? = null,
+    override val tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
+    private val declaredBottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)? = null,
 ) : NativeNavigationScope<T> {
     override val entries: List<NavEntry<T>> = if (sharedEntries.isEmpty()) tabEntries else tabEntries + sharedEntries
     override val canGoBack: Boolean get() = entries.size > 1
@@ -434,6 +478,8 @@ internal class OtherPlatformScope<T : Any>(
     override val search: NativeSearch? get() = bar.search
     override val tabBarVisible: Boolean
         get() = tabs.isNotEmpty() && sharedEntries.isEmpty() && tabEntries.drop(1).none { it.nativeHidesTabBar }
+    override val bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?
+        get() = declaredBottomAccessory.takeUnless { entries.lastOrNull()?.nativeHidesBottomAccessory == true }
 }
 
 /**
@@ -453,6 +499,8 @@ internal interface NativeNavigationHost {
         sharedEntries: List<NavEntry<*>>,
         onSharedBack: () -> Unit,
         prominentTab: Int?,
+        tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior,
+        bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?,
     )
 }
 

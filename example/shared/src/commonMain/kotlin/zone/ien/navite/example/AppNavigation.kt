@@ -33,6 +33,9 @@ data object WelcomeRoute : NavKey
 
 internal const val tabBarHiddenDetailId = 4
 
+/** 하단 툴바를 선언하는 상세 화면. */
+internal const val toolbarDetailId = 5
+
 /** [route]와 그 위의 엔트리를 모두 뺀다. 모달을 닫을 때 그 안에서 push한 화면도 함께 닫는다. */
 internal fun MutableList<NavKey>.removeFrom(route: NavKey) {
     val index = lastIndexOf(route)

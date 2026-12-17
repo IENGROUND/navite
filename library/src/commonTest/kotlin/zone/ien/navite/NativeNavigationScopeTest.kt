@@ -75,8 +75,67 @@ class NativeNavigationScopeTest {
     }
 
     @Test
+    fun tabBarMinimizeBehaviorAndBottomAccessoryReachTheScope() {
+        val defaults = scope(listOf(entry("home")), tabs)
+        assertEquals(NativeTabBarMinimizeBehavior.Automatic, defaults.tabBarMinimizeBehavior)
+        assertNull(defaults.bottomAccessory)
+        val accessory: @Composable (NativeAccessoryPlacement) -> Unit = {}
+        val scope = OtherPlatformScope(
+            tabEntries = listOf(entry("home")),
+            sharedEntries = emptyList(),
+            onBack = {},
+            tabs = tabs,
+            selectedTab = 0,
+            onTabSelected = {},
+            bar = NativeBarState(),
+            tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
+            declaredBottomAccessory = accessory,
+        )
+        assertEquals(NativeTabBarMinimizeBehavior.OnScrollDown, scope.tabBarMinimizeBehavior)
+        assertSame(accessory, scope.bottomAccessory)
+    }
+
+    @Test
+    fun theLastEntryCanHideTheBottomAccessory() {
+        val accessory: @Composable (NativeAccessoryPlacement) -> Unit = {}
+        val toolbar = NavEntry("toolbar", metadata = nativeScreen(title = "Toolbar", hidesTabBar = true, hidesBottomAccessory = true)) {}
+        fun scope(tabEntries: List<NavEntry<String>>, shared: List<NavEntry<String>> = emptyList()) = OtherPlatformScope(
+            tabEntries = tabEntries,
+            sharedEntries = shared,
+            onBack = {},
+            tabs = tabs,
+            selectedTab = 0,
+            onTabSelected = {},
+            bar = NativeBarState(),
+            declaredBottomAccessory = accessory,
+        )
+        assertNull(scope(listOf(entry("home"), toolbar)).bottomAccessory)
+        // Only while it is on top: the screens below and above show it.
+        assertSame(accessory, scope(listOf(entry("home"))).bottomAccessory)
+        assertSame(accessory, scope(listOf(entry("home"), toolbar, entry("detail"))).bottomAccessory)
+        assertNull(scope(listOf(entry("home")), shared = listOf(toolbar)).bottomAccessory)
+    }
+
+    @Test
+    fun hidesBottomAccessoryIsMetadataBesideTheOtherScreenValues() {
+        val entry = NavEntry("toolbar", metadata = nativeScreen(title = "Toolbar", hidesTabBar = true, hidesBottomAccessory = true)) {}
+        assertTrue(entry.nativeHidesBottomAccessory)
+        assertTrue(entry.nativeHidesTabBar)
+        assertEquals("Toolbar", entry.nativeTitle)
+        // The overload declares the navigation bar only when asked.
+        assertNull(entry.nativeHidesNavigationBar)
+        val both = NavEntry("both", metadata = nativeScreen(hidesNavigationBar = true, hidesBottomAccessory = false)) {}
+        assertEquals(true, both.nativeHidesNavigationBar)
+        assertFalse(both.nativeHidesBottomAccessory)
+        assertFalse(entry("plain").nativeHidesBottomAccessory)
+    }
+
+    @Test
     fun scopeImplementedAgainstOneZeroZeroStillCompiles() {
-        assertNull(OneZeroZeroScope().prominentTab)
+        val scope = OneZeroZeroScope()
+        assertNull(scope.prominentTab)
+        assertEquals(NativeTabBarMinimizeBehavior.Automatic, scope.tabBarMinimizeBehavior)
+        assertNull(scope.bottomAccessory)
     }
 
     /** Implements only the members of 1.0.0, as an app's preview fake may. */
