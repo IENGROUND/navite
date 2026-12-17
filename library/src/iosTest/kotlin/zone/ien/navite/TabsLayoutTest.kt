@@ -21,7 +21,7 @@ import platform.Foundation.NSRunLoop
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
 import platform.UIKit.UIColor
-import platform.UIKit.UIEdgeInsetsMake
+import platform.QuartzCore.CALayer
 import platform.UIKit.UINavigationController
 import platform.UIKit.UIScreen
 import platform.UIKit.UISearchTab
@@ -42,7 +42,6 @@ import platform.UIKit.childViewControllers
 import platform.UIKit.navigationItem
 import platform.UIKit.toolbarItems
 import platform.UIKit.transitionCoordinator
-import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -252,46 +251,6 @@ class TabsLayoutTest {
         assertEquals(1, tabs.navigation(1).viewControllers.size)
     }
 
-    @Test
-    fun tabBarPreviewCopiesTheTabsAndLaysTheBarOutWithTheWindowSafeArea() {
-        val tabs = show {
-            NativeTabs(
-                tabs = listOf(
-                    NativeTab("Home", "house", listOf("home"), image = null, badgeCount = 3),
-                    NativeTab("Settings", "gearshape", listOf("settings")),
-                    NativeSearchTab(listOf("search"), automaticallyActivatesSearch = true),
-                ),
-                selectedTab = 1,
-                onTabSelected = {},
-                prominentTab = 2,
-                entryProvider = entryProvider,
-            ) {}
-        }
-        val frame = tabs.tabBar.convertRect(tabs.tabBar.bounds, toView = null)
-        // The returning screen reserves the tab bar's height in its safe area during a pop.
-        val screen = UIViewController()
-        screen.additionalSafeAreaInsets = UIEdgeInsetsMake(0.0, 0.0, 49.0, 0.0)
-        window(screen)
-        val preview = assertIs<UITabBarController>(tabBarPreview(tabs, frame))
-        screen.view.addSubview(preview.view)
-        preview.view.layoutIfNeeded()
-        spin()
-
-        assertEquals(3, preview.tabs.size)
-        assertEquals(listOf("Home", "Settings"), (0..1).map { preview.tab(it).title })
-        assertEquals(listOf(tabs.tab(0).identifier, tabs.tab(1).identifier), (0..1).map { preview.tab(it).identifier })
-        assertEquals("3", preview.tab(0).badgeValue)
-        assertIs<UISearchTab>(preview.tab(2))
-        assertEquals(preview.tab(1), preview.selectedTab)
-        assertEquals(tabs.showsTabApart, preview.showsTabApart)
-        assertFalse(preview.view.userInteractionEnabled)
-
-        val expected = frame.useContents { listOf(origin.x, origin.y, size.width, size.height) }
-        val actual = preview.tabBar.convertRect(preview.tabBar.bounds, toView = null)
-            .useContents { listOf(origin.x, origin.y, size.width, size.height) }
-        assertTrue(expected.zip(actual).all { (e, a) -> abs(e - a) < 0.5 }, "preview tab bar $actual, tab bar $expected")
-    }
-
     private val twoTabs = listOf(NativeTab("Home", "house", listOf("home")), NativeTab("Settings", "gearshape", listOf("settings")))
 
     @Test
@@ -461,8 +420,9 @@ class TabsLayoutTest {
         assertEquals(listOf("home", "toolbar"), home.toList())
         assertEquals(isIos26, tabs.hasBottomAccessory)
         if (isIos26) {
-            // The tab bar then comes back once the pop ends, already laid out for the accessory.
+            // The tab bar comes back with the pop, in place and already laid out for the accessory.
             val homeScreen = assertIs<ComposeScreenController>(navigation.viewControllers.single())
+            assertFalse(tabs.tabBarHidden)
             assertFalse(homeScreen.view.containsTabBar())
         }
         spin(30)
@@ -573,26 +533,58 @@ class TabsLayoutTest {
     private fun UIView.containsTabBar(): Boolean =
         subviews.any { it is UITabBar || (it as UIView).containsTabBar() }
 
+    /** Where the view is on screen now, during an animation too. */
+    private fun UIView.presentedMinY(): Double {
+        val presented: CALayer = layer.presentationLayer() ?: layer
+        return presented.convertRect(presented.bounds, toLayer = null).useContents { origin.y }
+    }
+
+    /**
+     * iOS 26+: the tab bar stays in place and the accessory moves with the push and the pop, as
+     * UIKit's `hidesBottomBarWhenPushed` does. Below iOS 26 the screen that shows the tab bar
+     * carries a copy of it. The screen with the tab bar keeps its layout during both.
+     */
     @Test
-    fun aPopWithAnAccessoryShowsTheTabBarOnceTheTransitionEnds() {
+    fun theTabBarAndTheAccessoryFollowThePushAndThePop() {
         val (tabs, home) = showDetailTabs { true }
+        val navigation = tabs.navigation(0)
+        val homeScreen = assertIs<ComposeScreenController>(navigation.viewControllers.single())
+        val accessory = assertIs<NativeTabBarController>(tabs).accessory?.contentView
+        assertEquals(isIos26, accessory != null)
+        val homeBottom = homeScreen.view.bottomSafeArea
+        val aboveTabBar = accessory?.presentedMinY()
+
         home += "detail"
-        apply()
-        spin(30)
+        Snapshot.sendApplyNotifications()
+        spin(8)
+        assertNotNull(navigation.transitionCoordinator, "the push is still running")
         assertTrue(tabs.tabBarHidden)
+        assertEquals(!isIos26, homeScreen.view.containsTabBar())
+        assertEquals(homeBottom, homeScreen.view.bottomSafeArea, 0.5)
+        val duringPush = accessory?.presentedMinY()
+        spin(30)
+        assertNull(navigation.transitionCoordinator)
+        assertFalse(homeScreen.view.containsTabBar())
+        val atBottom = accessory?.presentedMinY()
+
         home.removeAt(1)
         Snapshot.sendApplyNotifications()
-        spin(3)
-        val homeScreen = assertIs<ComposeScreenController>(tabs.navigation(0).viewControllers.single())
-        assertNotNull(tabs.navigation(0).transitionCoordinator, "the pop is still running")
-        assertTrue(tabs.tabBarHidden)
-        // UIKit moves the accessory only once the transition ends, so it would cover a preview:
-        // with an accessory (iOS 26+) the screen gets none. Below iOS 26 a preview stands in.
+        spin(8)
+        assertNotNull(navigation.transitionCoordinator, "the pop is still running")
+        assertEquals(!isIos26, tabs.tabBarHidden)
         assertEquals(!isIos26, homeScreen.view.containsTabBar())
+        assertEquals(homeBottom, homeScreen.view.bottomSafeArea, 0.5)
+        val duringPop = accessory?.presentedMinY()
         spin(30)
         assertFalse(tabs.tabBarHidden)
         assertFalse(homeScreen.view.containsTabBar())
         assertEquals(0.0, homeScreen.additionalSafeAreaInsets.useContents { bottom })
         assertNull(homeScreen.bottomInsetWithoutTabBar)
+        if (accessory == null) return
+        val positions = "accessory $aboveTabBar, push $duringPush, bottom $atBottom, pop $duringPop"
+        // Registered too late, UIKit moved the accessory only once the transition ended (27.3).
+        assertTrue(duringPush!! > aboveTabBar!! + 1 && duringPush < atBottom!! - 1, positions)
+        assertTrue(duringPop!! > aboveTabBar + 1 && duringPop < atBottom - 1, positions)
+        assertEquals(aboveTabBar, accessory.presentedMinY(), 0.5)
     }
 }

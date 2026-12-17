@@ -206,6 +206,20 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - 라이브러리 `iosSimulatorArm64Test` 184개: iOS 27.3(iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. `TabsLayoutTest`가 바꾼 뒤 탭 바가 다시 보이는지, `hidesTabBar` 화면에서는 숨긴 채 남는지 확인한다.
   - XCUITest: 새 `TabBarUITests.testRepeatedSearchTabTogglesKeepTheAppRunning`이 iPhone Duo(27.3)에서 통과했다(수정 전에는 같은 동작에서 종료). iPhone 17(27.3)에서 `TabBarUITests`, `NavigationUITests`, `SearchTabUITests` 16개 중 15개 통과, 1개(18.5 전용) 건너뜀. iOS 18.5(iPhone 16)에서 `TabBarUITests` 5개 중 1개 통과, 4개(iOS 26·27 전용) 건너뜀.
   - 확인하지 않은 것: iOS 26.x, iPad, Duo 안쪽 화면.
+- 2026-12-17 push·pop 중 하단 탭 바를 순수 UIKit `hidesBottomBarWhenPushed`와 같은 모양으로 바꿨다(architecture 6.1장, 6.12장 **push와 pop**, 7장 2026-12-17). 미리보기용 `UITabBarController`(`TabBarPreview.kt`)를 지웠다. iOS 26 이상 검증은 27.x로만 했다.
+  - 측정(순수 Swift 프로브 앱, `/tmp`의 임시 코드, 27.3과 18.5): push·pop마다 CADisplayLink로 탭 바와 액세서리의 presentation layer를 기록하고 영상을 녹화했다. 27.3은 탭 바가 제자리에서 페이드되고 액세서리가 전환을 따라 움직였다. 18.5는 탭 바가 나가는 화면과 함께 밀려 나갔다. alongside를 `viewWillAppear` 안에서 등록하면 27.3에서 순수 UIKit과 같았고, 다음 main queue 턴에 등록하면 끝에서 점프했다(18.5는 등록되지 않음). 손을 멈춘 느린 스와이프에서 탭 바 투명도와 액세서리가 손가락을 따라갔다. 취소 뒤 완료 콜백에서 animated로 숨기면 한 프레임 다 보였다가 내려갔고, 애니메이션 없이 숨기면 나지 않았다.
+  - 라이브러리 `iosSimulatorArm64Test` 183개: iOS 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. `TabsLayoutTest.theTabBarAndTheAccessoryFollowThePushAndThePop`이 push와 pop 중 탭 바 상태, 전환용 탭 바 여부(18.5만), 안전 영역 유지, 액세서리의 화면상 위치(27.3: 시작값과 끝값 사이)를 확인한다. `viewWillAppear`의 동기 등록을 막으면 27.3에서 실패했다(액세서리 push 중 735pt, pop 중 798pt).
+  - `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`: 각 83개 통과. 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - XCUITest 전체 25개
+    - iOS 27.3(임시 iPhone 17): 24개 통과, 1개(18.5 전용) 건너뜀. 취소 처리를 고치기 전 전체 실행에서는 `ScrollUITests.testTabSwitchKeepsScroll`이 한 번 실패했고(Row 12 위치 857pt와 859.3pt), 단독으로 3번 다시 실행해 모두 통과했다. 탭 전환은 이번 변경과 관계없는 경로다.
+    - iOS 18.5(iPhone 16): 20개 통과, 5개(iOS 26·27 전용) 건너뜀.
+  - 녹화(임시 XCUITest, 손을 멈춘 느린 스와이프와 스크린샷, 영상 프레임 분석)
+    - 27.3 Row 4: push에서 아이콘이 사라지고 glass가 페이드되며 액세서리가 내려갔다. 스와이프 중 액세서리가 손가락을 따라 올라왔다. 취소 직후 액세서리는 809pt에서 817pt로 내려갔다. 고치기 전에는 746pt까지 튀었다가 내려갔다.
+    - 27.3 Row 5(`hidesBottomAccessory`): 취소한 뒤 액세서리가 아래로 돌아간 뒤 사라졌다. 고치기 전에는 FAB 위(약 750pt)로 올라가며 사라졌다.
+    - 18.5 Row 4: push에서 탭 바가 Home과 함께 왼쪽으로 나가고, 뒤로 버튼 pop에서 Home과 함께 들어왔다.
+  - 이번 변경 전부터 있는 문제: 스와이프를 취소한 뒤 다시 스와이프로 Home에 돌아가면 Home의 큰 제목이 접혀 있다. `dev`(34cafe3)와 이번 변경 전 커밋(2bb0231)의 예제도 같았다(27.3). 고치지 않았다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 최신 예제를 띄웠다.
+  - 확인하지 않은 것: iOS 26.x, iPad(상단 탭 바 경로는 바꾸지 않음), 가로 화면의 push·pop, 18.5의 스와이프 취소 녹화.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

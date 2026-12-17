@@ -555,7 +555,8 @@ class StackCoordinatorTest {
             awaitUIKit("push가 끝나기 전에 탭 바가 숨겨져야 합니다.") {
                 navigation.transitionCoordinator != null && tabs.tabBarHidden
             }
-            assertNull(root.tabBarSnapshot())
+            // Below iOS 26 the outgoing screen carries a copy of the tab bar; iOS 26+ keeps it in place.
+            assertEquals(!isIos26, root.tabBarSnapshot() != null)
             assertEquals(bottomBeforePush, root.view.safeAreaInsets.useContents { bottom }, 0.5)
             awaitUIKit("push 완료 후 탭 바가 숨겨지고 스냅샷이 정리되어야 합니다.") {
                 navigation.transitionCoordinator == null && tabs.tabBarHidden && root.tabBarSnapshot() == null
@@ -616,8 +617,10 @@ class StackCoordinatorTest {
             assertNotNull(navigation.transitionCoordinator)
 
             if (visibleBottom != null) {
+                // iOS 26+ shows the real tab bar in place with the pop; below, the returning screen carries a copy.
                 awaitUIKit("pop 중에도 돌아오는 화면의 하단 여백을 유지해야 합니다.") {
-                    navigation.transitionCoordinator != null && tabs.tabBarHidden && root.transitionTabBar() != null &&
+                    navigation.transitionCoordinator != null && tabs.tabBarHidden != isIos26 &&
+                        (root.transitionTabBar() != null) != isIos26 &&
                         kotlin.math.abs(root.view.safeAreaInsets.useContents { bottom } - visibleBottom) <= 0.5
                 }
             } else {
@@ -625,7 +628,7 @@ class StackCoordinatorTest {
                 assertNotNull(navigation.transitionCoordinator)
             }
             val preview = root.transitionTabBar()
-            if (!startsOnDetail) {
+            if (!startsOnDetail && !isIos26) {
                 val items = assertNotNull(preview).items.orEmpty().filterIsInstance<UITabBarItem>()
                 assertEquals(titles, items.map { it.title })
                 assertEquals("Sauces", preview.selectedItem?.title)

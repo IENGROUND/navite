@@ -49,8 +49,10 @@ internal class BottomAccessory {
     /** Whether the app's latest declaration has an accessory (not `null`). */
     private var isDeclared = false
 
-    private val accessory: UITabAccessory? =
-        tabAccessoryIfAvailable(AccessoryContentView(placement, accessoryComposeView(declared, placement)))
+    /** The view UIKit lays out in the accessory. */
+    val contentView: UIView = AccessoryContentView(placement, accessoryComposeView(declared, placement))
+
+    private val accessory: UITabAccessory? = tabAccessoryIfAvailable(contentView)
 
     fun update(tabs: NativeTabBarController, content: BottomAccessoryContent?, animated: Boolean) {
         if (content != null) declared.value = content

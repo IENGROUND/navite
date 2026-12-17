@@ -99,17 +99,6 @@ internal fun UISearchTab.setAutomaticallyActivatesSearchIfAvailable(activates: B
     if (isIos26 && automaticallyActivatesSearch != activates) automaticallyActivatesSearch = activates
 }
 
-/** [UITab.setSelectedImage] with [source]'s selected image (`UITab.selectedImage` arrived in iOS 26.1). */
-internal fun UITab.copySelectedImage(source: UITab, viewController: UIViewController) {
-    val image = if (isIos26_1) source.selectedImage else source.viewController?.tabBarItem?.selectedImage
-    setSelectedImage(image, viewController)
-}
-
-/** [UISearchTab.setAutomaticallyActivatesSearchIfAvailable] with [source]'s value. */
-internal fun UISearchTab.copySearchActivation(source: UISearchTab) {
-    if (isIos26) setAutomaticallyActivatesSearchIfAvailable(source.automaticallyActivatesSearch)
-}
-
 /** Whether the tab bar shows a tab apart from the others, as a round button (iOS 26 and later). */
 internal val UITabBarController.showsTabApart: Boolean
     get() = when {
@@ -117,11 +106,6 @@ internal val UITabBarController.showsTabApart: Boolean
         isIos27 && prominentTabIdentifier != null -> true
         else -> tabs.any { (it as? UISearchTab)?.automaticallyActivatesSearch == true }
     }
-
-/** Emphasizes the same tab as [source] (iOS 27 and later). */
-internal fun UITabBarController.copyProminentTab(source: UITabBarController) {
-    if (isIos27) prominentTabIdentifier = source.prominentTabIdentifier
-}
 
 /** The prominent glass button style (iOS 26+), or `null` below iOS 26. */
 internal fun prominentGlassButtonConfigurationIfAvailable(): UIButtonConfiguration? =
@@ -176,6 +160,14 @@ private fun <T> uncheckedCast(value: Any): T = value as T
 internal fun UITabBarController.setBottomAccessoryIfAvailable(accessory: UITabAccessory?, animated: Boolean) {
     if (isIos26 && bottomAccessory != accessory) setBottomAccessory(accessory, animated = animated)
 }
+
+/**
+ * Whether UIKit keeps the bottom tab bar in place during a navigation transition (iOS 26 and
+ * later): it fades the bar and moves a bottom accessory with the transition. Below iOS 26 the tab
+ * bar moves with the screen that shows it. Measured with `hidesBottomBarWhenPushed` in a plain
+ * UIKit control (27.3, 18.5).
+ */
+internal val tabBarTransitionsInPlace: Boolean get() = isIos26
 
 /** Whether the tab bar shows a bottom accessory (always `false` below iOS 26). */
 internal val UITabBarController.hasBottomAccessory: Boolean

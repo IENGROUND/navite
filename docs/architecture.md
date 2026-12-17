@@ -166,7 +166,10 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
 
 **UIKit 구현 지침**
 - 화면은 엔트리마다 `ComposeUIViewController`를 하나씩 두고, 엔트리 고유 키와 컨트롤러를 매핑해 재사용한다.
-- 상세 화면의 탭 바 숨김은 `UITabBarController.setTabBarHidden(_:animated:)`로 처리한다. 하단 탭 바는 상세 화면을 열 때 숨긴다. 복귀 중에는 현재 UIKit 탭 항목으로 만든 비대화형 탭 바를 이전 화면에 붙이고, 전환을 마치면 실제 탭 바로 교체한다. 탭 하나를 따로 표시하는 탭 바(iOS 26 이상 검색 탭, iOS 27 이상 강조 탭)는 같은 탭 구성의 미리보기용 `UITabBarController`로 그린다(`TabBarPreview.kt`, 7장 2026-12-16). 탭 바 액세서리가 있으면 전환용 탭 바를 쓰지 않고, 전환이 끝난 뒤 실제 탭 바를 애니메이션으로 보인다(6.12장). 탭이 보이는 화면의 하단 안전 영역은 `additionalSafeAreaInsets`로 전환 중 유지한다. 전환을 취소하면 현재 화면에 맞춰 탭 바 표시 상태를 복원한다. iPad의 상단 탭 바는 UIKit 표시 애니메이션을 사용한다.
+- 상세 화면의 탭 바 숨김은 `UITabBarController.setTabBarHidden(_:animated:)`로 처리한다. 하단 탭 바는 순수 UIKit의 `hidesBottomBarWhenPushed`와 같은 모양으로 전환한다(27.3, 18.5 대조군 녹화, 7장 2026-12-17).
+  - iOS 26 이상: 탭 바는 제자리에서 전환과 함께 페이드되고, 탭 바 액세서리도 전환을 따라 움직인다(6.12장 **push와 pop**). 나타나는 화면의 `viewWillAppear`에서 전환의 alongside 애니메이션으로 `setTabBarHidden(_, animated: true)`를 부른다. 다음 main queue 턴에 등록하면 UIKit이 탭 바와 액세서리를 전환이 끝난 뒤에야 바꾼다. 두 화면의 안전 영역은 UIKit이 전환 중 유지하므로 전환용 탭 바를 쓰지 않는다.
+  - iOS 26 미만: 탭 바가 그 탭 바를 보이는 화면과 함께 움직인다. push는 실제 탭 바를 바로 숨기고 나가는 화면에, pop은 돌아오는 화면에 현재 UIKit 탭 항목으로 만든 비대화형 탭 바를 붙인다. 전환을 마치면 실제 탭 바로 교체한다. 탭 바를 붙인 화면은 전환 중 하단 안전 영역을 `additionalSafeAreaInsets`로 유지한다.
+  - 전환을 취소하면 현재 화면에 맞춰 탭 바 표시 상태를 복원한다. iPad의 상단 탭 바는 UIKit 표시 애니메이션을 사용한다.
 - 타이틀은 `navigationItem.title`, toolbar는 `navigationItem`의 bar button item 또는 `toolbarItems`로 구성한다. 버튼 동작은 selector 대신 `UIAction` 클로저로 연결한다.
 - 네이티브에서 시작된 pop(뒤로 버튼, 스와이프)은 `UINavigationControllerDelegate`의 `navigationController(_:didShow:animated:)`에서 감지한다. 인터랙티브 전환은 `transitionCoordinator`로 완료 여부를 확인한다.
 - 최소 지원 버전이 18.2이므로 iOS 18에서 추가된 UIKit API(`UITab`, `UITabGroup`, `UITabBarController.tabs`)는 쓸 수 있다. `NativeTabs`는 `UITabBarController.tabs`(`UITab`, 검색 탭은 `UISearchTab`)로 탭을 만든다(7장 2026-12-16).
@@ -231,7 +234,7 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
   - 검색 탭의 `automaticallyActivatesSearch`(`NativeSearchTab`): iOS 26 이상에서만 적용한다.
   - 강조 탭(`NativeTabs`의 `prominentTab`): iOS 27 이상에서 `prominentTabIdentifier`로 적용한다. 화면에 보이는 탭 바는 호출하는 동안 잠깐 숨긴 채 애니메이션 없이 바꾼다(6.10장 **강조 탭 변경**).
   - 탭 바 최소화(`NativeTabs`의 `tabBarMinimizeBehavior`)와 탭 바 액세서리(`bottomAccessory`): iOS 26 이상에서만 적용한다(6.12장). 앱은 `isNativeBottomAccessoryAvailable`로 대체 UI를 고른다.
-  - 탭 하나를 따로 표시하는 탭 바(위 두 기능)의 전환용 탭 바: 미리보기용 `UITabBarController`로 그린다(6.1장).
+  - push·pop 중 하단 탭 바: iOS 26 이상은 제자리에서 전환과 함께 바꾸고, 그 아래는 탭 바를 보이는 화면에 전환용 탭 바를 붙인다(6.1장).
 - 아직 도입하지 않은 iOS 26 기능: 직접 만드는 glass 효과(`UIGlassEffect`). 도입할 때 위 규칙을 따르고 7장에 기록한다.
 - 최소 지원 버전은 iOS 18.2다. 라이브러리 klib에는 배포 타깃이 따로 없어 빌드가 새 API 사용을 막지 못한다. 예제 앱의 Deployment Target(18.2)과 iOS 18.x 시뮬레이터 실행으로 이를 검증한다. 18.2보다 나중에 나온 API를 `Ios26.kt` 밖에서 부르지 않았는지도 함께 확인한다.
 - 특정 플랫폼이나 OS 버전에서 지원하지 않는 기능을 지원하는 것처럼 가정하지 않는다. 지원하지 않는 기능은 문서에 명시하거나 명확하게 동작을 생략한다.
@@ -780,33 +783,38 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
   - 액세서리가 없으면 묶음이 가운데에 내용 폭으로 놓인다(x 64pt, 폭 274pt, 탭 94pt).
   - 액세서리가 있으면 묶음이 액세서리 폭이 된다(x 21pt, 폭 360pt, 탭 124pt).
 - `tabBarMinimizeBehavior`와 `UITabBar.itemPositioning`(`.centered`, `.fill`)은 폭을 바꾸지 않았다. 27.3 SDK에서 이 배치에 영향을 주는 API는 `prominentTabIdentifier`, `automaticallyActivatesSearch`, `bottomAccessory`뿐이다. 액세서리 없이 분리한 묶음을 원형 버튼까지 늘리는 방법은 없다.
-- 그래서 액세서리를 붙이거나 떼면 탭 바 모양이 바뀐다. pop의 전환용 탭 바(미리보기 `UITabBarController`, 6.1장)에는 액세서리가 없으므로 좁은 모양이다.
+- 그래서 액세서리를 붙이거나 떼면 탭 바 모양이 바뀐다.
 
 **화면별 숨김** (`hidesBottomAccessory`, 7장 2026-12-17)
 - `NativeTabBarController.screenHidesAccessory`: 선택된 탭에서 UIKit이 보이는 화면이 액세서리를 숨기는지다. `BottomAccessory`는 앱이 액세서리를 선언했고 이 값이 `false`일 때만 붙인다.
 - 화면은 나타날 때(`viewWillAppear` 뒤의 `updateTabBarVisibility`, 스택 갱신 뒤의 같은 함수) 자기 값을 쓴다. 탭 바 처리보다 먼저 쓴다.
   - push: 숨기는 화면이 나타나면서 액세서리를 애니메이션으로 뗀다.
-  - 뒤로 버튼·스와이프 pop: 돌아오는 화면의 `viewWillAppear`가 전환 시작에 액세서리를 다시 붙인다. Kotlin 백스택은 전환이 끝난 뒤에 바뀌므로, 앱이 `bottomAccessory`를 `null`로 바꾸는 방식으로는 이 시점을 맞출 수 없다. 액세서리가 붙어 있으므로 위 **pop** 경로(전환용 탭 바 없이, 끝난 뒤 탭 바 표시)를 탄다. 탭 바는 처음부터 넓은 모양으로 돌아온다.
-  - 스와이프 취소: 전환 완료 콜백과 다시 나타나는 원래 화면이 그 화면의 값으로 되돌린다. 스와이프하는 동안에는 액세서리가 한 줄로 보이고, 취소하면 사라진다(27.3 녹화 프레임).
+  - 뒤로 버튼·스와이프 pop: 돌아오는 화면의 `viewWillAppear`가 전환 시작에 액세서리를 다시 붙인다. Kotlin 백스택은 전환이 끝난 뒤에 바뀌므로, 앱이 `bottomAccessory`를 `null`로 바꾸는 방식으로는 이 시점을 맞출 수 없다. 탭 바는 아래 **push와 pop**처럼 전환과 함께 돌아오고, 처음부터 넓은 모양이다.
+  - 스와이프 취소: 전환 완료 콜백과 다시 나타나는 원래 화면이 그 화면의 값으로 되돌린다. 스와이프하는 동안에는 액세서리가 탭 바와 함께 손가락을 따라 올라온다. 취소하면 아래로 돌아간 뒤 사라진다(27.3 녹화 프레임). 완료 콜백은 탭 바를 먼저 되돌리고 액세서리를 뗀다. 순서가 반대이면 탭 바가 보이는 상태에서 떼어져, 액세서리가 FAB 위(약 750pt)로 올라가며 사라졌다.
   - 탭 전환에서도 나타나는 화면이 정한다(iosTest). 전체 화면 커버를 닫을 때도 같은 경로(`viewWillAppear`)지만 확인하지 않았다. 모달 안 화면은 탭 바 컨트롤러가 없어 관여하지 않는다.
 - 앱 상태 변화(같은 화면의 metadata 변경)는 스택 갱신에서 애니메이션 없이 반영한다.
 - 이전 방식(앱이 백스택의 맨 위를 보고 `null`을 넘김)에서는 pop이 끝난 뒤에 액세서리가 붙었다. 전환 중과 직후의 탭 바가 좁은 모양으로 나왔다가 넓어졌다.
 
-**pop**
-- UIKit은 내비게이션 전환이 끝날 때까지 액세서리를 옮기지 않는다(27.3 실측). 전환 중에 탭 바를 보이게 하면 액세서리의 모델 위치는 바로 바뀌지만, 화면상 위치(presentation layer)는 전환 내내 아래에 있다가 끝날 때 점프한다. alongside 애니메이션에서 보이든, 전환 시작에 `setTabBarHidden(false, animated: true)`로 보이든 같았다.
-- 그래서 액세서리가 있으면 전환용 탭 바(6.1장)를 쓰지 않고, 전환 중에는 탭 바를 숨긴 채 둔다. 액세서리는 탭 바를 숨긴 화면처럼 아래에 `Inline`으로 남는다. 전환이 끝나면 `setTabBarHidden(false, animated: true)`로 탭 바를 보이고, 액세서리는 UIKit 애니메이션으로 약 0.3초 동안 올라간다(iosTest 측정: 798pt에서 735pt).
-  - 돌아오는 화면은 전환 중에도 탭 바 높이만큼 늘린 안전 영역을 유지하고, 완료 콜백에서 되돌린다. 그래서 화면의 레이아웃은 바뀌지 않는다.
-  - 스와이프를 취소하면 아무것도 바꾸지 않는다. 탭 바는 숨긴 채이고 액세서리도 그대로다.
-  - 검토한 대안: 기존 전환용 탭 바는 액세서리에 가려졌고, 전환이 끝날 때 액세서리가 제자리로 점프했다(영상 확인). 순수 UIKit은 스와이프 진행에 맞춰 액세서리를 올리지만, 이 동작은 `hidesBottomBarWhenPushed`로만 얻을 수 있다. 이 속성은 이전 화면의 큰 제목을 먼저 접으므로 쓰지 않는다(AGENTS.md).
-- push는 바꾸지 않았다. 시작할 때 탭 바를 숨기므로 액세서리가 바로 아래로 내려간다. 순수 UIKit `hidesBottomBarWhenPushed`도 같다.
+**push와 pop** (탭 바를 숨기는 화면, 7장 2026-12-17)
+- 순수 UIKit `hidesBottomBarWhenPushed`(27.3 대조군, presentation layer 측정)
+  - push: 탭 아이콘이 첫 프레임에 사라지고, 빈 glass가 제자리에서 전환 곡선을 따라 약 0.3초 동안 페이드된다. 액세서리는 전환을 따라 내려가며(735pt에서 798pt, 폭 360pt에서 346pt) `Inline`이 된다.
+  - pop: 탭 바가 처음부터 보이고, 액세서리가 전환을 따라 올라간다.
+  - 스와이프 pop: 액세서리 위치가 손가락 진행을 따라간다.
+- Navite는 나타나는 화면의 `viewWillAppear`에서 전환의 alongside 애니메이션으로 `setTabBarHidden(_, animated: true)`를 등록한다(`transitionTabBarInPlace`). 액세서리가 있든 없든 같은 경로다.
+  - push는 순수 UIKit과 프레임 단위로 같다. pop은 탭 바가 페이드인된다. alongside 안에서는 `animated: false`로 불러도 페이드되어, 처음부터 보이는 모양은 얻지 못했다.
+  - 스와이프 pop: 탭 바의 투명도와 액세서리 위치가 손가락 진행을 따라간다(27.3 예제, 손을 멈춘 동안의 프레임).
+  - 등록 시점: 같은 `viewWillAppear` 안이어야 한다. 다음 main queue 턴에 등록하면 27.3은 탭 바와 액세서리가 전환 내내 그대로 있다가 끝에서 점프했고, 18.5는 등록되지 않았다. 이전에 "UIKit은 전환이 끝날 때까지 액세서리를 옮기지 않는다"고 본 것은 이 때문이었다.
+  - 안전 영역: UIKit이 전환 중 두 화면의 안전 영역을 유지한다(27.3: 139pt). 그래서 전환용 탭 바와 `additionalSafeAreaInsets` 예약을 쓰지 않는다. push에서는 숨긴 직후 `performWithoutAnimation` 안에서 레이아웃하고 하단 여백을 다시 잰다(위 **탭 바를 숨긴 화면**).
+  - 스와이프 취소: 완료 콜백이 맨 위 화면에 맞춰 탭 바를 애니메이션 없이 다시 숨긴다. UIKit은 화면에서는 변경을 되돌리지만 탭 바의 상태는 바뀐 채로 둔다. 그래서 애니메이션으로 숨기면 탭 바와 액세서리가 한 프레임 다 보였다가 내려간다(27.3 대조군: 투명도 1, 액세서리 735pt). 순수 UIKit도 덜하지만 같은 모양이다(투명도 0.71, 753pt).
+- iOS 26 미만은 6.1장의 전환용 탭 바를 쓴다. 액세서리는 없다.
 
 **모달**: 시트는 액세서리 위에 뜨고, 액세서리 composition은 유지된다. 전체 화면 커버는 탭 바 컨트롤러를 창에서 떼므로 composition이 dispose되고, 커버를 닫으면 다시 만들어진다.
 
 **검증**
 - `NativeNavigationScopeTest`(commonTest): scope 전달과 기본값, 1.0.0 기준 구현의 컴파일, `hidesBottomAccessory` metadata와 마지막 엔트리에서만 `bottomAccessory`가 `null`인지.
-- `TabsLayoutTest`(iosTest, 18.5와 27.3): 최소화 값 반영, 액세서리 객체 유지·`null`·재설정, 런타임 생성의 참조 수, trait과 배치의 대응, 탭 바를 숨긴 화면의 여백, 액세서리가 있는 pop에서 전환용 탭 바 없이 전환이 끝난 뒤 탭 바 표시, `hidesBottomAccessory` 화면이 맨 위일 때만 떼기(위로 push, 탭 전환 포함), UIKit이 시작한 pop에서 백스택이 바뀌기 전에 다시 붙이기. 18.5에서는 아무것도 적용되지 않는지 확인한다.
+- `TabsLayoutTest`(iosTest, 18.5와 27.3): 최소화 값 반영, 액세서리 객체 유지·`null`·재설정, 런타임 생성의 참조 수, trait과 배치의 대응, 탭 바를 숨긴 화면의 여백, push와 pop 중 탭 바 상태와 액세서리의 화면상 위치(iOS 26 이상은 전환용 탭 바 없이 시작값과 끝값 사이, 그 아래는 전환용 탭 바), `hidesBottomAccessory` 화면이 맨 위일 때만 떼기(위로 push, 탭 전환 포함), UIKit이 시작한 pop에서 백스택이 바뀌기 전에 다시 붙이기. 18.5에서는 아무것도 적용되지 않는지 확인한다.
 - `TabBarUITests`(XCUITest): 스크롤로 줄이고 펼치기, 한 줄 배치에서 탭, 전체 화면 커버 뒤 `rememberSaveable` 유지, 탭 바를 숨긴 화면에서 FAB가 액세서리 위에 있는지, 뒤로 버튼과 스와이프로 돌아오면 펼친 배치인지. 18.5에서는 예제의 대체 UI를 확인한다.
-- 영상(27.3, 녹화 프레임): 뒤로 버튼 pop, 느린 스와이프 pop, 취소한 스와이프.
+- 영상(27.3, 녹화 프레임): 뒤로 버튼 pop, 느린 스와이프 pop, 취소한 스와이프. 2026-12-17 push와 pop 변경 뒤에는 push, 뒤로 버튼 pop, 손을 멈춘 느린 스와이프(취소와 완료, Row 4와 Row 5)를 다시 봤다. 취소 직후의 깜빡임은 녹화 프레임의 액세서리 위치로 비교했다.
 - 툴바가 있는 숨김 화면(2026-12-17): `TabsLayoutTest`가 여백이 툴바를 포함하는지, `NavigationUITests`가 예제 Row 5(`hidesBottomAccessory`)에서 FAB와 툴바 위치, 스와이프 취소 뒤 액세서리가 다시 빠지는지, 탭 바와 액세서리 복귀와 넓은 탭 묶음을 확인한다. 27.3 녹화 프레임으로 push, 뒤로 버튼 pop, 취소한 스와이프를 봤다. `TabsLayoutTest`는 push 중에 바 버튼이 기다리는 동안 툴바가 이미 보이고 화면의 안전 영역이 툴바를 포함하는지도 확인한다. 액세서리를 남긴 채 툴바를 쓰는 화면은 UIKit이 툴바를 덮으므로 지원하지 않는다.
 - 확인하지 않은 것: iPad(사이드바, 상단 탭 바), 가로 모드, 공유 화면의 액세서리(탭 바 숨김 화면과 같은 코드 경로), 상태 복원 뒤 액세서리의 `rememberSaveable`.
 
@@ -881,6 +889,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-17 | 액세서리 content view의 trait이 `None`·`Unspecified`이면 배치를 바꾸지 않는다(이전: `Expanded`). | UIKit은 액세서리를 애니메이션으로 뗄 때 약 0.3초 동안 창에 남은 뷰에 `None`을 준다(27.3 iosTest). 스와이프를 취소해 한 줄 자리의 액세서리를 뗄 때 펼친 배치가 잠깐 그려졌다(녹화 프레임). |
 | 2026-12-17 | 전환 중에 바 버튼(`leading`, `trailing`, 왼쪽 라벨)이 바뀌어 적용을 미룰 때도 툴바는 바로 적용한다(6.7장). | 툴바 선언은 push가 시작된 뒤에 등록되는데, 같은 화면의 바 버튼이 바뀌어 전체 적용이 전환 끝으로 미뤄졌다. 그래서 예제 Row 5에서 툴바가 push가 끝난 뒤에 나타나고 FAB가 약 48pt 튀었다(27.3 녹화 프레임). 툴바는 navigation controller의 것이지만 push 중에 보이면 UIKit이 들어오는 화면과 함께 옮긴다(27.3 iosTest: 바 버튼이 기다리는 동안 툴바가 보이고 화면의 안전 영역이 창보다 크다). 바 버튼을 미루는 기존 동작은 그대로 둔다. |
 | 2026-12-17 | 강조 탭(`prominentTab`) 변경은 보이는 탭 바를 잠깐 숨긴 채 애니메이션 없이 적용한다(6.10장 **강조 탭 변경**). | iPhone Duo 바깥 화면(27.3)에서 강조 탭을 다시 바꾸면 UIKit이 "View has already been loaned out"으로 앱을 종료했다. 순수 UIKit 대조군도 같았고, 애니메이션 끄기와 같은 탭 다시 설정은 효과가 없었으며, 숨긴 상태에서 바꾸면 나지 않았다. 문제가 나는 배치를 미리 알 수 없어 모든 기기에 적용한다. 비용: iPhone에서도 강조 탭이 바뀔 때 애니메이션이 없다. 검토한 대안: 예제에서 토글을 빼는 방식은 앱이 런타임에 `prominentTab`을 바꾸면 같은 크래시가 나므로 라이브러리에서 막는다. |
+| 2026-12-17 | 하단 탭 바는 push·pop에서 순수 UIKit `hidesBottomBarWhenPushed`와 같은 모양으로 전환한다(6.1장, 6.12장 **push와 pop**). iOS 26 이상은 나타나는 화면의 `viewWillAppear`에서 전환의 alongside 애니메이션으로 `setTabBarHidden(_, animated: true)`를 부르고, 전환용 탭 바와 안전 영역 예약을 쓰지 않는다. iOS 26 미만은 push에서도 나가는 화면에 전환용 탭 바를 붙인다. 스와이프를 취소하면 완료 콜백에서 탭 바를 애니메이션 없이 다시 숨긴다. 이 결정은 2026-12-16의 미리보기용 `UITabBarController`(`TabBarPreview.kt` 삭제)와 2026-12-17의 "액세서리가 있으면 pop이 끝난 뒤 탭 바를 보인다"를 대체한다. | push에서 탭 바가 한 프레임에 사라지고, 27.3에서는 액세서리가 첫 프레임에 바닥으로 점프했다(사용자 보고). 순수 UIKit 대조군(27.3, 18.5 녹화와 presentation layer 측정): 27.3은 아이콘이 첫 프레임에 사라지고 빈 glass가 전환 곡선을 따라 페이드되며 액세서리가 전환을 따라 내려간다. pop은 반대로 올라간다. 18.5는 탭 바가 나가는 화면과 함께 밀려 나간다. "UIKit은 전환이 끝날 때까지 액세서리를 옮기지 않는다"는 이전 결론은 Navite가 다음 main queue 턴에 등록해서 생긴 결과였다. 같은 시점에 등록하면 27.3에서 순수 UIKit과 프레임 단위로 같았다. 다음 턴에 등록하면 27.3은 끝에서 점프했고, 18.5는 등록되지 않았다. 두 화면의 안전 영역은 UIKit이 전환 중 그대로 둔다(27.3: 139pt). 그래서 다음 턴으로 미루던 원래 이유(나가는 화면의 큰 제목이 먼저 접힘, 2026-11-18)가 생기지 않는다(`sharedPushHidesTabBarAndKeepsOutgoingScreenInsets`). 검토한 대안: 18.5에서 alongside 애니메이션으로 숨기면 탭 바가 아래로 미끄러져 UIKit 모양과 다르다. alongside 안에서 `animated: false`로 보여도 27.3은 페이드한다. 그래서 pop의 탭 바는 순수 UIKit처럼 처음부터 다 보이지 않고 페이드인된다. 스와이프 pop에서는 탭 바와 액세서리가 손가락을 따라간다(27.3 대조군과 예제). 취소한 뒤 애니메이션으로 다시 숨기면 UIKit이 남긴 탭 바 상태 때문에 탭 바와 액세서리가 한 프레임 다 보였다가 내려갔다(대조군: 투명도 1, 액세서리 735pt). 애니메이션 없이 숨기면 나지 않았다. |
 
 ## 9. Git과 배포
 
