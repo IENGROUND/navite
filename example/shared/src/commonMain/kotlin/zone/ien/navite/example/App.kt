@@ -64,6 +64,8 @@ fun App() {
     var playing by rememberSaveable { mutableStateOf(false) }
     // Home 내비게이션 바 오른쪽 버튼으로 미니 플레이어를 끄고 켠다.
     var showsMiniPlayer by rememberSaveable { mutableStateOf(true) }
+    // Home 내비게이션 바 오른쪽 버튼으로 검색 탭을 원형 버튼으로 떼거나 다른 탭과 한 묶음으로 잇는다.
+    var separatesSearchTab by rememberSaveable { mutableStateOf(true) }
     val miniPlayer: @Composable (NativeAccessoryPlacement) -> Unit = { placement ->
         MiniPlayer(
             placement = placement,
@@ -92,8 +94,9 @@ fun App() {
             ),
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
-            // iOS 27 이상: 검색 탭을 탭 묶음 밖의 원형 버튼으로 강조한다. 그 아래에서는 무시된다.
-            prominentTab = 2,
+            // iOS 27 이상: 검색 탭을 탭 묶음 밖의 원형 버튼으로 강조한다. null이면 다른 탭과 한 묶음에 들어간다.
+            // 그 아래에서는 무시된다.
+            prominentTab = if (separatesSearchTab) 2 else null,
             // iOS 26 이상: 아래로 스크롤하면 탭 바가 줄어들고, 미니 플레이어가 탭 바 위에 붙는다.
             // 그 아래에서는 무시된다(iOS 18은 Settings 화면에 대체 UI를 그린다).
             tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
@@ -107,6 +110,8 @@ fun App() {
                         onRefreshCompleted = { pendingUpdates++ },
                         showsMiniPlayer = showsMiniPlayer,
                         onToggleMiniPlayer = { showsMiniPlayer = !showsMiniPlayer },
+                        separatesSearchTab = separatesSearchTab,
+                        onToggleSearchTab = { separatesSearchTab = !separatesSearchTab },
                     )
                 }
                 entry<SettingsRoute>(metadata = nativeScreen(title = "Settings", largeTitle = true)) {

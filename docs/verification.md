@@ -58,8 +58,8 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - `xcodebuild.log`: 테스트 결과와 `[HARNESS]` 단계 표시
   - `app.log`: 앱의 시스템 로그
   - `shots/`: 약 1초 간격 스크린샷
-- 현재 테스트 목록(2026-12-17 기준, 총 23개)
-  - `NavigationUITests`(9개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), Home 오른쪽 바 버튼으로 미니 플레이어 끄기·켜기(탭 묶음 폭과 Settings의 미니 플레이어), 미리보기의 내비게이션 바 숨김·복원
+- 현재 테스트 목록(2026-12-17 기준, 총 24개)
+  - `NavigationUITests`(10개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), Home 오른쪽 바 버튼으로 미니 플레이어 끄기·켜기(탭 묶음 폭과 Settings의 미니 플레이어), Home 오른쪽 바 버튼으로 검색 탭 연결·분리(iOS 27 이상), 미리보기의 내비게이션 바 숨김·복원
   - `ScrollUITests`(3개): 당겨서 새로고침과 배지, 탭 전환 후 스크롤 위치 유지, 가로 화면
   - `SearchTabUITests`(1개): 검색 탭에서 입력, 걸러진 결과 push, 뒤로가기 후 검색어 유지
   - `ModalUITests`(6개): 시트 스와이프 닫기(pop과 상태 초기화)와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 뒤로가기 가드와 시트 안 키보드, 시트 안 툴바(상태를 따르는 활성 여부, 버튼 동작, push한 화면에서 숨김과 돌아왔을 때 표시), 전체 화면 커버(스와이프로 닫히지 않음, 커버 안 push와 FAB, 닫기 버튼)
@@ -191,6 +191,13 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
     - iOS 18.5(iPhone 16): 전체 23개 중 20개 통과, 3개(iOS 26 전용) 건너뜀.
   - Gradle: 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
   - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 최신 예제를 띄웠다. Android·Desktop 실행 화면(`TopAppBar`의 오른쪽 버튼)은 확인하지 않았다.
+- 2026-12-17 예제 Home 오른쪽 바 버튼에 검색 탭 연결·분리를 넣었다. `prominentTab`을 2와 `null` 사이에서 바꾼다(architecture 2장 `:example:shared`, 6.12장 **탭 묶음의 폭**). 라이브러리 코드는 바꾸지 않았다. iOS 26 이상 검증은 27.x로만 했다.
+  - 측정(임시 iosTest, 순수 UIKit, iPhone 18 Pro 크기 27.3): 검색 탭을 강조하지 않으면 액세서리가 없을 때 세 탭 묶음이 가운데에 274pt(x 64), 있을 때 360pt(x 21)였다. `UITabBar.itemPositioning`(`.centered`, `.fill`)은 강조 여부와 상관없이 배치를 바꾸지 않았다.
+  - XCUITest: 새 `testTheHomeBarButtonConnectsAndSeparatesTheSearchTab`(iOS 27 이상)이 처음 원형 버튼, 연결하면 다른 탭과 같은 폭으로 한 묶음, 연결된 검색 탭 선택, 다시 분리하면 원형 버튼인지 확인한다.
+    - iOS 27.3(iPhone 17): 전체 24개 중 23개 통과, 1개(18.5 전용) 건너뜀. 검색 탭은 분리 62pt(x 319), 연결 124pt(Home과 같은 폭, 미니 플레이어가 있어 화면 폭 묶음), 다시 분리 62pt였다. 스크린샷으로 확인했다.
+    - iOS 18.5(iPhone 16): 전체 24개 중 20개 통과, 4개(iOS 26·27 전용) 건너뜀.
+  - Gradle: 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 최신 예제를 띄웠다. iOS 27 미만과 다른 플랫폼에서는 이 버튼이 모양을 바꾸지 않는다.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

@@ -109,4 +109,36 @@ final class TabBarUITests: ExampleAppTestCase {
         tap("재생")
         expectText("일시정지", "대체 UI에서 재생")
     }
+
+    // TEMP PROBE
+    func testProbeRapidConnectTaps() throws {
+        try requireAccessory()
+        launch()
+        let button = app.buttons["검색 탭 연결"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        let frame = button.frame
+        log("CHECK window \(app.windows.firstMatch.frame) button \(frame)")
+        let point = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+        point.doubleTap()
+        pause(0.3)
+        point.doubleTap()
+        pause(1.5)
+        XCTAssertEqual(app.state, .runningForeground, "두 번 연타 뒤")
+        for _ in 0..<6 { point.tap() }
+        pause(1.5)
+        XCTAssertEqual(app.state, .runningForeground, "여섯 번 연타 뒤")
+    }
+
+    func testProbeSlowConnectTaps() throws {
+        try requireAccessory()
+        launch()
+        for label in ["검색 탭 전환", "검색 탭 전환", "검색 탭 전환", "검색 탭 전환"] {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 5), label)
+            log("CHECK tap \(label) at \(button.frame)")
+            button.tap()
+            pause(2)
+            XCTAssertEqual(app.state, .runningForeground, label)
+        }
+    }
 }

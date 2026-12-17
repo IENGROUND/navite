@@ -59,6 +59,8 @@ fun HomeScreen(
     onRefreshCompleted: () -> Unit,
     showsMiniPlayer: Boolean = true,
     onToggleMiniPlayer: () -> Unit = {},
+    separatesSearchTab: Boolean = true,
+    onToggleSearchTab: () -> Unit = {},
 ) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -75,9 +77,15 @@ fun HomeScreen(
     }
 
     NativeBarSubtitle(if (isRefreshing) "새로고침 중" else "당겨서 새로고침")
-    // 앱 전체의 미니 플레이어(탭 바 액세서리)를 끄고 켠다. 끄면 탭 바가 탭 내용 폭으로 줄어든다.
+    // 탭 바 모양 비교용. 미니 플레이어(탭 바 액세서리)를 끄면 탭 묶음이 탭 내용 폭으로 줄어든다.
+    // 검색 탭 분리·연결은 iOS 27 이상에서만 모양이 바뀐다(prominentTab).
     NativeBarItems(
         trailing = listOf(
+            NativeBarButton(
+                title = "검색 탭 전환",
+                systemImage = "link",
+                onClick = onToggleSearchTab,
+            ),
             NativeBarButton(
                 title = if (showsMiniPlayer) "미니 플레이어 끄기" else "미니 플레이어 켜기",
                 systemImage = if (showsMiniPlayer) "rectangle.bottomthird.inset.filled" else "rectangle",

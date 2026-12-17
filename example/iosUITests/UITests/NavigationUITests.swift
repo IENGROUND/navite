@@ -191,6 +191,37 @@ final class NavigationUITests: ExampleAppTestCase {
         XCTAssertTrue(element("재생").waitForExistence(timeout: 3), "Settings에서도 미니 플레이어가 보임")
     }
 
+    func testTheHomeBarButtonConnectsAndSeparatesTheSearchTab() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27, "prominentTab은 iOS 27 이상")
+        launch()
+        let homeTab = app.tabBars.buttons["Home"]
+        let searchTab = app.tabBars.buttons["Search"].exists ? app.tabBars.buttons["Search"] : app.buttons["Search"].firstMatch
+        XCTAssertTrue(homeTab.waitForExistence(timeout: 5))
+        pause(1)
+        log("CHECK separated: home \(homeTab.frame) search \(searchTab.frame)")
+        XCTAssertLessThan(searchTab.frame.width, 80, "처음에는 검색 탭이 원형 버튼")
+
+        let connect = app.navigationBars.buttons["검색 탭 연결"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 5), "Home 오른쪽 버튼")
+        connect.tap()
+        XCTAssertTrue(app.navigationBars.buttons["검색 탭 분리"].waitForExistence(timeout: 3), "연결하면 분리 버튼")
+        pause(1)
+        log("CHECK connected: home \(homeTab.frame) search \(searchTab.frame)")
+        XCTAssertEqual(searchTab.frame.width, homeTab.frame.width, accuracy: 1, "검색 탭이 다른 탭과 같은 폭으로 한 묶음에 들어감")
+        XCTAssertEqual(searchTab.frame.minY, homeTab.frame.minY, accuracy: 1)
+
+        searchTab.tap()
+        XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 5), "연결된 검색 탭 선택")
+        homeTab.tap()
+        let separate = app.navigationBars.buttons["검색 탭 분리"]
+        XCTAssertTrue(separate.waitForExistence(timeout: 5))
+        separate.tap()
+        XCTAssertTrue(app.navigationBars.buttons["검색 탭 연결"].waitForExistence(timeout: 3), "분리하면 연결 버튼")
+        pause(1)
+        log("CHECK separated again: home \(homeTab.frame) search \(searchTab.frame)")
+        XCTAssertLessThan(searchTab.frame.width, 80, "다시 원형 버튼")
+    }
+
     private func waitUntil(_ element: XCUIElement, _ format: String, timeout: TimeInterval = 5) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
         return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
