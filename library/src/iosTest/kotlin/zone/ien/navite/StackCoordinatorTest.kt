@@ -155,13 +155,15 @@ class StackCoordinatorTest {
         val firstFrame = assertNotNull(UIImage.systemImageNamed("person"))
         val restingImage = assertNotNull(UIImage.systemImageNamed("person.fill"))
         val home = TabState("Home", "house", listOf(entry("home")), onBack = {})
-        val profile = TabState(
-            "MY", "person", listOf(entry("profile")), onBack = {},
-            selectedImage = restingImage,
-            selectionAnimation = TabIconAnimation(listOf(firstFrame), frameDuration = 0.1),
-        )
+        val profileEntry = entry("profile")
+        val animation = TabIconAnimation(listOf(firstFrame), frameDuration = 0.1)
 
-        fun select(index: Int) {
+        fun select(index: Int, profileTitle: String = "MY") {
+            val profile = TabState(
+                profileTitle, "person", listOf(profileEntry), onBack = {},
+                selectedImage = restingImage,
+                selectionAnimation = animation,
+            )
             root.updateTabs(
                 declaration = declaration,
                 tabs = listOf(home, profile),
@@ -184,6 +186,9 @@ class StackCoordinatorTest {
         select(0)
         select(1)
         val firstSelectedIcon = if (UIAccessibilityIsReduceMotionEnabled()) restingImage else firstFrame
+        assertEquals(firstSelectedIcon, selectedIcon())
+        select(1, profileTitle = "내 프로필")
+        assertEquals("내 프로필", myTab.title)
         assertEquals(firstSelectedIcon, selectedIcon())
         NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.25))
         assertEquals(restingImage, selectedIcon())

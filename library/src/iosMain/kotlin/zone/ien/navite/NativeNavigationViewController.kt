@@ -686,11 +686,17 @@ private class TabsLayout(
                 val appearance = TabAppearance(tab.title, tab.systemImage, tab.image, tab.selectedImage, tab.selectionAnimation)
                 val previous = items[index]
                 if (appearance != previous) {
-                    if (index == animatedTabIndex) stopTabIconAnimation()
-                    uiTab.title = appearance.title
-                    uiTab.image = appearance.image ?: UIImage.systemImageNamed(appearance.systemImage)
+                    val imageChanged = appearance.image != previous?.image ||
+                        appearance.systemImage != previous?.systemImage
+                    val selectedImageChanged = appearance.selectedImage != previous?.selectedImage
+                    val animationChanged = appearance.selectionAnimation != previous?.selectionAnimation
+                    if (index == animatedTabIndex && (imageChanged || selectedImageChanged || animationChanged)) {
+                        stopTabIconAnimation()
+                    }
+                    if (appearance.title != previous?.title) uiTab.title = appearance.title
+                    if (imageChanged) uiTab.image = appearance.image ?: UIImage.systemImageNamed(appearance.systemImage)
                     // Without one, UIKit derives the selected image (e.g. the .fill variant of an SF Symbol).
-                    if (appearance.selectedImage != previous?.selectedImage) {
+                    if (selectedImageChanged) {
                         uiTab.setSelectedImage(appearance.selectedImage, stacks[index].base.navigationController)
                     }
                     items = items.toMutableList().also { it[index] = appearance }
