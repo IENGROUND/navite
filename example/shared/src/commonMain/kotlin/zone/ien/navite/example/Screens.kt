@@ -54,7 +54,12 @@ import zone.ien.navite.rememberNativeScroll
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpenDetail: (Int) -> Unit, onRefreshCompleted: () -> Unit) {
+fun HomeScreen(
+    onOpenDetail: (Int) -> Unit,
+    onRefreshCompleted: () -> Unit,
+    showsMiniPlayer: Boolean = true,
+    onToggleMiniPlayer: () -> Unit = {},
+) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -70,6 +75,16 @@ fun HomeScreen(onOpenDetail: (Int) -> Unit, onRefreshCompleted: () -> Unit) {
     }
 
     NativeBarSubtitle(if (isRefreshing) "새로고침 중" else "당겨서 새로고침")
+    // 앱 전체의 미니 플레이어(탭 바 액세서리)를 끄고 켠다. 끄면 탭 바가 탭 내용 폭으로 줄어든다.
+    NativeBarItems(
+        trailing = listOf(
+            NativeBarButton(
+                title = if (showsMiniPlayer) "미니 플레이어 끄기" else "미니 플레이어 켜기",
+                systemImage = if (showsMiniPlayer) "rectangle.bottomthird.inset.filled" else "rectangle",
+                onClick = onToggleMiniPlayer,
+            ),
+        ),
+    )
     val hasNativeRefresh = NativePullToRefresh(isRefreshing = isRefreshing, onRefresh = onRefresh)
     // 추가: 기존 LazyColumn의 스크롤을 iOS 네이티브 내비게이션 바에 연결한다.
     val scroll = rememberNativeScroll(state, background = MaterialTheme.colorScheme.surface)
@@ -107,7 +122,7 @@ fun SettingsScreen(
     onOpenPreview: () -> Unit,
     onOpenNote: () -> Unit,
     onOpenWelcome: () -> Unit,
-    miniPlayer: @Composable () -> Unit = {},
+    miniPlayer: (@Composable () -> Unit)? = null,
 ) {
     NativeBarItems(
         leading = listOf(
@@ -135,7 +150,7 @@ fun SettingsScreen(
         }
         // iOS 26 미만에는 탭 바 액세서리가 없다. 같은 미니 플레이어를 화면 안에 그린다.
         // 다른 플랫폼은 앱의 Scaffold가 탭 바 위에 그린다.
-        if (LocalNativeScreen.current && !isNativeBottomAccessoryAvailable) {
+        if (miniPlayer != null && LocalNativeScreen.current && !isNativeBottomAccessoryAvailable) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = MaterialTheme.shapes.large,
@@ -238,9 +253,6 @@ fun DetailScreen(id: Int, showsToolbar: Boolean = false) {
         ) {
             Text(text = "Selected item: $id")
             Text(text = if (isFavorite) "즐겨찾기에 추가됨" else "즐겨찾기 미등록")
-            if (!LocalNativeScreen.current) {
-                Button(onClick = toggleFavorite) { Text(text = favoriteActionTitle) }
-            }
             Text(text = "메모 수 ${noteCount}개")
         }
     }

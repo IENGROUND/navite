@@ -58,8 +58,8 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - `xcodebuild.log`: 테스트 결과와 `[HARNESS]` 단계 표시
   - `app.log`: 앱의 시스템 로그
   - `shots/`: 약 1초 간격 스크린샷
-- 현재 테스트 목록(2026-12-17 기준, 총 22개)
-  - `NavigationUITests`(8개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), 미리보기의 내비게이션 바 숨김·복원
+- 현재 테스트 목록(2026-12-17 기준, 총 23개)
+  - `NavigationUITests`(9개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), Home 오른쪽 바 버튼으로 미니 플레이어 끄기·켜기(탭 묶음 폭과 Settings의 미니 플레이어), 미리보기의 내비게이션 바 숨김·복원
   - `ScrollUITests`(3개): 당겨서 새로고침과 배지, 탭 전환 후 스크롤 위치 유지, 가로 화면
   - `SearchTabUITests`(1개): 검색 탭에서 입력, 걸러진 결과 push, 뒤로가기 후 검색어 유지
   - `ModalUITests`(6개): 시트 스와이프 닫기(pop과 상태 초기화)와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 뒤로가기 가드와 시트 안 키보드, 시트 안 툴바(상태를 따르는 활성 여부, 버튼 동작, push한 화면에서 숨김과 돌아왔을 때 표시), 전체 화면 커버(스와이프로 닫히지 않음, 커버 안 push와 FAB, 닫기 버튼)
@@ -185,6 +185,12 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - `nm -u NaviteExample.debug.dylib`에 `UITabAccessory`, `UITraitTabAccessoryEnvironment` 기호가 없다.
   - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다.
   - 확인하지 않은 것: iPad, iOS 26.x, 전체 화면 커버를 닫을 때 숨김 화면이 맨 위인 경우, Android·Desktop·Web 예제의 실행 화면(`OtherPlatformScope`는 `commonTest`로만 확인).
+- 2026-12-17 예제 Home 화면의 오른쪽 바 버튼에 미니 플레이어 끄기·켜기를 넣었다(architecture 2장 `:example:shared`). 앱 상태로 `bottomAccessory`를 `null`로 넘기거나 되돌리고, iOS 18의 Settings 대체 UI도 같이 따른다. Android·Desktop의 `TopAppBar`가 화면의 `trailing`을 그리게 했고, 이와 겹치던 Detail 화면 안의 즐겨찾기 버튼을 뺐다. 라이브러리 코드는 바꾸지 않았다. iOS 26 이상 검증은 27.x로만 했다.
+  - XCUITest: 새 `testTheHomeBarButtonTurnsTheMiniPlayerOffAndOn`이 버튼 제목 전환, 끄면 미니 플레이어가 바로 빠지고 Settings에도 없는지, 켜면 다시 붙는지 확인한다. iOS 26 이상에서는 Home 탭 폭도 본다.
+    - iOS 27.3(iPhone 17): 전체 23개 중 22개 통과, 1개(18.5 전용) 건너뜀. Home 탭 폭은 처음 141pt, 끄면 94pt, 켜면 141pt였다. 스크린샷에서 Home 오른쪽 버튼, 끈 뒤 검색 원형 버튼과 떨어진 좁은 탭 묶음, 켠 뒤 넓은 탭 묶음과 미니 플레이어를 확인했다.
+    - iOS 18.5(iPhone 16): 전체 23개 중 20개 통과, 3개(iOS 26 전용) 건너뜀.
+  - Gradle: 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 최신 예제를 띄웠다. Android·Desktop 실행 화면(`TopAppBar`의 오른쪽 버튼)은 확인하지 않았다.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

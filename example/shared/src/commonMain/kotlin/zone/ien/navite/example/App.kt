@@ -62,6 +62,8 @@ fun App() {
     // 미니 플레이어 상태. 액세서리 밖(앱)에 둔다.
     var track by rememberSaveable { mutableIntStateOf(0) }
     var playing by rememberSaveable { mutableStateOf(false) }
+    // Home 내비게이션 바 오른쪽 버튼으로 미니 플레이어를 끄고 켠다.
+    var showsMiniPlayer by rememberSaveable { mutableStateOf(true) }
     val miniPlayer: @Composable (NativeAccessoryPlacement) -> Unit = { placement ->
         MiniPlayer(
             placement = placement,
@@ -95,11 +97,17 @@ fun App() {
             // iOS 26 이상: 아래로 스크롤하면 탭 바가 줄어들고, 미니 플레이어가 탭 바 위에 붙는다.
             // 그 아래에서는 무시된다(iOS 18은 Settings 화면에 대체 UI를 그린다).
             tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
-            bottomAccessory = miniPlayer,
+            // null이면 액세서리를 뗀다. 끄면 탭 바가 탭 내용 폭으로 줄어든다(검색 탭과 떨어진 모양).
+            bottomAccessory = miniPlayer.takeIf { showsMiniPlayer },
             entryProvider = entryProvider {
                 // 추가: UIKit이 push 전에 제목을 알 수 있도록 엔트리에 metadata를 선언한다.
                 entry<HomeRoute>(metadata = nativeScreen(title = "Home", largeTitle = true)) {
-                    HomeScreen(onOpenDetail = openDetail, onRefreshCompleted = { pendingUpdates++ })
+                    HomeScreen(
+                        onOpenDetail = openDetail,
+                        onRefreshCompleted = { pendingUpdates++ },
+                        showsMiniPlayer = showsMiniPlayer,
+                        onToggleMiniPlayer = { showsMiniPlayer = !showsMiniPlayer },
+                    )
                 }
                 entry<SettingsRoute>(metadata = nativeScreen(title = "Settings", largeTitle = true)) {
                     SettingsScreen(
@@ -109,7 +117,11 @@ fun App() {
                         onOpenPreview = { settings.add(DetailRoute(id = 42, preview = true)) },
                         onOpenNote = { settings.add(NoteRoute) },
                         onOpenWelcome = { settings.add(WelcomeRoute) },
-                        miniPlayer = { miniPlayer(NativeAccessoryPlacement.Expanded) },
+                        miniPlayer = if (showsMiniPlayer) {
+                            { miniPlayer(NativeAccessoryPlacement.Expanded) }
+                        } else {
+                            null
+                        },
                     )
                 }
                 // 모달: 시트와 전체 화면 커버. 뒤에 push한 엔트리는 같은 모달 안에 쌓인다.
@@ -178,6 +190,12 @@ fun App() {
                             },
                             navigationIcon = {
                                 if (canGoBack && !sheetOnTop) TextButton(onClick = onBack) { Text(text = "Back") }
+                            },
+                            // 화면이 선언한 오른쪽 버튼. iOS에서는 내비게이션 바의 버튼이 된다.
+                            actions = {
+                                trailing.forEach { button ->
+                                    TextButton(onClick = button.onClick, enabled = button.enabled) { Text(text = button.title) }
+                                }
                             },
                         )
                         search?.let { field ->

@@ -149,6 +149,48 @@ final class NavigationUITests: ExampleAppTestCase {
         XCTAssertFalse(removeNote.exists, "다른 상세에는 툴바가 없음")
     }
 
+    func testTheHomeBarButtonTurnsTheMiniPlayerOffAndOn() {
+        launch()
+        let homeTab = app.tabBars.buttons["Home"]
+        let isIOS26 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26
+        let width = app.windows.firstMatch.frame.width
+
+        let turnOff = app.navigationBars.buttons["미니 플레이어 끄기"]
+        XCTAssertTrue(turnOff.waitForExistence(timeout: 5), "Home 오른쪽 버튼")
+        if isIOS26 {
+            XCTAssertTrue(element("재생").waitForExistence(timeout: 3), "처음에는 미니 플레이어가 있음")
+            log("CHECK start: home tab \(homeTab.frame)")
+            XCTAssertGreaterThan(homeTab.frame.width, width * 0.3, "탭 묶음이 미니 플레이어 폭으로 늘어남")
+        }
+        turnOff.tap()
+        XCTAssertTrue(app.navigationBars.buttons["미니 플레이어 켜기"].waitForExistence(timeout: 3), "끄면 켜기 버튼")
+        XCTAssertTrue(waitUntil(element("재생"), "exists == false"), "끄면 미니 플레이어가 바로 빠짐")
+        if isIOS26 {
+            pause(1)
+            log("CHECK off: home tab \(homeTab.frame)")
+            XCTAssertLessThan(homeTab.frame.width, width * 0.3, "미니 플레이어가 없으면 탭 묶음이 탭 내용 폭으로 줄어듦")
+        }
+        app.tabBars.buttons["Settings"].tap()
+        expectText("미리보기 열기", "Settings 화면")
+        pause(1)
+        XCTAssertFalse(element("재생").exists, "Settings에도 미니 플레이어 없음(iOS 18은 대체 UI)")
+
+        homeTab.tap()
+        let turnOn = app.navigationBars.buttons["미니 플레이어 켜기"]
+        XCTAssertTrue(turnOn.waitForExistence(timeout: 5), "꺼져 있으면 켜기 버튼")
+        turnOn.tap()
+        XCTAssertTrue(app.navigationBars.buttons["미니 플레이어 끄기"].waitForExistence(timeout: 3), "켜면 끄기 버튼")
+        if isIOS26 {
+            XCTAssertTrue(element("재생").waitForExistence(timeout: 3), "켜면 미니 플레이어가 바로 붙음")
+            pause(1)
+            log("CHECK on: home tab \(homeTab.frame)")
+            XCTAssertGreaterThan(homeTab.frame.width, width * 0.3, "탭 묶음이 다시 늘어남")
+        }
+        app.tabBars.buttons["Settings"].tap()
+        expectText("미리보기 열기", "Settings 화면")
+        XCTAssertTrue(element("재생").waitForExistence(timeout: 3), "Settings에서도 미니 플레이어가 보임")
+    }
+
     private func waitUntil(_ element: XCUIElement, _ format: String, timeout: TimeInterval = 5) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
         return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
