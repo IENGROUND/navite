@@ -867,6 +867,8 @@ fun EditorBar(
 
 `leading`과 `trailing`은 왼쪽에서 오른쪽 순서이며 네이티브 뒤로 버튼은 유지됩니다. 위 예제는 Save를 마지막에 두어 오른쪽 끝에 표시합니다. `toolbar`는 해당 화면이 맨 위일 때만 표시됩니다. iOS 26 이상의 `NativeTabs`에서는 떠 있는 탭 바가 툴바를 가리고, 탭 바를 숨긴 화면에서는 하단 액세서리가 툴바를 가립니다. 그래서 툴바가 있는 화면은 `nativeScreen(hidesTabBar = true, hidesBottomAccessory = true)`로 탭 바와 액세서리를 숨깁니다. 예제의 Row 5 상세가 이렇게 구성되어 있습니다. 동적 제목은 `NativeBarItems(title = ...)`로 덮어쓸 수 있지만, push 전환 시작부터 필요한 고정 제목은 `nativeScreen(title = ...)`에 둡니다.
 
+`NativeBarItems(toolbar = actions, toolbarSharesBackground = true)`로 iOS 26 이상에서 일반 툴바 버튼을 하나의 Liquid Glass 배경에 묶을 수 있습니다. 버튼 간격을 유지하며 기본값은 분리형입니다. Row 5 상세의 **하단 툴바 배경**에서 **붙이기**와 **분리하기**를 바로 바꿀 수 있습니다.
+
 <a id="bar-button-options"></a>
 
 #### 바 버튼: NativeBarButton

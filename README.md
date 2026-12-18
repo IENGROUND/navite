@@ -867,6 +867,8 @@ fun EditorBar(
 
 `leading` and `trailing` are ordered left to right and keep the native back button. The example puts Save last so it appears at the right edge. The `toolbar` appears only while this screen is on top. In `NativeTabs` on iOS 26 and later, the floating tab bar covers the toolbar, and on a screen that hides the tab bar the bottom accessory does; hide both on such a screen with `nativeScreen(hidesTabBar = true, hidesBottomAccessory = true)`, as the Row 5 detail in the example does. Override a dynamic title with `NativeBarItems(title = ...)`; declare static titles needed at the start of a push in `nativeScreen(title = ...)`.
 
+Use `NativeBarItems(toolbar = actions, toolbarSharesBackground = true)` to give standard toolbar buttons a shared Liquid Glass background on iOS 26 and later while keeping their spacing. Separate backgrounds remain the default. Use the toolbar background control in the Row 5 detail to switch between shared and separate backgrounds.
+
 <a id="bar-button-options"></a>
 
 #### Bar buttons: NativeBarButton

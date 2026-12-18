@@ -121,6 +121,35 @@ final class NavigationUITests: ExampleAppTestCase {
     }
 
     /// 탭 안 상세 화면의 툴바: 탭 바와 미니 플레이어를 숨긴 자리에 놓이고, 상태를 따르며, 스와이프 취소에는 남고 pop하면 숨겨진다.
+    func testDetailToolbarBackgroundCanBeChangedInPlace() {
+        launch()
+        tap(toolbarRow)
+        expectText("Selected item: 5", "툴바가 있는 상세")
+        let joined = element("붙이기")
+        let separate = element("분리하기")
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 else {
+            XCTAssertFalse(joined.exists)
+            XCTAssertFalse(separate.exists)
+            return
+        }
+
+        expectText("하단 툴바 배경", "툴바 배경 선택")
+        tap("메모 추가")
+        XCTAssertTrue(waitUntil(joined, "selected == true"))
+        pause(1)
+        tap("분리하기")
+        XCTAssertTrue(waitUntil(separate, "selected == true"))
+        log("툴바 배경 분리")
+        pause(1)
+        app.toolbars.buttons["메모 빼기"].tap()
+        expectText("메모 수 0개", "분리된 툴바 버튼 동작")
+
+        tap("붙이기")
+        XCTAssertTrue(waitUntil(joined, "selected == true"))
+        log("툴바 배경 연결")
+        pause(1)
+    }
+
     func testDetailToolbarFollowsTheScreenAndHidesOnPop() {
         launch()
         let homeTab = app.tabBars.buttons["Home"]

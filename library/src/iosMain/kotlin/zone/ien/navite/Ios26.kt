@@ -122,6 +122,11 @@ internal fun UIBarButtonItem.hideSharedBackgroundIfAvailable() {
     if (isIos26) hidesSharedBackground = true
 }
 
+/** Connects the toolbar's glass background across this flexible space (iOS 26+). */
+internal fun UIBarButtonItem.showSharedBackgroundIfAvailable() {
+    if (isIos26) hidesSharedBackground = false
+}
+
 /** iOS 26 and later (ignored below): when the tab bar minimizes as the content scrolls. */
 internal fun UITabBarController.setMinimizeBehaviorIfAvailable(behavior: NativeTabBarMinimizeBehavior) {
     if (!isIos26) return

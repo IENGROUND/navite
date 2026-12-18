@@ -528,6 +528,7 @@ NativeBarItems(
 - **주요 액션**: `NativeBarButton.isPrimary`는 iOS 18.2부터 지원하는 `UIBarButtonItemStyleDone`으로 전달한다. 최신 UIKit에서는 시스템의 prominent 스타일이 된다. 오른쪽 일반 액션과는 fixed-space 아이템으로 간격을 둔다.
 - **툴바**
   - `toolbar`는 화면의 `toolbarItems`가 된다. 버튼 사이에는 flexible space를 넣는다.
+  - `toolbarSharesBackground = true`이면 iOS 26 이상에서 버튼 사이 flexible space의 `hidesSharedBackground`를 끈다. 버튼 간격을 유지하며 일반 버튼의 Liquid Glass 배경을 연결한다.
   - 툴바는 navigation controller 하나에 하나뿐이다. 그래서 나타나는 화면(`viewWillAppear`)이 자기 항목 유무에 따라 보이거나 숨긴다. 스와이프를 취소해 원래 화면이 다시 나타날 때도 같다.
   - iOS 26 이상의 툴바는 화면 아래에 떠 있는 glass 버튼이다. UIKit은 이 툴바를 `UINavigationController.toolbar` 밖의 별도 뷰로 그리고, `toolbar` 객체는 창에 붙이지 않는다(27.3 실측: `toolbar.window`가 nil이고 frame은 화면 전체).
     - 탭 바가 보이는 화면에서는 떠 있는 탭 바가 툴바 자리를 덮는다. 툴바 버튼이 탭 바 영역 안에 놓이고, 그 위치의 터치는 탭 바가 받는다. 순수 UIKit 대조군(27.3)도 같았다. iOS 18은 툴바를 탭 바 위에 놓는다.
@@ -928,6 +929,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-18 | 화면 콘텐츠 여백의 키보드 부분은 CMP의 `ime` 여백(키보드와 함께 애니메이션되는 값)을 같은 프레임에 읽는다. 스크롤 뷰의 `contentInset`(스크롤 범위)은 지금처럼 키보드의 최종 위치를 바로 쓴다(6.5장 소프트웨어 키보드). | 콘텐츠 아래에 고정한 입력창(채팅)이 키보드보다 먼저 한 프레임에 올라갔다(27.3 녹화: 입력창 294pt 점프, 키보드 약 330ms). CMP의 `OffsetToFocusedRect`는 같은 `ime` 값을 보고 포커스된 필드가 가려질 때 화면을 민다. 같은 값을 같은 프레임에 쓰면 입력창이 가려지는 프레임이 없어 이동이 겹치지 않는다. 검토한 대안: Navite가 키보드 알림의 curve로 직접 애니메이션하는 방식(더미 뷰와 display link, CMP와 같은 기법)은 CMP 값과 샘플링 시점이 달라 한 프레임쯤 어긋날 수 있고, 그 프레임에 CMP가 화면을 밀어 흔들린다. 스크롤 범위까지 `ime`를 따르게 하는 방식은 범위가 매 프레임 바뀌는데, 검증된 기존 경로(`SearchUITests`)를 바꿀 이유가 없다. |
 | 2026-12-18 | 역방향 목록에서는 키보드 inset이 바뀌어도 아래에서의 거리를 유지한다. 키보드 inset은 `ScrollProxy.setBottomContentInset`으로만 바꾸고, 그사이 UIKit이 당긴 offset은 Compose로 보내지 않는다. 일반 목록은 그대로 따라간다. | UIKit은 inset이 줄면 setter 안에서 범위를 넘은 offset을 당기고, 새 adjusted inset은 그 뒤에 알린다(27.3 로그). proxy는 이 이동을 예전 최대 offset으로 계산해 Compose에 보냈고, 키보드를 내리면 채팅 목록이 키보드 높이만큼 밀려 최신 메시지가 입력창 아래로 사라졌다. 이 변경 전부터 있던 문제다(같은 테스트가 변경 전 라이브러리에서도 실패). 일반 목록은 끝에서 UIKit 콘텐츠처럼 내려오는 것이 맞으므로 바꾸지 않는다(`ScrollProxyTest`). 검토한 대안: 모든 목록에서 이동을 무시하면 일반 목록의 Compose 위치와 네이티브 offset이 어긋난다. |
 | 2026-12-18 | 화면 하단에 도킹된 키보드만 네이티브 스크롤 범위와 Compose 콘텐츠 하단 여백에 반영한다. | UIKit 가이드는 플로팅 키보드를 따라가지 않는다. 플로팅 키보드의 윗변부터 화면 끝까지를 하단 여백으로 쓰면 목록과 입력창 사이가 벌어진다. |
+| 2026-12-18 | `NativeBarItems`에서 `toolbarSharesBackground`를 선택할 수 있다. | 버튼 간격과 기존 호출부의 분리형 배치를 유지하면서, 필요한 화면에서 UIKit의 배경 공유를 사용할 수 있다. |
 
 ## 9. Git과 배포
 
