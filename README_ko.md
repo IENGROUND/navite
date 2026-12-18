@@ -30,6 +30,7 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
   - [탭 바 최소화와 액세서리](#tab-bar-accessory)
   - [내비게이션과 탭 강조색](#navigation-tint)
   - [모달: 시트와 전체 화면 커버](#modals)
+  - [키보드 위에 붙는 입력창(채팅)](#bottom-input)
   - [메뉴 아이템과 바 버튼](#bars)
   - [메뉴 항목 속성](#menu-items)
 - [호환성과 한계](#compatibility)
@@ -751,6 +752,52 @@ Scaffold(bottomBar = { FixedActions() }) { padding ->
 ```
 
 중첩된 `NativeScrollContent`에서는 안쪽 콘텐츠가 바운스를 소유하므로 바깥 프레임이나 고정 버튼까지 함께 움직이지 않습니다. 이 래퍼는 자동으로 삽입되지 않으며 스크롤 state·`userScrollEnabled`·콘텐츠 여백 연결을 대신하지 않습니다. iOS 외 플랫폼에서는 일반 `Box`로 동작합니다.
+
+<a id="bottom-input"></a>
+
+#### 키보드 위에 붙는 입력창(채팅)
+
+메시지 입력창처럼 화면 아래에 붙어 키보드를 따라 움직이는 바는 `NativeBottomBar`로 선언합니다. iOS에서는 UIKit 바에 그려집니다.
+
+- **배경:** iOS 26 이상에서는 Liquid Glass, 그 아래 버전에서는 시스템 바 재질입니다. 콘텐츠는 바 뒤까지 그려져 배경 너머로 비칩니다.
+- **키보드:** UIKit이 바를 키보드와 함께 옮깁니다. 목록을 키보드까지 끌어내리면 키보드가 손가락을 따라 내려가며 닫힙니다.
+
+네이티브 툴바(`NativeBarButton`만 들어감)와 탭 바의 `bottomAccessory`(키보드를 따르지 않음)는 입력창으로 쓸 수 없습니다. 아래 `ChatComposer`와 `MessageBubble`은 앱의 Composable입니다.
+
+```kotlin
+entry<ChatRoute>(metadata = nativeScreen(title = "채팅", hidesTabBar = true, hidesBottomAccessory = true)) {
+    ChatScreen()
+}
+
+@Composable
+fun ChatScreen() {
+    val state = rememberLazyListState()
+    val scroll = rememberNativeScroll(state)
+    val native = isNativeBottomBarAvailable
+    Column(Modifier.fillMaxSize()) {
+        NativeScrollContent(Modifier.weight(1f)) {
+            LazyColumn(
+                state = state,
+                reverseLayout = true, // index 0 = 최신 메시지, 맨 아래
+                userScrollEnabled = scroll.userScrollEnabled,
+                // iOS: 네이티브 여백 아래쪽에 입력창 높이가 들어 있다.
+                contentPadding = if (native) scroll.contentPadding else PaddingValues(),
+            ) { items(messages) { MessageBubble(it) } }
+        }
+        if (!native) ChatComposer(Modifier.navigationBarsPadding().imePadding())
+    }
+    NativeBottomBar { ChatComposer() } // 배경 없이 그린다.
+}
+```
+
+- 입력창에는 배경을 칠하지 않습니다. iOS에서는 바의 배경 위에 그려지기 때문입니다. 텍스트 필드도 컨테이너 색을 투명하게 둡니다.
+- 바의 내용은 화면과 별도인 composition에서 실행됩니다.
+  - 선언한 곳의 테마와 CompositionLocal, 엔트리의 ViewModel, lifecycle, `rememberSaveable` 상태, 뒤로가기 핸들러는 그대로 이어받습니다.
+  - 포커스는 바가 따로 가집니다. 화면에서 `LocalFocusManager.current.clearFocus()`를 부르면 바의 입력도 끝나고 키보드가 내려갑니다.
+- 화면의 네이티브 여백(`rememberNativeScroll`, `nativeContentPadding()`)에는 바 높이가 들어 있습니다. 그래서 목록의 마지막 항목이 바 위에서 멈춥니다. 역방향 목록은 키보드가 오르내려도 최신 메시지를 바 위에 유지합니다.
+- 이 화면에서는 탭 바와 하단 액세서리를 숨기는 것이 좋습니다. 숨기지 않으면 키보드가 없을 때 바가 그 위에 놓입니다.
+- `NativeBottomBar`는 화면당 하나만 선언합니다. iOS가 아닌 플랫폼(`isNativeBottomBarAvailable == false`)에서는 아무것도 그리지 않으므로 앱이 입력창을 직접 둡니다.
+- 예제의 Settings 탭에서 이 화면을 열 수 있습니다([Chat.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Chat.kt)).
 
 <a id="바-버튼-메뉴-툴바"></a>
 <a id="검색"></a>

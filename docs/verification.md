@@ -58,13 +58,18 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - `xcodebuild.log`: 테스트 결과와 `[HARNESS]` 단계 표시
   - `app.log`: 앱의 시스템 로그
   - `shots/`: 약 1초 간격 스크린샷
-- 현재 테스트 목록(2026-12-17 기준, 총 25개)
-  - `NavigationUITests`(10개): push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), Home 오른쪽 바 버튼으로 미니 플레이어 끄기·켜기(탭 묶음 폭과 Settings의 미니 플레이어), Home 오른쪽 바 버튼으로 검색 탭 연결·분리(iOS 27 이상), 미리보기의 내비게이션 바 숨김·복원
+- 현재 테스트 목록(2026-12-18 기준, 총 31개)
+  - `NavigationUITests`(11개): MY 탭(원본 색상 아이콘) 선택·해제, push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), Home 오른쪽 바 버튼으로 미니 플레이어 끄기·켜기(탭 묶음 폭과 Settings의 미니 플레이어), Home 오른쪽 바 버튼으로 검색 탭 연결·분리(iOS 27 이상), 미리보기의 내비게이션 바 숨김·복원
   - `ScrollUITests`(3개): 당겨서 새로고침과 배지, 탭 전환 후 스크롤 위치 유지, 가로 화면
   - `SearchTabUITests`(1개): 검색 탭에서 입력, 걸러진 결과 push, 뒤로가기 후 검색어 유지
   - `ModalUITests`(6개): 시트 스와이프 닫기(pop과 상태 초기화)와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 뒤로가기 가드와 시트 안 키보드, 시트 안 툴바(상태를 따르는 활성 여부, 버튼 동작, push한 화면에서 숨김과 돌아왔을 때 표시), 전체 화면 커버(스와이프로 닫히지 않음, 커버 안 push와 FAB, 닫기 버튼)
   - `TabBarUITests`(5개): 아래로 스크롤할 때 탭 바 최소화와 인라인 액세서리, 전체 화면 커버 아래 액세서리 상태 유지, 탭 바를 숨긴 화면의 액세서리와 FAB 위치, iOS 26 미만 Settings 화면의 대체 플레이어, 검색 탭 연결·분리 반복과 연타 뒤 앱 유지(iOS 27 이상, iPhone Duo 회귀)
+  - `ChatUITests`(5개): 탭 바를 숨긴 채팅 화면의 `NativeBottomBar` 입력창. 키보드 위에 붙고 내비게이션 바는 움직이지 않음과 목록을 눌러 키보드를 내린 뒤 위치 복귀, 목록을 키보드까지 끌어내려 닫기, 키보드가 있을 때 목록 양 끝까지 스크롤, 여러 줄 입력에 바가 커지고 보낸 뒤 원래 높이, 보낸 메시지가 입력창 위에 보임
   - Compose 텍스트 필드는 XCUITest의 `textFields`로 드러나지 않고, 입력한 값도 식별자로 찾을 수 없다. 좌표로 눌러 `app.typeText`로 입력하고 결과는 화면의 다른 반응으로 확인한다.
+  - XCUITest의 키보드 요소(`app.keyboards`) 영역에는 위쪽 추천 단어 줄이 빠져 있다(27.3에서 44pt, 18.5에서 약 45pt). 키보드 위에 붙은 요소는 이 영역의 위쪽 끝보다 그만큼 위에 있다.
+  - `run.sh`는 시뮬레이터의 `AutomaticMinimizationEnabled`를 끈다. 켜져 있으면 `typeText`가 하드웨어 키보드 입력으로 취급돼 소프트웨어 키보드가 최소화된다.
+  - `typeText`는 하드웨어 키 입력으로 전달돼, 이 설정을 꺼도 입력 뒤 소프트웨어 키보드가 내려갈 때가 있다. 입력 뒤의 위치는 키보드가 아니라 보내기 버튼을 기준으로 확인한다.
+  - `NativeBottomBar`의 버튼은 별도 Compose 뷰에 있다. Compose Multiplatform은 접근성 좌표를 semantics가 바뀔 때만 다시 계산하므로, 바가 UIKit 레이아웃으로 움직이면 라이브러리가 semantics를 바꿔 좌표를 갱신한다(architecture 6.5장). 갱신이 없으면 XCUITest가 버튼을 이전 자리에서 찾아 `isHittable`이 false가 된다.
 - 아래 검증 기록은 당시의 기능 데모 예제를 기준으로 한다. 최소 예제에는 앱 내부 추적 로그를 넣지 않는다.
 - 2026-11-13 루트 전환을 추가한 뒤 13개를 실행했다.
   - iOS 18.5: 13개 모두 통과했다.
@@ -220,6 +225,35 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - 이번 변경 전부터 있는 문제: 스와이프를 취소한 뒤 다시 스와이프로 Home에 돌아가면 Home의 큰 제목이 접혀 있다. `dev`(34cafe3)와 이번 변경 전 커밋(2bb0231)의 예제도 같았다(27.3). 고치지 않았다.
   - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 최신 예제를 띄웠다.
   - 확인하지 않은 것: iOS 26.x, iPad(상단 탭 바 경로는 바꾸지 않음), 가로 화면의 push·pop, 18.5의 스와이프 취소 녹화.
+- 2026-12-18 채팅처럼 화면 아래에 입력창을 둔 화면의 키보드 연동을 고쳤다(architecture 2장 `:example:shared`, 6.5장 **소프트웨어 키보드**, 7장 2026-12-18). 예제 Settings에 채팅 화면(`Chat.kt`, 탭 바와 미니 플레이어 숨김)을 추가했다. iOS 26 이상 검증은 27.x로만 했다.
+  - 측정(XCUITest 녹화 영상, 프레임마다 입력창 위치 추적, 27.3): 고치기 전에는 키보드가 약 330ms 동안 올라오는 사이 입력창이 첫 프레임에 294pt를 한 번에 올라갔다. 내릴 때는 120ms 멈춰 있다가 한 번에 내려왔다. 고친 뒤에는 올릴 때 키보드 곡선을 따라가고(시작에서 1~2프레임 앞섬), 내릴 때는 약 65ms 늦게 출발한 뒤 따라간다.
+  - 입력창에 포커스가 갈 때 내비게이션 바 위치가 그대로였다(62pt). Compose Multiplatform의 포커스 이동과 라이브러리 여백이 겹치지 않는다.
+  - 고치기 전부터 있던 문제: 뒤집힌 목록(`reverseLayout = true`)에서 키보드를 내리면 목록이 약 294pt 밀려 최신 메시지가 화면 밖으로 나갔다. 변경을 stash한 예제에서도 같았다. UIKit이 `contentInset` setter 안에서 오프셋을 줄이는데, 라이브러리가 그 변화를 이전 최대 오프셋 기준으로 Compose에 옮겼다. `ScrollProxy.setBottomContentInset`이 바닥까지 거리를 유지하게 고쳤다.
+  - 라이브러리 `iosSimulatorArm64Test` 186개: iOS 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. 새 `ScrollProxyTest` 2개가 뒤집힌 목록의 최신 항목 유지와 끝까지 스크롤한 일반 목록을 확인한다. 뒤집힌 목록 테스트는 이전 inset 처리로 되돌리면 실패했다.
+  - `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`: 각 83개 통과. 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - `run.sh`에 `AutomaticMinimizationEnabled` 끄기를 다시 넣었다. 3f8f5b4에서 빠졌는데, 없으면 `typeText` 뒤 소프트웨어 키보드가 최소화돼 `ChatUITests`의 보내기 탭이 키보드 return 키에 눌렸다.
+  - XCUITest `ChatUITests` 3개: iOS 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 통과했다. 27.3에서 입력창 보내기 버튼은 포커스 전 y 780–828, 포커스 뒤 486–534였고 XCUITest 키보드 영역은 590에서 시작했다(추천 단어 줄 44pt). 키보드를 내리면 보내기 버튼이 780으로, 최신 메시지가 726으로 돌아왔다. 18.5에서 키보드 영역까지 거리는 57pt였다.
+  - XCUITest 전체 29개
+    - iOS 27.3(임시 iPhone 17): 25개 통과, 1개(18.5 전용) 건너뜀, 3개 실패. `NavigationUITests`의 `testDetailToolbarFollowsTheScreenAndHidesOnPop`과 `testTheHomeBarButtonTurnsTheMiniPlayerOffAndOn`은 Home 탭 폭이 화면의 30%보다 넓기를 기대하는데 100.67pt였다. 29cec1d(#14)에서 MY 탭이 생겨 탭이 셋이 되면서 미니 플레이어가 있어도 없어도 폭이 같아졌다. 이번 변경과 관계없고, 테스트는 고치지 않았다. `ScrollUITests.testTabSwitchKeepsScroll`은 Row 12 위치가 857.7pt와 859.3pt로 2026-12-17 기록과 같은 값으로 실패했다. 키보드가 없을 때 바뀐 계산은 이전과 같은 값을 낸다.
+    - iOS 18.5(iPhone 16): 24개 통과, 5개(iOS 26·27 전용) 건너뜀. 실패한 27.3의 두 폭 검사는 iOS 26 이상에서만 실행된다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다.
+  - 확인하지 않은 것: iPad, iOS 26.x, 가로 화면의 채팅 화면, 목록을 끌어내려 키보드를 닫는 동작(제공하지 않음), Android·Desktop·Web의 채팅 화면 실행.
+- 2026-12-18 화면 아래 입력창을 UIKit 바 `NativeBottomBar`로 바꿨다(architecture 6.5장 **화면 아래 입력창**, 7장 2026-12-18). 바로 위 기록의 Compose 콘텐츠 입력창을 대체한다. 바 배경은 iOS 26 이상에서 Liquid Glass, 18.x에서 시스템 바 재질이다. iOS 26 이상 검증은 27.x로만 했다.
+  - 측정(XCUITest 녹화 영상, 프레임마다 보내기 버튼과 키보드 윗변 추적, 27.3): 올릴 때 바가 처음에 최대 20pt 앞섰다가 약 150ms 안에 맞춰졌다. 탭해서 내릴 때는 바로 출발하고 가장 빠른 구간에서 최대 30pt 뒤졌다. 끌어내리는 동안은 1프레임 안쪽 차이로 따라갔다. 이전 방식의 내릴 때 65ms 지연은 없어졌다.
+  - 고친 문제
+    - 바의 호스트를 `frameLayoutGuide`로 고정했을 때 키보드를 올리면 바가 늦었고, 끌어내려 닫은 뒤 294pt 튀었다가 내려왔다. Compose 뷰와 같은 frame으로 고정해 고쳤다(`ScrollProxy.pinnedOverlay`).
+    - 키보드를 내린 뒤 바가 34pt 낮게 섰다. 스크롤 뷰 안 하위 뷰의 안전 영역이 0이라 생긴 문제로, 하단 여백을 화면이 직접 넘기게 고쳤다.
+    - XCUITest가 키보드 위로 올라간 보내기 버튼을 이전 자리(y 774)에서 찾아 누르지 못했다. 바가 움직이면 semantics를 바꿔 접근성 좌표를 갱신하게 고쳤다.
+    - 18.5 라이브러리 테스트(`StackCoordinatorTest`)에서 화면 뷰가 로드되기 전에 키보드 따르기가 바뀌어, 계층이 다른 뷰 사이의 제약을 켜다 `NSGenericException`으로 종료됐다. 설치 뒤에 적용하게 고치고 `BottomBarTest`에 회귀 테스트를 추가했다.
+  - 라이브러리 `iosSimulatorArm64Test` 188개: iOS 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. `BottomBarTest` 2개가 바 위치와 콘텐츠 여백, 선언 위치 값 전달과 별도 포커스, 뷰 로드 전 키보드 따르기를 확인한다.
+  - `jvmTest`, `testAndroidHostTest`, `jsBrowserTest`, `wasmJsBrowserTest`: 각 83개 통과. 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 예제 바이너리(`NaviteExample.debug.dylib`)의 `nm -u`에 `UIGlassEffect`, `UITabAccessory`가 없다.
+  - XCUITest 전체 31개
+    - iOS 27.3(임시 iPhone 17): 실행 중 시뮬레이터가 지워져 24개째(`testTabSwitchKeepsScroll`)에서 멈췄다. 남은 7개는 새 임시 iPhone 17(27.3)에서 이어 실행했다. 합쳐서 28개 통과, 1개(18.5 전용) 건너뜀, 2개 실패. 실패한 둘은 바로 위 기록과 같은 Home 탭 폭 검사(MY 탭 추가 뒤 100.67pt)다. `ChatUITests` 5개가 모두 통과했다.
+    - iOS 18.5(iPhone 16): 26개 통과, 5개(iOS 26·27 전용) 건너뜀.
+  - 화면 확인(테스트 스크린샷): 27.3에서는 키보드 위에 유리 캡슐 바, 18.5에서는 시스템 바 재질의 옅은 캡슐 바가 보였다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다.
+  - 확인하지 않은 것: VoiceOver, iPad, iOS 26.x, 가로 화면, 시트 안 화면, 실제 기기, 바가 커질 때 한 프레임 잘림, 키보드를 띄운 채 push·pop, Android·Desktop·Web의 채팅 화면 실행.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

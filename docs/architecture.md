@@ -64,6 +64,7 @@
   - `App()`이 `rememberNavBackStack`, 탭 선택 상태, `entryProvider`와 기존 `Scaffold`·`NavDisplay`를 직접 선언한다. 별도 내비게이션 상태 홀더를 두지 않는다.
   - 도입 접점은 `NativeTabs`, 엔트리의 `nativeScreen` metadata, `NativeNavigationFrame`의 테마·`NativeScrollContent`, 화면의 스크롤·여백 연결이다. `App.kt`의 `추가:` 주석으로 구분한다.
   - Settings 탭에서 메모 시트(`NoteRoute`, 시트 안에서 `RecipientRoute` push, 작성 중 뒤로가기 가드, 하단 툴바)와 소개 전체 화면 커버(`WelcomeRoute`)를 연다. Android·Desktop은 `Modals.kt`의 `NativeSheetSceneStrategy`로 시트를 바텀시트로 띄운다.
+  - Settings 탭의 채팅 화면(`ChatRoute`, `Chat.kt`)은 역방향 메시지 목록 아래에 입력창을 둔다. 탭 바와 미니 플레이어를 숨긴다. iOS에서는 입력창을 `NativeBottomBar`로 선언한다(6.5장 화면 아래 입력창). 목록을 누르거나 키보드까지 끌어내리면 키보드가 내려간다. Android·Desktop은 목록 아래에 입력창을 직접 두고 `navigationBarsPadding().imePadding()`을 붙인다. `App.kt`의 `NavDisplay`가 Scaffold 여백을 소비한다.
   - Home 탭의 Row 5 상세(`toolbarDetailId`)는 하단 툴바(메모 빼기, 메모 비우기)를 선언하고 탭 바를 숨긴다. 이 화면은 `nativeScreen(hidesBottomAccessory = true)`로 미니 플레이어 액세서리를 빼고(6.7장, 6.12장), Android·Desktop은 `App.kt`의 `Scaffold`가 툴바를 탭 바 위에 그린다.
   - Home 화면의 오른쪽 바 버튼(`NativeBarItems(trailing)`)으로 탭 바 모양을 비교한다. 검색 탭 분리·연결은 `prominentTab`을 2와 `null` 사이에서 바꾼다(iOS 27 이상에서만 모양이 바뀐다). 미니 플레이어 버튼은 미니 플레이어를 끄고 켠다. 앱 상태(`showsMiniPlayer`)로 `bottomAccessory`를 `null`로 넘기거나 되돌리고, iOS 18의 Settings 대체 UI도 함께 따른다. 끄면 탭 묶음이 탭 내용 폭으로 줄어든다(6.12장 **탭 묶음의 폭**). Android·Desktop은 `App.kt`의 `TopAppBar`가 화면의 `trailing`을 텍스트 버튼으로 그린다.
   - 로그인·공유 화면·메뉴·제목 이미지 등 선택 기능의 데모는 포함하지 않는다. 라이브러리 API는 그대로 제공한다.
@@ -312,10 +313,40 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
   - 바텀시트처럼 화면 전체를 덮는 제스처는 아직 확인하지 않았다.
 - 화면당 주 세로 스크롤 하나만 연동한다. 그 안에 중첩된 세로 스크롤은 연동하지 않는다.
 - 소프트웨어 키보드
-  - 키보드가 화면을 가리는 만큼 proxy의 `contentInset.bottom`을 늘린다(`KeyboardInset.kt`). `UITableViewController`가 하는 일이며, 일반 스크롤 뷰는 하지 않는다.
-  - 그러면 `adjustedContentInset`을 통해 Compose 여백도 늘어나, 가려진 내용을 키보드 위로 스크롤할 수 있다(`SearchUITests`).
-  - 화면이 보이는 동안에만 키보드 알림을 받는다.
-  - Compose `TextField`에 포커스가 갈 때 CMP가 하는 자체 이동(`onFocusBehavior`)과 함께 쓸 때의 동작은 아직 확인하지 않았다.
+  - 키보드가 화면을 가리는 만큼 proxy의 `contentInset.bottom`을 늘린다(`KeyboardInset.kt`). `UITableViewController`가 하는 일이며, 일반 스크롤 뷰는 하지 않는다. 그래서 가려진 내용을 키보드 위로 스크롤할 수 있다(`SearchUITests`).
+  - 이 inset은 키보드 알림의 최종 위치를 바로 쓴다. 스크롤 범위에는 이것으로 충분하다.
+  - Compose 콘텐츠 여백의 키보드 부분은 이 inset이 아니라 CMP의 `ime` 여백을 쓴다(2026-12-18). CMP는 키보드 알림의 duration과 curve로 더미 뷰를 애니메이션하고 매 프레임 진행률을 읽으므로, 이 값은 키보드와 함께 움직인다. 그래서 콘텐츠 아래에 고정한 입력창이 키보드를 타고 오르내린다(예제 채팅 화면, `ChatUITests`).
+    - 이전에는 여백이 알림 시점에 최종값으로 바뀌었다. 27.3 녹화에서 입력창은 한 프레임에 294pt 올라갔고, 키보드는 약 330ms에 걸쳐 따라왔다.
+    - 화면이 보이는 동안(`KeyboardInset.start`부터 `stop`까지)만 따른다. 마지막 키보드 변경이 모달에 가려진 동안 왔으면 그 키보드는 모달의 것이므로 따르지 않는다(`KeyboardInset.follows`).
+  - CMP의 포커스 이동(`onFocusBehavior = FocusableAboveKeyboard`, `OffsetToFocusedRect`)과 겹치지 않는다. CMP는 포커스된 필드가 `ime` 여백에 가려질 때만 화면을 민다. 입력창은 같은 프레임의 같은 `ime` 값만큼 올라가 있으므로 가려지지 않는다. 27.3과 18.5에서 내비게이션 바와 목록이 제자리에 있고, 입력창이 키보드(제안 막대 포함) 바로 위에 놓이는 것을 확인했다(`ChatUITests`).
+  - 키보드가 내려갈 때 입력창은 키보드보다 약 65ms 늦게 출발한다. 목록을 눌러 포커스를 놓은 뒤 Compose의 첫 프레임이 늦게 나오기 때문이다. 이 변경 전에도 같은 지점에서 120ms 동안 멈춰 있다가 한 번에 내려갔다(27.3 녹화).
+  - 역방향 목록(채팅)에서는 키보드 inset이 바뀌어도 아래에서의 거리를 유지한다(`ScrollProxy.setBottomContentInset`). UIKit은 inset이 줄면 setter 안에서 범위를 넘은 offset을 당기고, 새 adjusted inset은 그 뒤에 알린다. 이전에는 이 이동이 예전 최대 offset으로 계산되어 Compose로 넘어가, 키보드를 내리면 목록이 키보드 높이(27.3: 294pt)만큼 밀려 최신 메시지가 입력창 아래로 사라졌다. 일반 목록은 UIKit 콘텐츠처럼 이 이동을 따라간다(`ScrollProxyTest`).
+  - 끌어내려 닫기(`keyboardDismissMode = .interactive`)는 `NativeBottomBar`를 선언한 화면에서만 켠다. 다른 화면은 끈다.
+- 화면 아래 입력창(`NativeBottomBar`, 2026-12-18, `BottomBar.kt`)
+  - 화면이 선언한 내용을 UIKit 바에 그린다. 바 배경은 iOS 26 이상에서 Liquid Glass(`UIGlassEffect`, `Ios26.kt`에서 런타임으로 생성), 그 아래에서는 시스템 바 재질(`UIBlurEffect`의 `systemChromeMaterial`)이다. 내용은 배경 위의 투명한 `ComposeUIView`(별도 composition)에 그린다.
+    - Compose는 화면 전체를 Metal 레이어 한 장에 그린다. 자기 아래 화면을 샘플링하는 유리는 화면의 Compose 뷰와 바의 Compose 뷰 사이에 있는 UIKit 뷰여야 한다.
+  - 바는 `keyboardLayoutGuide`(`usesBottomSafeArea = false`) 위, 그리고 키보드가 없을 때의 화면 하단 여백(홈 인디케이터, 탭 바, 툴바) 위 중 낮은 자리에 둔다. UIKit이 키보드와 함께 옮기므로 끌어내려 닫는 동안에도 손가락을 따라간다.
+  - 바는 proxy 스크롤 뷰 안에 있다. 스크롤 뷰는 안전 영역을 콘텐츠 inset으로 가져가므로 하위 뷰의 안전 영역은 0이다. 27.3에서 `keyboardLayoutGuide`는 처음에는 홈 인디케이터(34pt)를 반영했지만, 키보드를 한 번 내린 뒤에는 화면 끝을 썼다. 그래서 하단·좌우 여백은 화면이 계산해 넘긴다(`ScreenBottomBar.setInsets`).
+  - 바의 호스트 뷰는 Compose 뷰와 같은 곳에서 같은 frame으로 viewport에 고정한다(`ScrollProxy.pinnedOverlay`).
+    - 키보드 알림 안에서 바꾼 inset은 offset 변화를 키보드 애니메이션으로 움직인다.
+    - `frameLayoutGuide` 제약으로 고정했을 때는 호스트만 다음 레이아웃에서 애니메이션 없이 옮겨졌다. 그래서 키보드를 올릴 때 바가 늦었고, 끌어내려 닫은 뒤에는 키보드 높이(294pt)만큼 튀었다가 내려왔다(27.3 녹화).
+  - 화면 콘텐츠 여백과 스크롤 범위에 바 높이를 더한다. 콘텐츠는 바 뒤까지 그려지고 유리 너머로 보인다.
+  - 바 composition의 CompositionLocal은 세 겹으로 준다.
+    1. 선언 위치의 값 전체(테마 등)
+    2. 바 뷰 자신의 플랫폼 값(포커스, 텍스트 입력, 창)
+    3. 엔트리의 ViewModel 저장소, lifecycle, saveable 레지스트리, 뒤로가기 dispatcher
+    - 2를 빼고 화면 값을 그대로 쓰면 텍스트 필드가 화면 composition의 텍스트 입력에 연결된다.
+  - 포커스는 바 composition의 것이다. 화면의 `LocalFocusManager.clearFocus()`는 바의 입력도 끝낸다(`endEditing`). CMP는 텍스트 입력 뷰가 resign될 때 포커스를 놓는다.
+  - 모달이 화면을 가린 동안 온 키보드는 따르지 않는다. `KeyboardInset.follows`가 키보드 제약을 끈다.
+    - 이 값은 화면 뷰가 로드되기 전에도 바뀐다. 바의 뷰가 한 계층에 들어간 뒤(`install`)에 제약을 켠다. 먼저 켜면 UIKit이 `NSGenericException`으로 종료한다(18.5 `StackCoordinatorTest`).
+  - 내용 높이는 바 composition이 잰다(`onSizeChanged`). 줄이 늘면 다음 프레임에 바가 커진다.
+  - 접근성 좌표: Compose Multiplatform은 접근성 요소의 frame을 semantics 동기화 때 창 좌표로 계산해 둔다. 바가 키보드를 따라 UIKit 레이아웃으로 움직이면 Compose 쪽 변화가 없어 좌표가 이전 자리에 남는다(27.3에서 보내기 버튼이 실제 y 480인데 774로 보고돼 XCUITest가 누르지 못했다).
+    - 호스트 뷰의 `layoutSubviews`에서 바의 창 y가 바뀌면 상태 값을 올리고, 바 내용의 semantics 속성(`NaviteBottomBarWindowPosition`)이 그 값을 읽어 Compose가 접근성 트리를 다시 동기화하게 한다.
+  - 측정(27.3 녹화, 보내기 버튼과 키보드 윗변)
+    - 올릴 때: 처음에 바가 최대 20pt 앞섰다가 약 150ms 안에 맞춰진다.
+    - 탭해서 내릴 때: 바로 출발하고, 가장 빠른 구간에서 최대 30pt 뒤진다.
+    - 끌어내리는 동안: 1프레임 안쪽 차이로 따라간다.
+  - 확인하지 않은 것: VoiceOver, iPad, 가로 화면, 시트 안 화면, 바의 내용이 커질 때 한 프레임 잘림, 키보드가 있는 채로 push·pop.
 - 상태 연결은 `LazyListState`, `LazyGridState`, `LazyStaggeredGridState`, `ScrollState`를 지원한다.
   - `ScrollState`는 Detail 화면에서 실제 터치로 확인했다(`GestureUITests`).
   - 그리드 두 종류는 Gallery 탭에서 실제 터치로 확인했다(`GridUITests`). 드래그하는 동안 큰 타이틀이 연속으로 접히고(106 → 86pt), 플링, 끝 바운스, 상태 바 탭, 타일 탭 후 Detail에서 돌아오기가 동작한다.
@@ -891,6 +922,9 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-17 | 전환 중에 바 버튼(`leading`, `trailing`, 왼쪽 라벨)이 바뀌어 적용을 미룰 때도 툴바는 바로 적용한다(6.7장). | 툴바 선언은 push가 시작된 뒤에 등록되는데, 같은 화면의 바 버튼이 바뀌어 전체 적용이 전환 끝으로 미뤄졌다. 그래서 예제 Row 5에서 툴바가 push가 끝난 뒤에 나타나고 FAB가 약 48pt 튀었다(27.3 녹화 프레임). 툴바는 navigation controller의 것이지만 push 중에 보이면 UIKit이 들어오는 화면과 함께 옮긴다(27.3 iosTest: 바 버튼이 기다리는 동안 툴바가 보이고 화면의 안전 영역이 창보다 크다). 바 버튼을 미루는 기존 동작은 그대로 둔다. |
 | 2026-12-17 | 강조 탭(`prominentTab`) 변경은 보이는 탭 바를 잠깐 숨긴 채 애니메이션 없이 적용한다(6.10장 **강조 탭 변경**). | iPhone Duo 바깥 화면(27.3)에서 강조 탭을 다시 바꾸면 UIKit이 "View has already been loaned out"으로 앱을 종료했다. 순수 UIKit 대조군도 같았고, 애니메이션 끄기와 같은 탭 다시 설정은 효과가 없었으며, 숨긴 상태에서 바꾸면 나지 않았다. 문제가 나는 배치를 미리 알 수 없어 모든 기기에 적용한다. 비용: iPhone에서도 강조 탭이 바뀔 때 애니메이션이 없다. 검토한 대안: 예제에서 토글을 빼는 방식은 앱이 런타임에 `prominentTab`을 바꾸면 같은 크래시가 나므로 라이브러리에서 막는다. |
 | 2026-12-17 | 하단 탭 바는 push·pop에서 순수 UIKit `hidesBottomBarWhenPushed`와 같은 모양으로 전환한다(6.1장, 6.12장 **push와 pop**). iOS 26 이상은 나타나는 화면의 `viewWillAppear`에서 전환의 alongside 애니메이션으로 `setTabBarHidden(_, animated: true)`를 부르고, 전환용 탭 바와 안전 영역 예약을 쓰지 않는다. iOS 26 미만은 push에서도 나가는 화면에 전환용 탭 바를 붙인다. 스와이프를 취소하면 완료 콜백에서 탭 바를 애니메이션 없이 다시 숨긴다. 이 결정은 2026-12-16의 미리보기용 `UITabBarController`(`TabBarPreview.kt` 삭제)와 2026-12-17의 "액세서리가 있으면 pop이 끝난 뒤 탭 바를 보인다"를 대체한다. | push에서 탭 바가 한 프레임에 사라지고, 27.3에서는 액세서리가 첫 프레임에 바닥으로 점프했다(사용자 보고). 순수 UIKit 대조군(27.3, 18.5 녹화와 presentation layer 측정): 27.3은 아이콘이 첫 프레임에 사라지고 빈 glass가 전환 곡선을 따라 페이드되며 액세서리가 전환을 따라 내려간다. pop은 반대로 올라간다. 18.5는 탭 바가 나가는 화면과 함께 밀려 나간다. "UIKit은 전환이 끝날 때까지 액세서리를 옮기지 않는다"는 이전 결론은 Navite가 다음 main queue 턴에 등록해서 생긴 결과였다. 같은 시점에 등록하면 27.3에서 순수 UIKit과 프레임 단위로 같았다. 다음 턴에 등록하면 27.3은 끝에서 점프했고, 18.5는 등록되지 않았다. 두 화면의 안전 영역은 UIKit이 전환 중 그대로 둔다(27.3: 139pt). 그래서 다음 턴으로 미루던 원래 이유(나가는 화면의 큰 제목이 먼저 접힘, 2026-11-18)가 생기지 않는다(`sharedPushHidesTabBarAndKeepsOutgoingScreenInsets`). 검토한 대안: 18.5에서 alongside 애니메이션으로 숨기면 탭 바가 아래로 미끄러져 UIKit 모양과 다르다. alongside 안에서 `animated: false`로 보여도 27.3은 페이드한다. 그래서 pop의 탭 바는 순수 UIKit처럼 처음부터 다 보이지 않고 페이드인된다. 스와이프 pop에서는 탭 바와 액세서리가 손가락을 따라간다(27.3 대조군과 예제). 취소한 뒤 애니메이션으로 다시 숨기면 UIKit이 남긴 탭 바 상태 때문에 탭 바와 액세서리가 한 프레임 다 보였다가 내려갔다(대조군: 투명도 1, 액세서리 735pt). 애니메이션 없이 숨기면 나지 않았다. |
+| 2026-12-18 | 화면 아래 입력창은 UIKit 바(`NativeBottomBar`)로 그린다. 배경은 유리(iOS 26 이상)이고, 위치는 `keyboardLayoutGuide`를 따르며, 내용은 별도 `ComposeUIView`에 그린다(6.5장 화면 아래 입력창). | Liquid Glass는 Compose로 그릴 수 없다. UIKit이 키보드와 함께 옮기므로 끌어내려 닫기도 따라간다. 검토한 대안: Compose 콘텐츠 안 입력창과 CMP `ime` 여백(바로 아래 행, 유리를 쓸 수 없고 내릴 때 65ms 늦음). 탭 바 액세서리(높이 48pt 고정, 키보드를 따르지 않음, 탭 공통). 툴바(`UIBarButtonItem`만 넣을 수 있음). `inputAccessoryView`(첫 응답자가 CMP 내부 텍스트 입력 뷰라 붙일 수 없음). 화면 composition 안의 `UIKitView` 오버레이(Compose 레이아웃이 위치를 정하므로 키보드 추적이 다시 CMP `ime`에 묶임). |
+| 2026-12-18 | 화면 콘텐츠 여백의 키보드 부분은 CMP의 `ime` 여백(키보드와 함께 애니메이션되는 값)을 같은 프레임에 읽는다. 스크롤 뷰의 `contentInset`(스크롤 범위)은 지금처럼 키보드의 최종 위치를 바로 쓴다(6.5장 소프트웨어 키보드). | 콘텐츠 아래에 고정한 입력창(채팅)이 키보드보다 먼저 한 프레임에 올라갔다(27.3 녹화: 입력창 294pt 점프, 키보드 약 330ms). CMP의 `OffsetToFocusedRect`는 같은 `ime` 값을 보고 포커스된 필드가 가려질 때 화면을 민다. 같은 값을 같은 프레임에 쓰면 입력창이 가려지는 프레임이 없어 이동이 겹치지 않는다. 검토한 대안: Navite가 키보드 알림의 curve로 직접 애니메이션하는 방식(더미 뷰와 display link, CMP와 같은 기법)은 CMP 값과 샘플링 시점이 달라 한 프레임쯤 어긋날 수 있고, 그 프레임에 CMP가 화면을 밀어 흔들린다. 스크롤 범위까지 `ime`를 따르게 하는 방식은 범위가 매 프레임 바뀌는데, 검증된 기존 경로(`SearchUITests`)를 바꿀 이유가 없다. |
+| 2026-12-18 | 역방향 목록에서는 키보드 inset이 바뀌어도 아래에서의 거리를 유지한다. 키보드 inset은 `ScrollProxy.setBottomContentInset`으로만 바꾸고, 그사이 UIKit이 당긴 offset은 Compose로 보내지 않는다. 일반 목록은 그대로 따라간다. | UIKit은 inset이 줄면 setter 안에서 범위를 넘은 offset을 당기고, 새 adjusted inset은 그 뒤에 알린다(27.3 로그). proxy는 이 이동을 예전 최대 offset으로 계산해 Compose에 보냈고, 키보드를 내리면 채팅 목록이 키보드 높이만큼 밀려 최신 메시지가 입력창 아래로 사라졌다. 이 변경 전부터 있던 문제다(같은 테스트가 변경 전 라이브러리에서도 실패). 일반 목록은 끝에서 UIKit 콘텐츠처럼 내려오는 것이 맞으므로 바꾸지 않는다(`ScrollProxyTest`). 검토한 대안: 모든 목록에서 이동을 무시하면 일반 목록의 Compose 위치와 네이티브 offset이 어긋난다. |
 
 ## 9. Git과 배포
 

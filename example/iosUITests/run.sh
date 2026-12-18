@@ -16,6 +16,9 @@ APP="$DERIVED/Build/Products/Debug-iphonesimulator/NaviteExample.app"
 rm -rf "$OUT"; mkdir -p "$OUT/shots"
 
 xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b >/dev/null
+# After someone types on the Mac keyboard (or a test types with typeText), iOS treats a hardware
+# keyboard as attached and hides the software keyboard. The keyboard tests need it shown.
+xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool NO
 
 echo "Building example app..."
 xcodebuild -project "$ROOT/example/iosApp/iosApp.xcodeproj" -scheme example.iosApp -configuration Debug \

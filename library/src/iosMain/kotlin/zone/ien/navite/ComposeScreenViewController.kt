@@ -81,8 +81,20 @@ internal class ComposeScreenController(
     private val barState = NativeBarState()
     val bar = NativeBarApplier(this)
     val backHandling = NativeBackHandling(this)
+    private val bottomBar = WeakReference(this).let { screen ->
+        ScreenBottomBar(proxy) { screen.get()?.bottomBarHeightChanged() }
+    }
     private val keyboardInset = WeakReference(this).let { screen ->
-        KeyboardInset(proxy.scrollView) { screen.get()?.isCoveredByModal == true }
+        KeyboardInset(
+            proxy = proxy,
+            isCovered = { screen.get()?.isCoveredByModal == true },
+            bottomBarHeight = { screen.get()?.bottomBar?.height ?: 0.0 },
+            onFollowsChange = { follows -> screen.get()?.bottomBar?.followsKeyboard = follows },
+        )
+    }
+
+    private fun bottomBarHeightChanged() {
+        keyboardInset.applyInset()
     }
 
     /** 엔트리의 탭 바 숨김 요청. 제목 전환과 독립적으로 반영한다. */
@@ -129,13 +141,33 @@ internal class ComposeScreenController(
             }
     }
 
+    /**
+     * The keyboard's overlap with this screen in pt as Compose animates it with the keyboard (the
+     * `ime` inset), read in the same frame as Compose's own focus offset reads it. Set by the
+     * composition.
+     */
+    private var animatedKeyboardOverlap: () -> Double = { 0.0 }
+
+    /**
+     * The content's bottom padding. The scroll view's inset ([adjustedBottom]) takes the keyboard's
+     * final frame at once (scroll range); the padding takes the keyboard as it moves instead, so a
+     * bar at the bottom of the content rides on the keyboard (docs/architecture.md 6.5). A
+     * [NativeBottomBar] on the keyboard adds its height.
+     */
     private fun screenBottomInset(adjustedBottom: Double): Double {
-        val homeIndicator = bottomInsetWithoutTabBar ?: return adjustedBottom
+        val keyboard = if (keyboardInset.follows) animatedKeyboardOverlap() else 0.0
+        return belowBottomBar(adjustedBottom, keyboard) + bottomBar.height
+    }
+
+    /** The bottom inset below a [NativeBottomBar]: the keyboard, or the bars and the home indicator. */
+    private fun belowBottomBar(adjustedBottom: Double, keyboard: Double): Double {
+        val withoutKeyboard = adjustedBottom - proxy.scrollView.contentInset.useContents { bottom }
+        val homeIndicator = bottomInsetWithoutTabBar ?: return maxOf(withoutKeyboard, keyboard)
         val navigation = navigationController
         val toolbar = navigation?.toolbar?.takeIf { !navigation.toolbarHidden && it.window != null }
         val toolbarInset = when {
             // The floating toolbar (iOS 26+) is not in the window; this screen's safe area includes it.
-            navigation?.showsFloatingToolbar == true -> adjustedBottom
+            navigation?.showsFloatingToolbar == true -> withoutKeyboard
             toolbar == null -> 0.0
             else -> {
                 val viewportBottom = view.convertRect(view.bounds, toView = null).useContents { origin.y + size.height }
@@ -143,7 +175,7 @@ internal class ComposeScreenController(
                 viewportBottom - toolbarTop
             }
         }
-        return maxOf(homeIndicator, keyboardInset.overlap, toolbarInset)
+        return maxOf(homeIndicator, keyboard, toolbarInset)
     }
 
     fun updateNavigationBarVisibility(animated: Boolean) {
@@ -398,10 +430,15 @@ internal class ComposeScreenController(
             if (bottom == null) platformInsets
             else ScreenWindowInsets(platformInsets, with(density) { bottom.dp.roundToPx() })
         }
+        SideEffect {
+            val ime = platformInsets.ime
+            animatedKeyboardOverlap = { ime.bottom / density.density.toDouble() }
+        }
         CompositionLocalProvider(
             LocalPlatformWindowInsets provides screenInsets,
             LocalNativeScreenProvidable provides true,
             LocalNativeFloatingActionButtonHost provides UIKitFloatingActionButton,
+            LocalNativeBottomBarHost provides bottomBar,
             LocalNativeNavigationBarHiddenProvidable provides (hidesNavigationBar == true),
             LocalNativeScrollHost provides proxy,
             LocalNativeBarState provides barState,
@@ -409,7 +446,7 @@ internal class ComposeScreenController(
             // native back to them (NativeBackHandling), instead of Compose Multiplatform's.
             LocalNavigationEventDispatcherOwner provides backHandling.dispatcherOwner,
         ) {
-            content()
+            bottomBar.ProvideScreenFocus(content)
             // Recorded after the content's effects, so NativeBarItems below registered first.
             SideEffect { bar.onComposed() }
         }
@@ -434,6 +471,7 @@ internal class ComposeScreenController(
         proxy.scrollView.addSubview(composeController.view)
         composeController.didMoveToParentViewController(this)
         proxy.pinnedView = composeController.view
+        bottomBar.install(proxy.scrollView)
         setContentScrollView(proxy.scrollView, forEdge = NSDirectionalRectEdgeAll)
     }
 
@@ -441,6 +479,9 @@ internal class ComposeScreenController(
         super.viewDidLayoutSubviews()
         updateBottomInset()
         proxy.updateInsets()
+        proxy.scrollView.adjustedContentInset.useContents {
+            bottomBar.setInsets(bottom = belowBottomBar(bottom, keyboard = 0.0), left = left, right = right)
+        }
     }
 
     override fun viewDidDisappear(animated: Boolean) {

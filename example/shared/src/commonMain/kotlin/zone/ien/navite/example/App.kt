@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -160,6 +161,7 @@ fun App() {
                         onOpenPreview = { settings.add(DetailRoute(id = 42, preview = true)) },
                         onOpenNote = { settings.add(NoteRoute) },
                         onOpenWelcome = { settings.add(WelcomeRoute) },
+                        onOpenChat = { settings.add(ChatRoute) },
                         miniPlayer = if (showsMiniPlayer) {
                             { miniPlayer(NativeAccessoryPlacement.Expanded) }
                         } else {
@@ -189,6 +191,12 @@ fun App() {
                         onOpenDetail = { settings.add(DetailRoute(id = 7)) },
                         onClose = { settings.removeFrom(WelcomeRoute) },
                     )
+                }
+                // 입력창이 화면 아래에 붙도록 탭 바와 미니 플레이어를 숨긴다.
+                entry<ChatRoute>(
+                    metadata = nativeScreen(title = "채팅", hidesTabBar = true, hidesBottomAccessory = true),
+                ) {
+                    ChatScreen()
                 }
                 entry<MyRoute>(metadata = nativeScreen(title = "MY", largeTitle = true)) {
                     Row(
@@ -308,7 +316,8 @@ fun App() {
                 NavDisplay(
                     entries = entries,
                     onBack = onBack,
-                    modifier = Modifier.padding(padding),
+                    // 화면 안의 imePadding()이 바 높이를 빼고 키보드 여백을 더하도록 Scaffold 여백을 소비한다.
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     // 추가: nativeSheet로 선언한 엔트리를 Material 3 바텀시트로 띄운다.
                     sceneStrategies = remember { listOf(NativeSheetSceneStrategy(), SinglePaneSceneStrategy()) },
                 )
