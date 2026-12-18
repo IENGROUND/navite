@@ -17,6 +17,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -198,6 +201,8 @@ fun SearchScreen(onOpenDetail: (Int) -> Unit) {
 fun DetailScreen(id: Int, showsToolbar: Boolean = false) {
     var isFavorite by rememberSaveable { mutableStateOf(false) }
     var noteCount by rememberSaveable { mutableIntStateOf(0) }
+    var toolbarSharesBackground by rememberSaveable { mutableStateOf(true) }
+    val showsToolbarLayoutOptions = showsToolbar && remember { getPlatform().supportsToolbarBackgroundSharing }
     val toggleFavorite: () -> Unit = { isFavorite = !isFavorite }
     val actionColor = MaterialTheme.colorScheme.primary
     val floatingActionColor = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.primaryContainer else actionColor
@@ -229,6 +234,7 @@ fun DetailScreen(id: Int, showsToolbar: Boolean = false) {
         } else {
             emptyList()
         },
+        toolbarSharesBackground = toolbarSharesBackground,
     )
     NativeBarLeadingLabel(
         text = "메모 $noteCount",
@@ -264,6 +270,23 @@ fun DetailScreen(id: Int, showsToolbar: Boolean = false) {
             Text(text = "Selected item: $id")
             Text(text = if (isFavorite) "즐겨찾기에 추가됨" else "즐겨찾기 미등록")
             Text(text = "메모 수 ${noteCount}개")
+            if (showsToolbarLayoutOptions) {
+                Text(text = "하단 툴바 배경")
+                SingleChoiceSegmentedButtonRow {
+                    SegmentedButton(
+                        selected = toolbarSharesBackground,
+                        onClick = { toolbarSharesBackground = true },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        label = { Text("붙이기") },
+                    )
+                    SegmentedButton(
+                        selected = !toolbarSharesBackground,
+                        onClick = { toolbarSharesBackground = false },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        label = { Text("분리하기") },
+                    )
+                }
+            }
         }
     }
 }

@@ -175,7 +175,7 @@ internal class NativeBarApplier(private val controller: UIViewController) {
     private var imageScale = 0f
 
     /** The toolbar shape set as the controller's `toolbarItems`, or `null` before the screen applied one. */
-    private var appliedToolbar: List<BarShape.ButtonShape>? = null
+    private var appliedToolbar: BarShape.ToolbarShape? = null
 
     /** The declared toolbar buttons, looked up at tap time. */
     private var toolbarContent: List<NativeBarButton> = emptyList()
@@ -256,7 +256,7 @@ internal class NativeBarApplier(private val controller: UIViewController) {
     private fun applyToolbarEarly(declared: NativeBarContent?) {
         val content = contentWithInitialItems(declared)
         val toolbar = content.shape().toolbar
-        val missing = toolbar.flatMap { button -> listOfNotNull(button.image) + button.menu.mapNotNull { it.image } }
+        val missing = toolbar.buttons.flatMap { button -> listOfNotNull(button.image) + button.menu.mapNotNull { it.image } }
             .filter { it !in images }
         if (missing.isNotEmpty()) {
             val scale = currentScale()
@@ -268,7 +268,7 @@ internal class NativeBarApplier(private val controller: UIViewController) {
         applyToolbar(content, toolbar)
     }
 
-    private fun applyToolbar(content: NativeBarContent?, toolbar: List<BarShape.ButtonShape>) {
+    private fun applyToolbar(content: NativeBarContent?, toolbar: BarShape.ToolbarShape) {
         toolbarContent = content?.toolbar.orEmpty()
         if (toolbar != appliedToolbar) {
             controller.setToolbarItems(toolbarItems(toolbar), animated = false)
@@ -301,7 +301,7 @@ internal class NativeBarApplier(private val controller: UIViewController) {
         val previousImages = if (scale == imageScale) images else emptyMap()
         // Images rendered for another scale: the toolbar items are made again too.
         if (scale != imageScale) appliedToolbar = null
-        val painters = (shape.leading.filterIsInstance<BarShape.ButtonShape>() + shape.trailing + shape.toolbar).flatMap { button ->
+        val painters = (shape.leading.filterIsInstance<BarShape.ButtonShape>() + shape.trailing + shape.toolbar.buttons).flatMap { button ->
             listOfNotNull(button.image) + button.menu.mapNotNull { it.image }
         }.toSet()
         images = painters.associateWith { painter ->
@@ -427,7 +427,7 @@ internal class NativeBarApplier(private val controller: UIViewController) {
         val toolbar = appliedToolbar ?: return
         val navigation = controller.navigationController ?: return
         if (onlyIfTop && navigation.topViewController !== controller) return
-        val hidden = toolbar.isEmpty()
+        val hidden = toolbar.buttons.isEmpty()
         if (navigation.toolbarHidden != hidden) navigation.setToolbarHidden(hidden, animated)
     }
 
@@ -465,14 +465,20 @@ internal class NativeBarApplier(private val controller: UIViewController) {
         view.sizeToFit()
     }
 
-    private fun toolbarItems(buttons: List<BarShape.ButtonShape>): List<UIBarButtonItem> {
+    private fun toolbarItems(toolbar: BarShape.ToolbarShape): List<UIBarButtonItem> {
         val applier = WeakReference(this)
-        val items = buttons.mapIndexed { index, button -> barButton(button) { applier.get()?.toolbarContent?.getOrNull(index) } }
+        val items = toolbar.buttons.mapIndexed { index, button -> barButton(button) { applier.get()?.toolbarContent?.getOrNull(index) } }
         return when (items.size) {
             0 -> emptyList()
             1 -> listOf(UIBarButtonItem.flexibleSpaceItem(), items.single(), UIBarButtonItem.flexibleSpaceItem())
             else -> items.flatMapIndexed { index, item ->
-                if (index == 0) listOf(item) else listOf(UIBarButtonItem.flexibleSpaceItem(), item)
+                if (index == 0) {
+                    listOf(item)
+                } else {
+                    val space = UIBarButtonItem.flexibleSpaceItem()
+                    if (toolbar.sharesBackground) space.showSharedBackgroundIfAvailable()
+                    listOf(space, item)
+                }
             }
         }
     }

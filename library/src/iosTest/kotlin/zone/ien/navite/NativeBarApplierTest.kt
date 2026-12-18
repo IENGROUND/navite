@@ -18,8 +18,12 @@ import platform.UIKit.UIAction
 import platform.UIKit.UIImageRenderingMode
 import platform.UIKit.UILabel
 import platform.UIKit.navigationItem
+import platform.UIKit.toolbarItems
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.autoreleasepool
 import kotlin.experimental.ExperimentalNativeApi
@@ -34,6 +38,30 @@ import platform.UIKit.UIViewController
 
 @OptIn(ExperimentalNativeApi::class, NativeRuntimeApi::class, BetaInteropApi::class, ExperimentalForeignApi::class)
 class NativeBarApplierTest {
+    @Test
+    fun toolbarUpdatesSpacingWhenOnlyBackgroundSharingChanges() {
+        val controller = UIViewController()
+        val applier = NativeBarApplier(controller)
+        val buttons = listOf(NativeBarButton("메모 빼기"), NativeBarButton("메모 비우기"))
+        applier.apply(NativeBarContent(null, emptyList(), emptyList(), buttons))
+        val separateSpace = controller.toolbarItems.orEmpty()[1]
+
+        val sharedToolbar = NativeBarContent(null, emptyList(), emptyList(), buttons, toolbarSharesBackground = true)
+        applier.apply(sharedToolbar)
+        val sharedItems = controller.toolbarItems.orEmpty()
+        assertEquals(3, sharedItems.size)
+        val sharedSpace = sharedItems[1] as UIBarButtonItem
+        assertNotSame(separateSpace, sharedSpace)
+        if (NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion >= 26 }) {
+            assertFalse(sharedSpace.hidesSharedBackground)
+        }
+
+        applier.apply(sharedToolbar)
+        assertSame(sharedSpace, controller.toolbarItems.orEmpty()[1])
+        applier.apply(NativeBarContent(null, emptyList(), emptyList(), buttons))
+        assertNotSame(sharedSpace, controller.toolbarItems.orEmpty()[1])
+    }
+
     @Test
     fun mixedLeadingItemsReuseTextByKeyAndKeepButtonsOnTextUpdates() {
         val controller = UIViewController()
