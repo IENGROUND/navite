@@ -34,6 +34,10 @@ data object RecipientRoute : NavKey
 @Serializable
 data object WelcomeRoute : NavKey
 
+/** 하단 입력창을 고정한 채팅 화면. */
+@Serializable
+data object ChatRoute : NavKey
+
 internal const val tabBarHiddenDetailId = 4
 
 /** 하단 툴바를 선언하는 상세 화면. */
@@ -57,6 +61,7 @@ val navigationConfiguration = SavedStateConfiguration {
             subclass(NoteRoute::class)
             subclass(RecipientRoute::class)
             subclass(WelcomeRoute::class)
+            subclass(ChatRoute::class)
         }
     }
 }

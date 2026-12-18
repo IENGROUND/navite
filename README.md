@@ -30,6 +30,7 @@ Routes, back stacks, entry providers, screens, ViewModels, and the root `App()` 
   - [Tab bar minimization and accessory](#tab-bar-accessory)
   - [Navigation and tab tint](#navigation-tint)
   - [Modals: sheets and full-screen covers](#modals)
+  - [Input bar pinned above the keyboard (chat)](#bottom-input)
   - [Menu items and bar buttons](#bars)
   - [Menu-item properties](#menu-items)
 - [Compatibility and limitations](#compatibility)
@@ -751,6 +752,53 @@ Scaffold(bottomBar = { FixedActions() }) { padding ->
 ```
 
 With nested `NativeScrollContent` wrappers, the inner content owns the bounce so the outer frame and fixed buttons do not move with it. The wrapper is not inserted automatically and does not replace the scroll state, `userScrollEnabled`, or content-inset connections. Outside native iOS screens it behaves as a regular `Box`.
+
+<a id="bottom-input"></a>
+
+#### Input bar pinned above the keyboard (chat)
+
+Declare a bar that sits at the bottom of the screen and follows the keyboard, such as a message field, with `NativeBottomBar`. On iOS it is drawn in a UIKit bar.
+
+- **Background:** Liquid Glass on iOS 26 and later, and the system bar material on earlier versions. The content scrolls behind the bar and shows through its background.
+- **Keyboard:** UIKit moves the bar with the keyboard. When the user drags the list into the keyboard, the keyboard follows the finger and closes.
+
+The native toolbar (it takes `NativeBarButton`s only) and the tab bar's `bottomAccessory` (it does not follow the keyboard) cannot serve as an input bar. `ChatComposer` and `MessageBubble` below are the app's composables.
+
+```kotlin
+entry<ChatRoute>(metadata = nativeScreen(title = "Chat", hidesTabBar = true, hidesBottomAccessory = true)) {
+    ChatScreen()
+}
+
+@Composable
+fun ChatScreen() {
+    val state = rememberLazyListState()
+    val scroll = rememberNativeScroll(state)
+    val native = isNativeBottomBarAvailable
+    Column(Modifier.fillMaxSize()) {
+        NativeScrollContent(Modifier.weight(1f)) {
+            LazyColumn(
+                state = state,
+                reverseLayout = true, // index 0 = newest message, at the bottom
+                userScrollEnabled = scroll.userScrollEnabled,
+                // iOS: the native bottom padding includes the bar's height.
+                contentPadding = if (native) scroll.contentPadding else PaddingValues(),
+            ) { items(messages) { MessageBubble(it) } }
+        }
+        if (!native) ChatComposer(Modifier.navigationBarsPadding().imePadding())
+    }
+    NativeBottomBar { ChatComposer() } // drawn without a background
+}
+```
+
+- Do not paint a background behind the input row: on iOS it is drawn on the bar's background. Make the text field's container color transparent as well.
+- Set the corners of the bar's background with `NativeBottomBar(cornerRadius = 16.dp)`. The radius is at most half the bar's height. Without it, the radius is half the height up to 24 dp (a capsule while the bar is at most 48 dp tall). A button in the bar looks best with the bar's radius minus its distance from the bar's edge.
+- The bar's content runs in a composition separate from the screen's.
+  - It keeps the theme and CompositionLocals of the place where it is declared, and the entry's ViewModels, lifecycle, `rememberSaveable` state, and back handlers.
+  - Focus is the bar's own. Calling `LocalFocusManager.current.clearFocus()` on the screen also ends editing in the bar and dismisses the keyboard.
+- The screen's native padding (`rememberNativeScroll`, `nativeContentPadding()`) includes the bar's height, so the list's last item stops above the bar. A reversed list keeps its newest message above the bar while the keyboard moves.
+- Hide the tab bar and the bottom accessory on this screen. Otherwise, without the keyboard, the bar sits above them.
+- Declare one `NativeBottomBar` per screen. On platforms other than iOS (`isNativeBottomBarAvailable == false`) it draws nothing, so the app places its own input row.
+- The example's Settings tab opens such a screen ([Chat.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Chat.kt)).
 
 <a id="바-버튼-메뉴-툴바"></a>
 <a id="검색"></a>

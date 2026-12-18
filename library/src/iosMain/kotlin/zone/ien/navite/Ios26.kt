@@ -29,6 +29,7 @@ import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
 import platform.UIKit.UITraitCollection
 import platform.UIKit.UIView
 import platform.UIKit.UIViewController
+import platform.UIKit.UIVisualEffect
 import platform.UIKit.tabBarItem
 import platform.objc.sel_registerName
 import platform.posix.RTLD_DEFAULT
@@ -136,20 +137,40 @@ internal fun UITabBarController.setMinimizeBehaviorIfAvailable(behavior: NativeT
  * Objective-C runtime: `UITabAccessory(contentView)` in Kotlin would link the class strongly and
  * stop the app at launch on iOS 18 (see the top of this file).
  */
-@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+@OptIn(ExperimentalForeignApi::class)
 internal fun tabAccessoryIfAvailable(contentView: UIView): UITabAccessory? {
     if (!isIos26) return null
-    val accessoryClass = NSClassFromString("UITabAccessory") ?: return null
+    return newObject("UITabAccessory", "initWithContentView:", interpretCPointer(contentView.objcPtr()))
+        ?.let(::uncheckedCast)
+}
+
+/**
+ * A Liquid Glass effect for a `UIVisualEffectView` (iOS 26+, `UIGlassEffect` with the regular
+ * style), or `null` below. Created through the Objective-C runtime (see the top of this file).
+ */
+@OptIn(ExperimentalForeignApi::class)
+internal fun glassEffectIfAvailable(): UIVisualEffect? {
+    if (!isIos26) return null
+    return newObject("UIGlassEffect", "init", null)?.let(::uncheckedCast)
+}
+
+/**
+ * `[[className alloc] init…]` through the Objective-C runtime, so Kotlin does not link the class
+ * (see the top of this file). `null` when the class or the object is missing.
+ */
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private fun newObject(className: String, initializer: String, argument: COpaquePointer?): Any? {
+    val objectClass = NSClassFromString(className) ?: return null
     val send = dlsym(RTLD_DEFAULT, "objc_msgSend")
         ?.reinterpret<CFunction<(COpaquePointer?, COpaquePointer?, COpaquePointer?) -> COpaquePointer?>>()
         ?: return null
-    val allocated = send(interpretCPointer<COpaque>(accessoryClass.objcPtr()), sel_registerName("alloc"), null)
-    val accessory = send(allocated, sel_registerName("initWithContentView:"), interpretCPointer(contentView.objcPtr()))
-        ?: return null
-    val reference = interpretObjCPointer<Any>(accessory.rawValue)
+    val allocated = send(interpretCPointer<COpaque>(objectClass.objcPtr()), sel_registerName("alloc"), null)
+    // An initializer without an argument ignores the extra one (arm64 passes it in a register).
+    val created = send(allocated, sel_registerName(initializer), argument) ?: return null
+    val reference = interpretObjCPointer<Any>(created.rawValue)
     // Balances alloc: the Kotlin reference above retains the object for as long as it lives.
-    val _ = send(accessory, sel_registerName("release"), null)
-    return uncheckedCast(reference)
+    val _ = send(created, sel_registerName("release"), null)
+    return reference
 }
 
 /** A cast the compiler does not check, so it does not reference the class (see the top of this file). */

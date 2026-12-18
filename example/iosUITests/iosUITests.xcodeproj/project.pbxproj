@@ -12,6 +12,7 @@
 		9B4D2E71C6A85F3D0E17A2B8 = {isa = PBXBuildFile; fileRef = 7C1E5A93B2D04F6A8E215C47; };
 		5D2A8C41E7B94F0A9C3E6B12 = {isa = PBXBuildFile; fileRef = A83F1B6E2C5D4E7F9012B3C4; };
 		E3C8A15F2B7D4E96A1F0C834 = {isa = PBXBuildFile; fileRef = B94E2D17C6A3480F9D5B71E2; };
+		C4A7E2B95D1F4E38A6B0D271 = {isa = PBXBuildFile; fileRef = D5B8F3CA6E2045F9B7C1E382; };
 		1253FE270EAADCA01B7C628E = {isa = PBXContainerItemProxy; containerPortal = A42720E3E213AAB37E2E1253; proxyType = 1; remoteGlobalIDString = C849F3F210B5D83D42A491E4; remoteInfo = Host; };
 		069540E9A609F300302C9047 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostApp.swift; sourceTree = "<group>"; };
 		44F05092E5FB715020B1D065 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleApp.swift; sourceTree = "<group>"; };
@@ -20,6 +21,7 @@
 		7C1E5A93B2D04F6A8E215C47 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchTabUITests.swift; sourceTree = "<group>"; };
 		A83F1B6E2C5D4E7F9012B3C4 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModalUITests.swift; sourceTree = "<group>"; };
 		B94E2D17C6A3480F9D5B71E2 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarUITests.swift; sourceTree = "<group>"; };
+		D5B8F3CA6E2045F9B7C1E382 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatUITests.swift; sourceTree = "<group>"; };
 		FD99651E1FC58AB95B863566 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Host.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		836109E4923664539E8E7CA1 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		192F45BAF080776B70D99E27 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
@@ -27,16 +29,16 @@
 		F524B5B4DEA8696E34DF82B3 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		53ED2EB04FB04F4612E9AF8D = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		854EDD359D7E15E45D8227D9 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (F475376DB6111806E819AC1E); runOnlyForDeploymentPostprocessing = 0; };
-		3F3CF855D5B65FD0BCA78348 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (62DA03F1DC0F4A20A2F077A6, FF6BD612E811431F2EC1362A, C0403917A44E4C5A1ECF1CCA, 9B4D2E71C6A85F3D0E17A2B8, 5D2A8C41E7B94F0A9C3E6B12, E3C8A15F2B7D4E96A1F0C834); runOnlyForDeploymentPostprocessing = 0; };
+		3F3CF855D5B65FD0BCA78348 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (62DA03F1DC0F4A20A2F077A6, FF6BD612E811431F2EC1362A, C0403917A44E4C5A1ECF1CCA, 9B4D2E71C6A85F3D0E17A2B8, 5D2A8C41E7B94F0A9C3E6B12, E3C8A15F2B7D4E96A1F0C834, C4A7E2B95D1F4E38A6B0D271); runOnlyForDeploymentPostprocessing = 0; };
 		D0C5144AADD8A95536C1BF34 = {isa = PBXGroup; children = (35411E69CE3B1E522E254C0E, 46DDFD701FB18C1126C97425, 1A854C8EE9034C3C675CC916); sourceTree = "<group>"; };
 		35411E69CE3B1E522E254C0E = {isa = PBXGroup; children = (069540E9A609F300302C9047); path = Host; sourceTree = "<group>"; };
-		46DDFD701FB18C1126C97425 = {isa = PBXGroup; children = (44F05092E5FB715020B1D065, 3AF3EF9B2AFAC9553047139C, 8541D8ADBA4A9B13E99FCE40, 7C1E5A93B2D04F6A8E215C47, A83F1B6E2C5D4E7F9012B3C4, B94E2D17C6A3480F9D5B71E2); path = UITests; sourceTree = "<group>"; };
+		46DDFD701FB18C1126C97425 = {isa = PBXGroup; children = (44F05092E5FB715020B1D065, 3AF3EF9B2AFAC9553047139C, 8541D8ADBA4A9B13E99FCE40, 7C1E5A93B2D04F6A8E215C47, A83F1B6E2C5D4E7F9012B3C4, B94E2D17C6A3480F9D5B71E2, D5B8F3CA6E2045F9B7C1E382); path = UITests; sourceTree = "<group>"; };
 		1A854C8EE9034C3C675CC916 = {isa = PBXGroup; children = (FD99651E1FC58AB95B863566, 836109E4923664539E8E7CA1); name = Products; sourceTree = "<group>"; };
 		C849F3F210B5D83D42A491E4 = {isa = PBXNativeTarget; buildConfigurationList = 924E21AB82D6056D7D57E0A5; buildPhases = (854EDD359D7E15E45D8227D9, 192F45BAF080776B70D99E27, 792D1820CFE9480D1D055E65); buildRules = (); dependencies = (); name = Host; productName = Host; productReference = FD99651E1FC58AB95B863566; productType = "com.apple.product-type.application"; };
 		BD6A0B9A346301AC7A5FE3CD = {isa = PBXNativeTarget; buildConfigurationList = 6AF913B1CD96F8D8B96EDD99; buildPhases = (3F3CF855D5B65FD0BCA78348, F524B5B4DEA8696E34DF82B3, 53ED2EB04FB04F4612E9AF8D); buildRules = (); dependencies = (CC5D3DD11D9CFFE1D5067F36); name = UITests; productName = UITests; productReference = 836109E4923664539E8E7CA1; productType = "com.apple.product-type.bundle.ui-testing"; };
 		A42720E3E213AAB37E2E1253 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = {BD6A0B9A346301AC7A5FE3CD = {TestTargetID = C849F3F210B5D83D42A491E4; }; }; }; buildConfigurationList = 0048222A44155290B76057EF; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = D0C5144AADD8A95536C1BF34; productRefGroup = 1A854C8EE9034C3C675CC916; projectDirPath = ""; projectRoot = ""; targets = (C849F3F210B5D83D42A491E4, BD6A0B9A346301AC7A5FE3CD); };
 		CC5D3DD11D9CFFE1D5067F36 = {isa = PBXTargetDependency; target = C849F3F210B5D83D42A491E4; targetProxy = 1253FE270EAADCA01B7C628E; };
-		F02DC4DE4572912FF6270A45 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CODE_SIGN_IDENTITY = "-"; CODE_SIGN_STYLE = Automatic; IPHONEOS_DEPLOYMENT_TARGET = 18.2; ONLY_ACTIVE_ARCH = YES; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+		F02DC4DE4572912FF6270A45 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CODE_SIGN_IDENTITY = "-"; CODE_SIGN_STYLE = Automatic; IPHONEOS_DEPLOYMENT_TARGET = 18.2; ONLY_ACTIVE_ARCH = YES; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
 		851FC5F2E378D0CC5A04ADC1 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; PRODUCT_BUNDLE_IDENTIFIER = zone.ien.navite.example.uitests.host; PRODUCT_NAME = "$(TARGET_NAME)"; }; name = Debug; };
 		B42AD742F5D28C4FC3475312 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = zone.ien.navite.example.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_TARGET_NAME = Host; }; name = Debug; };
 		0048222A44155290B76057EF = {isa = XCConfigurationList; buildConfigurations = (F02DC4DE4572912FF6270A45); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };

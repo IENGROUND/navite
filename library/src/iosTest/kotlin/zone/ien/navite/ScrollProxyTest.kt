@@ -137,6 +137,76 @@ class ScrollProxyTest {
         }
     }
 
+    /**
+     * 키보드가 내려가 아래쪽 inset이 줄면 UIKit은 setter 안에서 offset을 범위 안으로 당긴다. 역방향 목록(채팅)은 이 이동을
+     * 따르지 않고 아래에서의 거리를 유지해, 최신 항목이 아래쪽 바 바로 위에 남는다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aReversedListKeepsItsNewestItemWhenTheKeyboardInsetGoesAway() = runComposeUiTest {
+        val proxy = ScrollProxy()
+        val state = LazyListState()
+        runOnUiThread { proxy.scrollView.setFrame(CGRectMake(0.0, 0.0, 320.0, 300.0)) }
+        setContent {
+            CompositionLocalProvider(LocalNativeScrollHost provides proxy) {
+                val scroll = rememberNativeScroll(state)
+                LazyColumn(
+                    modifier = Modifier.size(320.dp, 300.dp),
+                    state = state,
+                    reverseLayout = true,
+                    userScrollEnabled = scroll.userScrollEnabled,
+                ) {
+                    items(50, key = { it }) { index -> Box(Modifier.height(48.dp).testTag("row-$index")) }
+                }
+            }
+        }
+        val start = onNodeWithTag("row-0").getUnclippedBoundsInRoot().top
+        runOnIdle { proxy.setBottomContentInset(200.0) }
+        assertEquals(start, onNodeWithTag("row-0").getUnclippedBoundsInRoot().top, "키보드가 올라와도 최신 항목 유지")
+        runOnIdle { proxy.setBottomContentInset(0.0) }
+        assertEquals(start, onNodeWithTag("row-0").getUnclippedBoundsInRoot().top, "키보드가 내려가도 최신 항목 유지")
+        runOnIdle {
+            assertEquals(0, state.firstVisibleItemIndex)
+            assertEquals(0, state.firstVisibleItemScrollOffset)
+            val maximum = proxy.scrollView.contentSize.useContents { height } -
+                proxy.scrollView.bounds.useContents { size.height }
+            assertEquals(maximum, proxy.scrollView.contentOffset.useContents { y }, 1.0, "네이티브 offset도 아래 끝")
+        }
+    }
+
+    /** 일반 목록은 끝에서 inset이 줄면 UIKit이 당긴 offset을 그대로 따라간다(마지막 항목이 화면 아래 끝). */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aListAtItsEndFollowsTheOffsetUIKitPullsBackWhenTheKeyboardInsetGoesAway() = runComposeUiTest {
+        val proxy = ScrollProxy()
+        val state = LazyListState()
+        runOnUiThread { proxy.scrollView.setFrame(CGRectMake(0.0, 0.0, 320.0, 300.0)) }
+        setContent {
+            CompositionLocalProvider(LocalNativeScrollHost provides proxy) {
+                val scroll = rememberNativeScroll(state)
+                LazyColumn(
+                    modifier = Modifier.size(320.dp, 300.dp),
+                    state = state,
+                    userScrollEnabled = scroll.userScrollEnabled,
+                    contentPadding = scroll.contentPadding,
+                ) {
+                    items(50, key = { it }) { index -> Box(Modifier.height(48.dp).testTag("row-$index")) }
+                }
+            }
+        }
+        runOnIdle { proxy.setBottomContentInset(200.0) }
+        runOnIdle { state.requestScrollToItem(49) }
+        runOnIdle { assertFalse(state.canScrollForward, "inset이 있는 채로 끝까지 스크롤") }
+        runOnIdle { proxy.setBottomContentInset(0.0) }
+        runOnIdle {
+            assertFalse(state.canScrollForward, "inset이 사라져도 끝에 머묾")
+            val maximum = proxy.scrollView.contentSize.useContents { height } -
+                proxy.scrollView.bounds.useContents { size.height }
+            assertEquals(maximum, proxy.scrollView.contentOffset.useContents { y }, 1.0)
+        }
+        assertEquals(300.dp, onNodeWithTag("row-49").getUnclippedBoundsInRoot().bottom, "마지막 항목이 화면 아래 끝")
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun statusBarScrollReachesThePhysicalTopOfALongReversedList() = runComposeUiTest {
