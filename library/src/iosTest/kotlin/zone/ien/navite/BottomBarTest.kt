@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
@@ -106,6 +107,38 @@ class BottomBarTest {
         spin()
         assertTrue(abs(bottomPadding - safeBottom) < 0.5, "padding $bottomPadding after the bar left")
         assertTrue(background.superview?.superview?.hidden == true, "the bar hides")
+    }
+
+    /**
+     * The background's corners: half its height up to 24 pt by default, the declared radius
+     * otherwise, never more than half its height, and changed with the declaration.
+     */
+    @Test
+    fun theBarTakesTheDeclaredCornerRadius() {
+        val radius = mutableStateOf(12.dp)
+        val screen = ComposeScreenViewController {
+            NativeBottomBar(cornerRadius = radius.value) {
+                Box(Modifier.fillMaxWidth().height(40.dp))
+            }
+        }
+        val window = UIWindow(frame = UIScreen.mainScreen.bounds).apply {
+            rootViewController = UINavigationController(rootViewController = screen)
+            makeKeyAndVisible()
+        }
+        this.window = window
+        spin()
+        val background = assertNotNull(screen.view.visualEffectViews().singleOrNull(), "the bar's background")
+        assertEquals(12.0, background.layer.cornerRadius, "the declared radius")
+
+        radius.value = 100.dp
+        Snapshot.sendApplyNotifications()
+        spin()
+        assertEquals(20.0, background.layer.cornerRadius, "at most half the height (40)")
+
+        radius.value = Dp.Unspecified
+        Snapshot.sendApplyNotifications()
+        spin()
+        assertEquals(20.0, background.layer.cornerRadius, "the default: half the height below 24")
     }
 
     /**

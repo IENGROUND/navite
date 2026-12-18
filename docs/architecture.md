@@ -340,6 +340,7 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
   - 모달이 화면을 가린 동안 온 키보드는 따르지 않는다. `KeyboardInset.follows`가 키보드 제약을 끈다.
     - 이 값은 화면 뷰가 로드되기 전에도 바뀐다. 바의 뷰가 한 계층에 들어간 뒤(`install`)에 제약을 켠다. 먼저 켜면 UIKit이 `NSGenericException`으로 종료한다(18.5 `StackCoordinatorTest`).
   - 내용 높이는 바 composition이 잰다(`onSizeChanged`). 줄이 늘면 다음 프레임에 바가 커진다.
+  - 배경 모서리는 `layer.cornerRadius`다. 선언한 `cornerRadius`(pt)를 쓰고, 없으면 24pt를 쓴다. 어느 쪽이든 배경 높이의 절반을 넘지 않는다(기본값은 높이 48pt 이하에서 캡슐). 선언이 바뀔 때와 바가 배치될 때 다시 적용한다. iOS 26의 유리도 이 값을 따른다. 18.x의 블러는 `clipsToBounds`로 모서리를 자른다.
   - 접근성 좌표: Compose Multiplatform은 접근성 요소의 frame을 semantics 동기화 때 창 좌표로 계산해 둔다. 바가 키보드를 따라 UIKit 레이아웃으로 움직이면 Compose 쪽 변화가 없어 좌표가 이전 자리에 남는다(27.3에서 보내기 버튼이 실제 y 480인데 774로 보고돼 XCUITest가 누르지 못했다).
     - 호스트 뷰의 `layoutSubviews`에서 바의 창 y가 바뀌면 상태 값을 올리고, 바 내용의 semantics 속성(`NaviteBottomBarWindowPosition`)이 그 값을 읽어 Compose가 접근성 트리를 다시 동기화하게 한다.
   - 측정(27.3 녹화, 보내기 버튼과 키보드 윗변)

@@ -791,6 +791,7 @@ fun ChatScreen() {
 ```
 
 - Do not paint a background behind the input row: on iOS it is drawn on the bar's background. Make the text field's container color transparent as well.
+- Set the corners of the bar's background with `NativeBottomBar(cornerRadius = 16.dp)`. The radius is at most half the bar's height. Without it, the radius is half the height up to 24 dp (a capsule while the bar is at most 48 dp tall). A button in the bar looks best with the bar's radius minus its distance from the bar's edge.
 - The bar's content runs in a composition separate from the screen's.
   - It keeps the theme and CompositionLocals of the place where it is declared, and the entry's ViewModels, lifecycle, `rememberSaveable` state, and back handlers.
   - Focus is the bar's own. Calling `LocalFocusManager.current.clearFocus()` on the screen also ends editing in the bar and dismisses the keyboard.

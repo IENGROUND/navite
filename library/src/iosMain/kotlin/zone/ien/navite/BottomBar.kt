@@ -31,6 +31,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.uikit.OnFocusBehavior
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.window.ComposeUIView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -75,6 +77,8 @@ internal class ScreenBottomBar(
     /** A declaration: the content and what it keeps of the screen's composition. */
     private class Declaration(
         val owner: Any,
+        /** In pt, or null for the default (half the height up to [MaxCornerRadius]). */
+        val cornerRadius: Double?,
         val content: @Composable () -> Unit,
         val locals: CompositionLocalContext,
         val screenValues: List<ProvidedValue<*>>,
@@ -125,10 +129,11 @@ internal class ScreenBottomBar(
     private val trailing = background.trailingAnchor.constraintEqualToAnchor(barView.trailingAnchor, constant = -HorizontalMargin)
 
     @Composable
-    override fun Bar(content: @Composable () -> Unit) {
+    override fun Bar(cornerRadius: Dp, content: @Composable () -> Unit) {
         val owner = remember { Any() }
         val declaration = Declaration(
             owner = owner,
+            cornerRadius = if (cornerRadius.isSpecified) cornerRadius.value.toDouble().coerceAtLeast(0.0) else null,
             content = content,
             locals = currentCompositionLocalContext,
             screenValues = listOfNotNull(
@@ -212,6 +217,7 @@ internal class ScreenBottomBar(
     private fun declare(declaration: Declaration?) {
         val wasDeclared = declared.value != null
         declared.value = declaration
+        applyCornerRadius()
         if (wasDeclared == (declaration != null)) return
         hostView.hidden = declaration == null
         // The user drags the keyboard down from the content, as in Messages.
@@ -238,10 +244,16 @@ internal class ScreenBottomBar(
         onHeightChange()
     }
 
+    /** The declared radius, or the default, and never more than half the background's height. */
+    private fun applyCornerRadius() {
+        val halfHeight = background.bounds.useContents { size.height } / 2
+        val radius = minOf(declared.value?.cornerRadius ?: MaxCornerRadius, halfHeight)
+        if (background.layer.cornerRadius != radius) background.layer.cornerRadius = radius
+    }
+
     /** Laid out: the background's corners, and no scrolling from the bar. */
     private fun barLaidOut() {
-        val backgroundHeight = background.bounds.useContents { size.height }
-        background.layer.cornerRadius = minOf(backgroundHeight / 2, MaxCornerRadius)
+        applyCornerRadius()
         val pinned = proxy.pinnedView ?: return
         if (declared.value == null) return
         val bounds = barView.convertRect(barView.bounds, toView = pinned).useContents {
@@ -296,6 +308,7 @@ internal class ScreenBottomBar(
         const val InitialContentHeight = 44.0
         const val HorizontalMargin = 16.0
         const val VerticalMargin = 8.0
+        /** The default corner radius's limit, in pt: bars up to twice as tall are capsules. */
         const val MaxCornerRadius = 24.0
 
         /**

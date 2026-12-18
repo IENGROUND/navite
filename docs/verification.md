@@ -245,7 +245,7 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
     - 키보드를 내린 뒤 바가 34pt 낮게 섰다. 스크롤 뷰 안 하위 뷰의 안전 영역이 0이라 생긴 문제로, 하단 여백을 화면이 직접 넘기게 고쳤다.
     - XCUITest가 키보드 위로 올라간 보내기 버튼을 이전 자리(y 774)에서 찾아 누르지 못했다. 바가 움직이면 semantics를 바꿔 접근성 좌표를 갱신하게 고쳤다.
     - 18.5 라이브러리 테스트(`StackCoordinatorTest`)에서 화면 뷰가 로드되기 전에 키보드 따르기가 바뀌어, 계층이 다른 뷰 사이의 제약을 켜다 `NSGenericException`으로 종료됐다. 설치 뒤에 적용하게 고치고 `BottomBarTest`에 회귀 테스트를 추가했다.
-  - 라이브러리 `iosSimulatorArm64Test` 188개: iOS 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. `BottomBarTest` 2개가 바 위치와 콘텐츠 여백, 선언 위치 값 전달과 별도 포커스, 뷰 로드 전 키보드 따르기를 확인한다.
+  - 라이브러리 `iosSimulatorArm64Test` 188개: iOS 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. 당시 `BottomBarTest` 2개가 바 위치와 콘텐츠 여백, 선언 위치 값 전달과 별도 포커스, 뷰 로드 전 키보드 따르기를 확인한다.
   - `jvmTest`, `testAndroidHostTest`, `jsBrowserTest`, `wasmJsBrowserTest`: 각 83개 통과. 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
   - 예제 바이너리(`NaviteExample.debug.dylib`)의 `nm -u`에 `UIGlassEffect`, `UITabAccessory`가 없다.
   - XCUITest 전체 31개
@@ -254,6 +254,10 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - 화면 확인(테스트 스크린샷): 27.3에서는 키보드 위에 유리 캡슐 바, 18.5에서는 시스템 바 재질의 옅은 캡슐 바가 보였다.
   - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다.
   - 확인하지 않은 것: VoiceOver, iPad, iOS 26.x, 가로 화면, 시트 안 화면, 실제 기기, 바가 커질 때 한 프레임 잘림, 키보드를 띄운 채 push·pop, Android·Desktop·Web의 채팅 화면 실행.
+  - 이어서 바 모서리 반지름(`NativeBottomBar(cornerRadius)`)을 추가했다. 예제는 한 줄 높이의 절반(28dp, 캡슐), 보내기 버튼은 기본 캡슐이다. 예제 입력 줄의 위아래 여백을 없애고 보내기 버튼을 44dp로 키워, 한 줄일 때 버튼 둘레 여백을 6dp로 맞췄다(이전에는 오른쪽 6, 아래 10, 위 14dp). 바 높이는 56pt가 됐다(27.3 스크린샷).
+    - `BottomBarTest`에 반지름 테스트를 추가했다(선언값, 높이 절반 제한, 기본값). 라이브러리 `iosSimulatorArm64Test` 189개가 18.5(iPhone 16)에서 모두 통과했고, `BottomBarTest` 3개가 27.3(iPhone 18 Pro)에서 통과했다.
+    - XCUITest `ChatUITests` 5개가 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 통과했다. 스크린샷에서 27.3의 유리와 18.5의 블러 모두 16pt 모서리로 그려졌다.
+    - 예제 Android `assembleDebug`, Desktop `jar`가 통과했다. `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 다시 띄웠다.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

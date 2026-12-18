@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -112,12 +113,13 @@ fun ChatScreen() {
             }
         }
     }
-    NativeBottomBar {
+    // 한 줄일 때 바 높이(FieldHeight)의 절반: 캡슐 모양. 여러 줄이 되면 같은 반지름의 둥근 사각형이 된다.
+    NativeBottomBar(cornerRadius = FieldHeight / 2) {
         ChatComposer(
             value = draft,
             onValueChange = { draft = it },
             onSend = send,
-            modifier = Modifier.padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 4.dp, end = SendInset),
         )
     }
 }
@@ -134,6 +136,12 @@ private fun ChatBubble(text: String, mine: Boolean) {
         }
     }
 }
+
+/** 보내기 버튼과 입력 줄 가장자리 사이 여백. */
+private val SendInset = 6.dp
+
+/** 한 줄 텍스트 필드(Material 기본)의 높이. */
+private val FieldHeight = 56.dp
 
 /** 입력 줄. 배경은 그리지 않는다(iOS에서는 입력창 바의 배경 위에 그린다). */
 @Composable
@@ -162,7 +170,12 @@ private fun ChatComposer(
             ),
             modifier = Modifier.weight(1f),
         )
-        Button(onClick = onSend, enabled = value.isNotBlank(), modifier = Modifier.padding(bottom = 6.dp)) {
+        // 한 줄일 때 위·아래·오른쪽 여백이 모두 SendInset이 되는 높이. 버튼은 캡슐이라 바 모서리와 동심원이 된다.
+        Button(
+            onClick = onSend,
+            enabled = value.isNotBlank(),
+            modifier = Modifier.padding(bottom = SendInset).height(FieldHeight - SendInset * 2),
+        ) {
             Text(text = "보내기")
         }
     }

@@ -2,6 +2,7 @@ package zone.ien.navite
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
 
 /**
  * Shows [content] in a native bar at the bottom of the current screen, above the keyboard while it
@@ -22,10 +23,18 @@ import androidx.compose.runtime.staticCompositionLocalOf
  *
  * Declare it once per screen; the last one declared is shown. Elsewhere ([isNativeBottomBarAvailable]
  * is `false`) nothing is drawn: the app places its own bar.
+ *
+ * @param cornerRadius The corner radius of the bar's background, at most half its height.
+ * [Dp.Unspecified] (the default) is half its height up to 24 dp: a capsule while the bar is at most
+ * 48 dp tall.
+ * @param content The bar's content, drawn without a background.
  */
 @Composable
-public fun NativeBottomBar(content: @Composable () -> Unit) {
-    LocalNativeBottomBarHost.current?.Bar(content)
+public fun NativeBottomBar(
+    cornerRadius: Dp = Dp.Unspecified,
+    content: @Composable () -> Unit,
+) {
+    LocalNativeBottomBarHost.current?.Bar(cornerRadius, content)
 }
 
 /** Whether [NativeBottomBar] shows a native bar on the current screen (iOS screens). */
@@ -36,5 +45,5 @@ internal val LocalNativeBottomBarHost = staticCompositionLocalOf<NativeBottomBar
 
 internal interface NativeBottomBarHost {
     @Composable
-    fun Bar(content: @Composable () -> Unit)
+    fun Bar(cornerRadius: Dp, content: @Composable () -> Unit)
 }

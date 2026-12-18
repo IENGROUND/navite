@@ -791,6 +791,7 @@ fun ChatScreen() {
 ```
 
 - 입력창에는 배경을 칠하지 않습니다. iOS에서는 바의 배경 위에 그려지기 때문입니다. 텍스트 필드도 컨테이너 색을 투명하게 둡니다.
+- 바 배경의 모서리는 `NativeBottomBar(cornerRadius = 16.dp)`처럼 바꿉니다. 바 높이의 절반을 넘지 않습니다. 생략하면 높이의 절반, 최대 24dp입니다(바 높이가 48dp 이하이면 캡슐 모양). 바 안쪽 버튼의 모서리는 바 반지름에서 바 가장자리까지 거리를 뺀 값으로 맞추면 자연스럽습니다.
 - 바의 내용은 화면과 별도인 composition에서 실행됩니다.
   - 선언한 곳의 테마와 CompositionLocal, 엔트리의 ViewModel, lifecycle, `rememberSaveable` 상태, 뒤로가기 핸들러는 그대로 이어받습니다.
   - 포커스는 바가 따로 가집니다. 화면에서 `LocalFocusManager.current.clearFocus()`를 부르면 바의 입력도 끝나고 키보드가 내려갑니다.
