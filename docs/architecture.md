@@ -314,10 +314,11 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
 - 화면당 주 세로 스크롤 하나만 연동한다. 그 안에 중첩된 세로 스크롤은 연동하지 않는다.
 - 소프트웨어 키보드
   - 키보드가 화면을 가리는 만큼 proxy의 `contentInset.bottom`을 늘린다(`KeyboardInset.kt`). `UITableViewController`가 하는 일이며, 일반 스크롤 뷰는 하지 않는다. 그래서 가려진 내용을 키보드 위로 스크롤할 수 있다(`SearchUITests`).
-  - 이 inset은 키보드 알림의 최종 위치를 바로 쓴다. 스크롤 범위에는 이것으로 충분하다.
+  - 이 inset은 키보드 알림의 최종 위치를 바로 쓴다. 키보드 프레임은 화면 좌표에서 viewport와 비교한다. 키보드가 화면 하단에 닿고 viewport 너비를 덮을 때만 키보드가 가린 높이를 하단 inset에 반영한다.
   - Compose 콘텐츠 여백의 키보드 부분은 이 inset이 아니라 CMP의 `ime` 여백을 쓴다(2026-12-18). CMP는 키보드 알림의 duration과 curve로 더미 뷰를 애니메이션하고 매 프레임 진행률을 읽으므로, 이 값은 키보드와 함께 움직인다. 그래서 콘텐츠 아래에 고정한 입력창이 키보드를 타고 오르내린다(예제 채팅 화면, `ChatUITests`).
     - 이전에는 여백이 알림 시점에 최종값으로 바뀌었다. 27.3 녹화에서 입력창은 한 프레임에 294pt 올라갔고, 키보드는 약 330ms에 걸쳐 따라왔다.
     - 화면이 보이는 동안(`KeyboardInset.start`부터 `stop`까지)만 따른다. 마지막 키보드 변경이 모달에 가려진 동안 왔으면 그 키보드는 모달의 것이므로 따르지 않는다(`KeyboardInset.follows`).
+    - 플로팅 키보드가 떠 있을 때는 CMP의 `ime` 여백도 하단 여백에 반영하지 않는다. 플로팅 상태를 무시하는 UIKit `keyboardLayoutGuide`와 같은 위치에 입력창과 콘텐츠 하단을 유지한다.
   - CMP의 포커스 이동(`onFocusBehavior = FocusableAboveKeyboard`, `OffsetToFocusedRect`)과 겹치지 않는다. CMP는 포커스된 필드가 `ime` 여백에 가려질 때만 화면을 민다. 입력창은 같은 프레임의 같은 `ime` 값만큼 올라가 있으므로 가려지지 않는다. 27.3과 18.5에서 내비게이션 바와 목록이 제자리에 있고, 입력창이 키보드(제안 막대 포함) 바로 위에 놓이는 것을 확인했다(`ChatUITests`).
   - 키보드가 내려갈 때 입력창은 키보드보다 약 65ms 늦게 출발한다. 목록을 눌러 포커스를 놓은 뒤 Compose의 첫 프레임이 늦게 나오기 때문이다. 이 변경 전에도 같은 지점에서 120ms 동안 멈춰 있다가 한 번에 내려갔다(27.3 녹화).
   - 역방향 목록(채팅)에서는 키보드 inset이 바뀌어도 아래에서의 거리를 유지한다(`ScrollProxy.setBottomContentInset`). UIKit은 inset이 줄면 setter 안에서 범위를 넘은 offset을 당기고, 새 adjusted inset은 그 뒤에 알린다. 이전에는 이 이동이 예전 최대 offset으로 계산되어 Compose로 넘어가, 키보드를 내리면 목록이 키보드 높이(27.3: 294pt)만큼 밀려 최신 메시지가 입력창 아래로 사라졌다. 일반 목록은 UIKit 콘텐츠처럼 이 이동을 따라간다(`ScrollProxyTest`).
@@ -334,7 +335,7 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
   - 바 composition의 CompositionLocal은 세 겹으로 준다.
     1. 선언 위치의 값 전체(테마 등)
     2. 바 뷰 자신의 플랫폼 값(포커스, 텍스트 입력, 창)
-    3. 엔트리의 ViewModel 저장소, lifecycle, saveable 레지스트리, 뒤로가기 dispatcher
+    3. 선언 위치의 레이아웃 방향과 엔트리의 ViewModel 저장소, lifecycle, saveable 레지스트리, 뒤로가기 dispatcher
     - 2를 빼고 화면 값을 그대로 쓰면 텍스트 필드가 화면 composition의 텍스트 입력에 연결된다.
   - 포커스는 바 composition의 것이다. 화면의 `LocalFocusManager.clearFocus()`는 바의 입력도 끝낸다(`endEditing`). CMP는 텍스트 입력 뷰가 resign될 때 포커스를 놓는다.
   - 모달이 화면을 가린 동안 온 키보드는 따르지 않는다. `KeyboardInset.follows`가 키보드 제약을 끈다.
@@ -926,6 +927,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-18 | 화면 아래 입력창은 UIKit 바(`NativeBottomBar`)로 그린다. 배경은 유리(iOS 26 이상)이고, 위치는 `keyboardLayoutGuide`를 따르며, 내용은 별도 `ComposeUIView`에 그린다(6.5장 화면 아래 입력창). | Liquid Glass는 Compose로 그릴 수 없다. UIKit이 키보드와 함께 옮기므로 끌어내려 닫기도 따라간다. 검토한 대안: Compose 콘텐츠 안 입력창과 CMP `ime` 여백(바로 아래 행, 유리를 쓸 수 없고 내릴 때 65ms 늦음). 탭 바 액세서리(높이 48pt 고정, 키보드를 따르지 않음, 탭 공통). 툴바(`UIBarButtonItem`만 넣을 수 있음). `inputAccessoryView`(첫 응답자가 CMP 내부 텍스트 입력 뷰라 붙일 수 없음). 화면 composition 안의 `UIKitView` 오버레이(Compose 레이아웃이 위치를 정하므로 키보드 추적이 다시 CMP `ime`에 묶임). |
 | 2026-12-18 | 화면 콘텐츠 여백의 키보드 부분은 CMP의 `ime` 여백(키보드와 함께 애니메이션되는 값)을 같은 프레임에 읽는다. 스크롤 뷰의 `contentInset`(스크롤 범위)은 지금처럼 키보드의 최종 위치를 바로 쓴다(6.5장 소프트웨어 키보드). | 콘텐츠 아래에 고정한 입력창(채팅)이 키보드보다 먼저 한 프레임에 올라갔다(27.3 녹화: 입력창 294pt 점프, 키보드 약 330ms). CMP의 `OffsetToFocusedRect`는 같은 `ime` 값을 보고 포커스된 필드가 가려질 때 화면을 민다. 같은 값을 같은 프레임에 쓰면 입력창이 가려지는 프레임이 없어 이동이 겹치지 않는다. 검토한 대안: Navite가 키보드 알림의 curve로 직접 애니메이션하는 방식(더미 뷰와 display link, CMP와 같은 기법)은 CMP 값과 샘플링 시점이 달라 한 프레임쯤 어긋날 수 있고, 그 프레임에 CMP가 화면을 밀어 흔들린다. 스크롤 범위까지 `ime`를 따르게 하는 방식은 범위가 매 프레임 바뀌는데, 검증된 기존 경로(`SearchUITests`)를 바꿀 이유가 없다. |
 | 2026-12-18 | 역방향 목록에서는 키보드 inset이 바뀌어도 아래에서의 거리를 유지한다. 키보드 inset은 `ScrollProxy.setBottomContentInset`으로만 바꾸고, 그사이 UIKit이 당긴 offset은 Compose로 보내지 않는다. 일반 목록은 그대로 따라간다. | UIKit은 inset이 줄면 setter 안에서 범위를 넘은 offset을 당기고, 새 adjusted inset은 그 뒤에 알린다(27.3 로그). proxy는 이 이동을 예전 최대 offset으로 계산해 Compose에 보냈고, 키보드를 내리면 채팅 목록이 키보드 높이만큼 밀려 최신 메시지가 입력창 아래로 사라졌다. 이 변경 전부터 있던 문제다(같은 테스트가 변경 전 라이브러리에서도 실패). 일반 목록은 끝에서 UIKit 콘텐츠처럼 내려오는 것이 맞으므로 바꾸지 않는다(`ScrollProxyTest`). 검토한 대안: 모든 목록에서 이동을 무시하면 일반 목록의 Compose 위치와 네이티브 offset이 어긋난다. |
+| 2026-12-18 | 화면 하단에 도킹된 키보드만 네이티브 스크롤 범위와 Compose 콘텐츠 하단 여백에 반영한다. | UIKit 가이드는 플로팅 키보드를 따라가지 않는다. 플로팅 키보드의 윗변부터 화면 끝까지를 하단 여백으로 쓰면 목록과 입력창 사이가 벌어진다. |
 
 ## 9. Git과 배포
 

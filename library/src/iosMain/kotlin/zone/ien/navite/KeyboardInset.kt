@@ -3,14 +3,17 @@ package zone.ien.navite
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGRectGetMaxX
 import platform.CoreGraphics.CGRectGetMaxY
+import platform.CoreGraphics.CGRectGetMinX
 import platform.CoreGraphics.CGRectGetMinY
-import platform.CoreGraphics.CGRectIntersectsRect
+import platform.CoreGraphics.CGRectIsEmpty
 import platform.Foundation.NSNotification
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSValue
 import platform.UIKit.CGRectValue
+import platform.UIKit.UIScreen
 import platform.UIKit.UIKeyboardFrameEndUserInfoKey
 import platform.UIKit.UIKeyboardWillChangeFrameNotification
 import platform.UIKit.UIKeyboardWillHideNotification
@@ -56,6 +59,10 @@ internal class KeyboardInset(
             onFollowsChange(value)
         }
     private val followsState = mutableStateOf(false)
+    private val isUndocked = mutableStateOf(false)
+
+    /** Compose's IME inset tracks the keyboard's top even when it floats above the screen bottom. */
+    val usesAnimatedOverlap: Boolean get() = follows && !isUndocked.value
 
     fun start() {
         if (observers.isNotEmpty()) return
@@ -74,6 +81,7 @@ internal class KeyboardInset(
         observers.forEach { NSNotificationCenter.defaultCenter.removeObserver(it) }
         observers.clear()
         follows = false
+        isUndocked.value = false
         setOverlap(0.0)
     }
 
@@ -81,14 +89,27 @@ internal class KeyboardInset(
         follows = !isCovered()
         if (!follows) return
         val view = proxy.scrollView
+        val screen = view.window?.screen ?: return
+        val keyboardScreen = notification?.`object` as? UIScreen
+        if (keyboardScreen != null && keyboardScreen != screen) return
         val value = notification?.userInfo?.get(UIKeyboardFrameEndUserInfoKey) as? NSValue ?: return
-        val keyboard = value.CGRectValue() // window coordinates
-        val visible = view.convertRect(view.bounds, toView = null)
-        val overlap = if (CGRectIntersectsRect(visible, keyboard)) {
-            CGRectGetMaxY(visible) - CGRectGetMinY(keyboard)
-        } else {
-            0.0
+        val keyboard = value.CGRectValue()
+        val screenBottom = CGRectGetMaxY(screen.bounds)
+        val keyboardTop = CGRectGetMinY(keyboard)
+        // Keep the last docking state while hiding so Compose can finish a docked keyboard's
+        // animation without briefly applying the last floating keyboard's IME inset.
+        if (CGRectIsEmpty(keyboard) || keyboardTop >= screenBottom) {
+            setOverlap(0.0)
+            return
         }
+        val visible = view.coordinateSpace.convertRect(view.bounds, toCoordinateSpace = screen.coordinateSpace)
+        // A bottom inset only makes sense when the keyboard reaches the bottom of the screen
+        // and covers the viewport's width. The bar's layout guide also ignores floating keyboards.
+        isUndocked.value = CGRectGetMaxY(keyboard) < screenBottom ||
+            CGRectGetMinX(keyboard) > CGRectGetMinX(visible) ||
+            CGRectGetMaxX(keyboard) < CGRectGetMaxX(visible)
+        val overlap = if (isUndocked.value) 0.0 else
+            (CGRectGetMaxY(visible) - keyboardTop).coerceIn(0.0, visible.useContents { size.height })
         setOverlap(overlap)
     }
 

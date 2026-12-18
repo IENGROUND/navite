@@ -155,7 +155,7 @@ internal class ComposeScreenController(
      * [NativeBottomBar] on the keyboard adds its height.
      */
     private fun screenBottomInset(adjustedBottom: Double): Double {
-        val keyboard = if (keyboardInset.follows) animatedKeyboardOverlap() else 0.0
+        val keyboard = if (keyboardInset.usesAnimatedOverlap) animatedKeyboardOverlap() else 0.0
         return belowBottomBar(adjustedBottom, keyboard) + bottomBar.height
     }
 

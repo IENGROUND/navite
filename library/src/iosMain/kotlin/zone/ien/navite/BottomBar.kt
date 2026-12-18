@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.uikit.OnFocusBehavior
@@ -137,6 +138,7 @@ internal class ScreenBottomBar(
             content = content,
             locals = currentCompositionLocalContext,
             screenValues = listOfNotNull(
+                LocalLayoutDirection provides LocalLayoutDirection.current,
                 LocalViewModelStoreOwner.current?.let { LocalViewModelStoreOwner provides it },
                 LocalLifecycleOwner provides LocalLifecycleOwner.current,
                 LocalSaveableStateRegistry provides LocalSaveableStateRegistry.current,
@@ -316,8 +318,8 @@ internal class ScreenBottomBar(
          * only: the view retains its composition, and a strong reference back would keep both alive.
          *
          * The content gets the values provided around the declaration (theme and the like), then
-         * this view's own platform values (focus, text input, window), then the entry's ViewModel
-         * store, lifecycle, saveable state and back dispatcher again.
+         * this view's own platform values (focus, text input, window), then the declaration's layout
+         * direction and the entry's ViewModel store, lifecycle, saveable state and back dispatcher.
          */
         @OptIn(ExperimentalComposeUiApi::class)
         fun barComposeView(

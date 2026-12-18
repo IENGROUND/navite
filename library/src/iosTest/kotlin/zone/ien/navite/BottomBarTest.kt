@@ -10,20 +10,28 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSDate
+import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSRunLoop
+import platform.Foundation.NSValue
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
+import platform.UIKit.UIKeyboardFrameEndUserInfoKey
+import platform.UIKit.UIKeyboardWillChangeFrameNotification
 import platform.UIKit.UINavigationController
 import platform.UIKit.UIScrollView
 import platform.UIKit.UIScreen
 import platform.UIKit.UIView
 import platform.UIKit.UIVisualEffectView
 import platform.UIKit.UIWindow
+import platform.UIKit.valueWithCGRect
 import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -62,17 +70,23 @@ class BottomBarTest {
     @Test
     fun aDeclaredBarRestsAboveTheBottomInsetAndPadsTheContent() {
         val declared = mutableStateOf(false)
+        val direction = mutableStateOf(LayoutDirection.Rtl)
         var bottomPadding = -1f
         var screenFocus: FocusManager? = null
         var barFocus: FocusManager? = null
         var barProbe: String? = null
+        var barDirection: LayoutDirection? = null
         val screen = ComposeScreenViewController {
             bottomPadding = nativeContentPadding().calculateBottomPadding().value
             screenFocus = LocalFocusManager.current
-            CompositionLocalProvider(LocalProbe provides "screen") {
+            CompositionLocalProvider(
+                LocalProbe provides "screen",
+                LocalLayoutDirection provides direction.value,
+            ) {
                 if (declared.value) {
                     NativeBottomBar {
                         barProbe = LocalProbe.current
+                        barDirection = LocalLayoutDirection.current
                         barFocus = LocalFocusManager.current
                         Box(Modifier.fillMaxWidth().height(40.dp))
                     }
@@ -99,14 +113,78 @@ class BottomBarTest {
         assertEquals(40.0, frame.useContents { size.height }, "background height")
         assertTrue(abs(frame.useContents { origin.y + size.height } - (windowHeight - safeBottom - 8.0)) < 0.5, "background above the home indicator")
         assertEquals("screen", barProbe, "values provided around the declaration")
+        assertEquals(LayoutDirection.Rtl, barDirection, "layout direction at the declaration")
         assertNotNull(barFocus)
         assertNotSame(screenFocus, barFocus, "the bar's own focus")
+
+        direction.value = LayoutDirection.Ltr
+        Snapshot.sendApplyNotifications()
+        spin()
+        assertEquals(LayoutDirection.Ltr, barDirection, "layout direction after the declaration changes")
 
         declared.value = false
         Snapshot.sendApplyNotifications()
         spin()
         assertTrue(abs(bottomPadding - safeBottom) < 0.5, "padding $bottomPadding after the bar left")
         assertTrue(background.superview?.superview?.hidden == true, "the bar hides")
+    }
+
+    @Test
+    fun floatingKeyboardKeepsTheBottomBarAndContentAtTheirRestingInsets() {
+        var bottomPadding = -1f
+        val controller = ComposeScreenViewController {
+            bottomPadding = nativeContentPadding().calculateBottomPadding().value
+            NativeBottomBar { Box(Modifier.fillMaxWidth().height(40.dp)) }
+        }
+        val display = UIScreen.mainScreen
+        val window = UIWindow(frame = display.bounds).apply {
+            rootViewController = UINavigationController(rootViewController = controller)
+            makeKeyAndVisible()
+        }
+        this.window = window
+        spin()
+
+        val scroll = controller.view as UIScrollView
+        val restingPadding = bottomPadding
+        val restingInset = scroll.contentInset.useContents { bottom }
+        val background = assertNotNull(controller.view.visualEffectViews().singleOrNull())
+        val restingBarY = background.convertRect(background.bounds, toView = null).useContents { origin.y }
+        val (left, bottom, width) = display.bounds.useContents {
+            Triple(origin.x, origin.y + size.height, size.width)
+        }
+        fun reportKeyboard(top: Double, keyboardWidth: Double) {
+            NSNotificationCenter.defaultCenter.postNotificationName(
+                UIKeyboardWillChangeFrameNotification,
+                `object` = display,
+                userInfo = mapOf(
+                    UIKeyboardFrameEndUserInfoKey to NSValue.valueWithCGRect(CGRectMake(left, top, keyboardWidth, 220.0)),
+                ),
+            )
+            spin()
+        }
+
+        try {
+            reportKeyboard(bottom - 220.0, width)
+            assertTrue(scroll.contentInset.useContents { this.bottom } > restingInset, "docked scroll inset")
+            assertTrue(bottomPadding > restingPadding, "docked Compose padding")
+
+            reportKeyboard(bottom - 380.0, width / 2)
+            assertEquals(restingInset, scroll.contentInset.useContents { this.bottom }, "floating scroll inset")
+            assertEquals(restingPadding, bottomPadding, "floating Compose padding")
+            assertEquals(restingBarY, background.convertRect(background.bounds, toView = null).useContents { origin.y })
+
+            reportKeyboard(bottom - 220.0, width / 2)
+            assertEquals(restingInset, scroll.contentInset.useContents { this.bottom }, "floating at the bottom edge")
+            assertEquals(restingPadding, bottomPadding, "floating padding at the bottom edge")
+
+            reportKeyboard(bottom - 220.0, width)
+            assertTrue(scroll.contentInset.useContents { this.bottom } > restingInset, "redocked scroll inset")
+            assertTrue(bottomPadding > restingPadding, "redocked Compose padding")
+        } finally {
+            reportKeyboard(bottom, width)
+        }
+        assertEquals(restingInset, scroll.contentInset.useContents { this.bottom }, "hidden scroll inset")
+        assertEquals(restingPadding, bottomPadding, "hidden Compose padding")
     }
 
     /**

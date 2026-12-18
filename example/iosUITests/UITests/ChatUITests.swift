@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Settings 탭의 채팅 화면: 역방향 메시지 목록 아래에 고정한 입력창과 키보드.
@@ -8,7 +9,8 @@ final class ChatUITests: ExampleAppTestCase {
 
     private func openChat() {
         launch()
-        app.tabBars.buttons["Settings"].tap()
+        let settingsTab = app.tabBars.buttons["Settings"].firstMatch
+        (settingsTab.exists ? settingsTab : app.buttons["Settings"].firstMatch).tap()
         tap("채팅 열기")
         XCTAssertTrue(chatBar.waitForExistence(timeout: 5), "채팅 화면")
         XCTAssertTrue(sendButton.waitForExistence(timeout: 5), "입력창")
@@ -75,6 +77,32 @@ final class ChatUITests: ExampleAppTestCase {
         XCTAssertEqual(sendDismissed.maxY, sendBefore.maxY, accuracy: 1, "입력창이 처음 자리로 돌아옴")
         XCTAssertLessThan(newestDismissed.maxY, sendDismissed.minY, "최신 메시지가 입력창 위")
         XCTAssertGreaterThan(newestDismissed.maxY, sendDismissed.minY - 40, "목록이 밀리지 않고 최신 메시지가 입력창 바로 위")
+    }
+
+    func testTheComposerStaysAtTheBottomWithAFloatingKeyboard() throws {
+        let simulatorModel = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]
+        let isIPad = simulatorModel?.hasPrefix("iPad") ?? (UIDevice.current.userInterfaceIdiom == .pad)
+        try XCTSkipUnless(isIPad, "iPad 플로팅 키보드 검증")
+        openChat()
+        let restingComposer = sendButton.frame
+        let restingMessage = element("받은 메시지 30").frame
+
+        focusField()
+        let dockedWidth = keyboard.frame.width
+        XCTAssertGreaterThan(restingComposer.minY - sendButton.frame.minY, 100, "도킹된 키보드 위로 이동")
+
+        keyboard.pinch(withScale: 0.3, velocity: -1)
+        pause(1.5)
+        attachScreenshot("floating-keyboard")
+        XCTAssertTrue(keyboard.exists, "플로팅 키보드 표시")
+        XCTAssertLessThan(keyboard.frame.width, dockedWidth * 0.8, "핀치로 플로팅 키보드 전환")
+        XCTAssertEqual(sendButton.frame.minY, restingComposer.minY, accuracy: 2, "입력창은 화면 하단에 배치")
+        XCTAssertEqual(element("받은 메시지 30").frame.maxY, restingMessage.maxY, accuracy: 2, "최신 메시지는 입력창 바로 위에 배치")
+
+        keyboard.pinch(withScale: 3, velocity: 1)
+        pause(1.5)
+        XCTAssertEqual(keyboard.frame.width, dockedWidth, accuracy: 2, "다시 도킹")
+        XCTAssertGreaterThan(restingComposer.minY - sendButton.frame.minY, 100, "다시 키보드 위로 이동")
     }
 
     /// 목록을 키보드까지 끌어내리면 키보드가 손가락을 따라 내려가며 닫히고(`keyboardDismissMode.interactive`),
