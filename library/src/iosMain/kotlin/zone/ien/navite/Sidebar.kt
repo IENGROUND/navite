@@ -47,19 +47,20 @@ internal data class SidebarContent(
 
 /**
  * Where [NativeNavigationRootController] shows its navigation hierarchy (docs/architecture.md
- * 6.14): directly in the root, in the secondary column of a `UISplitViewController` whose primary
- * column is the app's [NativeSidebar], or in a drawer that slides aside for the sidebar.
+ * 6.14): directly in the root, or in the secondary column of a `UISplitViewController` whose
+ * primary column is the app's [NativeSidebar].
  *
- * With a sidebar declared, a regular-width root shows the split. In a compact one UIKit would
- * collapse the split into one navigation stack with the sidebar under the app's screens (a back
- * button to it), so the root shows the drawer instead ([SidebarDrawerController]).
+ * Only a regular-width root shows the split. A compact one shows no sidebar: UIKit has no sidebar
+ * beside the navigation there (it would collapse the split into one navigation stack with the
+ * sidebar under the app's screens, a back button to it). [NativeSidebarState.isAvailable] tells
+ * the app.
  *
- * The hierarchy moves into a new container before the container is on screen, and out of the old
- * one before it leaves (the same controllers: screens, back stacks and compositions stay).
+ * The hierarchy moves into the split's column before the split is on screen, and back into the
+ * root before the split leaves (the same controllers: screens, back stacks and compositions stay).
  *
- * One content view shows the sidebar wherever it is (column or drawer): moving it disposes its
- * composition in one place before it is created in the other, so its `rememberSaveable` state
- * (kept in [SidebarContent.stateHolder]) is never in two compositions.
+ * The sidebar's content view lives in the column. Its composition goes when the column leaves the
+ * window and comes back with it; its `rememberSaveable` state is kept in
+ * [SidebarContent.stateHolder].
  */
 @OptIn(ExperimentalForeignApi::class)
 internal class RootContent(private val root: UIViewController) : NativeSidebarPresenter {
@@ -68,13 +69,12 @@ internal class RootContent(private val root: UIViewController) : NativeSidebarPr
     private var attachedState: NativeSidebarState? = null
 
     private val visible = mutableStateOf(false)
-    private val narrow = mutableStateOf(true)
+    private val wide = mutableStateOf(false)
     override val isVisible: Boolean get() = visible.value
-    override val showsAsDrawer: Boolean get() = narrow.value
+    override val isAvailable: Boolean get() = wide.value
 
     private val sidebarView: UIView by lazy { sidebarComposeView(declared) }
     private var split: SidebarSplitController? = null
-    private var drawer: SidebarDrawerController? = null
 
     /** The split while a sidebar is shown beside the hierarchy, for tests. */
     val splitController: UISplitViewController? get() = split
@@ -82,11 +82,8 @@ internal class RootContent(private val root: UIViewController) : NativeSidebarPr
     /** The split's secondary column, which holds the hierarchy, for tests. */
     val splitContent: UIViewController? get() = split?.content
 
-    /** The drawer while a compact root has a sidebar, for tests. */
-    val drawerController: SidebarDrawerController? get() = drawer
-
-    /** The controller that holds the hierarchy: the container on screen, else the root. */
-    private val host: UIViewController get() = split?.content ?: drawer?.content ?: root
+    /** The controller that holds the hierarchy: the split's column, else the root. */
+    private val host: UIViewController get() = split?.content ?: root
 
     /** Shows [child] (the navigation hierarchy) in place of the previous one. */
     fun setHierarchy(child: UIViewController?) {
@@ -115,44 +112,32 @@ internal class RootContent(private val root: UIViewController) : NativeSidebarPr
 
     private fun place(wide: Boolean) {
         val sidebar = declared.value
-        narrow.value = !wide
-        when {
-            sidebar == null -> {
-                removeSplit()
-                removeDrawer()
-            }
-            wide -> {
-                val current = split ?: installSplit()
-                removeDrawer()
-                current.applyOpen(sidebar.state.isOpen, animated = false)
-            }
-            else -> {
-                drawer ?: installDrawer()
-                removeSplit()
-            }
+        this.wide.value = wide
+        if (sidebar != null && wide) {
+            (split ?: installSplit()).applyOpen(sidebar.state.isOpen, animated = false)
+        } else {
+            removeSplit()
         }
         updateVisible()
     }
 
     override fun show() {
         split?.applyOpen(open = true, animated = true)
-        drawer?.setOpen(open = true, animated = true)
         updateVisible()
     }
 
     override fun hide() {
         split?.applyOpen(open = false, animated = true)
-        drawer?.setOpen(open = false, animated = true)
         updateVisible()
     }
 
     private fun updateVisible() {
-        val shown = split?.isColumnShown ?: drawer?.isOpen ?: false
+        val shown = split?.isColumnShown ?: false
         if (visible.value != shown) visible.value = shown
         Snapshot.sendApplyNotifications()
     }
 
-    /** The user opened or closed the sidebar (UIKit's button, a size change, the drawer's gestures). */
+    /** The user showed or hid the column (UIKit's button, a size change). */
     private fun userChanged(shown: Boolean) {
         attachedState?.let { if (it.isOpen != shown) it.isOpen = shown }
         updateVisible()
@@ -163,7 +148,8 @@ internal class RootContent(private val root: UIViewController) : NativeSidebarPr
         val created = SidebarSplitController(column, SidebarContentController(), ::userChanged)
         created.applyOpen(declared.value?.state?.isOpen ?: true, animated = false)
         split = created
-        // Into the new container before it is on screen: the hierarchy then appears with it.
+        // Into the split before it is on screen: the hierarchy then appears with it. Putting the
+        // split on screen first left a tab bar controller's other tabs blank on iPad.
         moveHierarchy(created.content)
         install(created, root)
         return created
@@ -172,21 +158,6 @@ internal class RootContent(private val root: UIViewController) : NativeSidebarPr
     private fun removeSplit() {
         val current = split ?: return
         split = null
-        if (hierarchy?.parentViewController == current.content) moveHierarchy(host)
-        uninstall(current)
-    }
-
-    private fun installDrawer(): SidebarDrawerController {
-        val created = SidebarDrawerController(sidebarView, ::userChanged)
-        drawer = created
-        moveHierarchy(created.content)
-        install(created, root)
-        return created
-    }
-
-    private fun removeDrawer() {
-        val current = drawer ?: return
-        drawer = null
         if (hierarchy?.parentViewController == current.content) moveHierarchy(host)
         uninstall(current)
     }
@@ -234,7 +205,7 @@ private fun sidebarComposeView(declared: State<SidebarContent?>): UIView = Compo
 
 /** Moves the sidebar's content view into this view. */
 @OptIn(ExperimentalForeignApi::class)
-internal fun UIView.adoptSidebar(content: UIView) {
+private fun UIView.adoptSidebar(content: UIView) {
     if (content.superview == this) return
     content.removeFromSuperview()
     content.setFrame(bounds)

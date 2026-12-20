@@ -8,14 +8,14 @@ import kotlin.test.assertTrue
 
 class NativeSidebarStateTest {
 
-    /** Stands in for the iOS root: it shows what it is asked, as a column or a drawer. */
-    private class FakePresenter(override val showsAsDrawer: Boolean) : NativeSidebarPresenter {
+    /** Stands in for the iOS root: a wide window shows what it is asked, a narrow one nothing. */
+    private class FakePresenter(override val isAvailable: Boolean) : NativeSidebarPresenter {
         val requests = mutableListOf<String>()
         override var isVisible: Boolean = false
 
         override fun show() {
             requests += "show"
-            isVisible = true
+            isVisible = isAvailable
         }
 
         override fun hide() {
@@ -28,7 +28,7 @@ class NativeSidebarStateTest {
     fun withoutANativeSidebarTheRequestsAreTheState() {
         val state = NativeSidebarState()
         assertTrue(state.isVisible, "visible at first by default")
-        assertFalse(state.showsAsDrawer)
+        assertTrue(state.isAvailable, "the app draws its own sidebar")
         state.hide()
         assertFalse(state.isVisible)
         state.toggle()
@@ -38,20 +38,28 @@ class NativeSidebarStateTest {
 
     @Test
     fun theNativeSidebarShowsTheRequestsAndReportsWhatIsOnScreen() {
-        val state = NativeSidebarState(initiallyVisible = true)
-        val drawer = FakePresenter(showsAsDrawer = true)
-        state.presenter = drawer
-        // A narrow window starts with the drawer closed, though the request is kept.
-        assertFalse(state.isVisible)
-        assertTrue(state.showsAsDrawer)
+        val state = NativeSidebarState(initiallyVisible = false)
+        val column = FakePresenter(isAvailable = true)
+        state.presenter = column
+        assertTrue(state.isAvailable)
+        state.toggle()
+        assertEquals(listOf("show"), column.requests)
+        assertTrue(state.isVisible)
         assertTrue(state.isOpen)
         state.toggle()
-        assertEquals(listOf("show"), drawer.requests)
-        assertTrue(state.isVisible)
-        state.toggle()
-        assertEquals(listOf("show", "hide"), drawer.requests)
+        assertEquals(listOf("show", "hide"), column.requests)
         assertFalse(state.isVisible)
         assertFalse(state.isOpen)
+    }
+
+    @Test
+    fun aNarrowWindowShowsNothingButKeepsTheRequest() {
+        val state = NativeSidebarState(initiallyVisible = false)
+        state.presenter = FakePresenter(isAvailable = false)
+        assertFalse(state.isAvailable)
+        state.show()
+        assertFalse(state.isVisible)
+        assertTrue(state.isOpen, "kept for the next wide window")
     }
 
     @Test

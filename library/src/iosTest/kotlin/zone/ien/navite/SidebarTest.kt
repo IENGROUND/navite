@@ -14,7 +14,6 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
-import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UINavigationController
 import platform.UIKit.UIScreen
 import platform.UIKit.UISplitViewController
@@ -27,8 +26,6 @@ import platform.UIKit.UIUserInterfaceSizeClassRegular
 import platform.UIKit.UIView
 import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
-import platform.UIKit.accessibilityElementsHidden
-import platform.UIKit.additionalSafeAreaInsets
 import platform.UIKit.childViewControllers
 import platform.UIKit.navigationController
 import platform.UIKit.traitOverrides
@@ -44,8 +41,8 @@ import kotlin.test.assertTrue
 
 /**
  * [NativeSidebar] on iOS: the primary column of a `UISplitViewController` in a regular-width root,
- * a drawer that slides the navigation aside in a compact one. The tests run on an iPhone simulator
- * (compact) and make the root regular with trait overrides.
+ * nothing in a compact one. The tests run on an iPhone simulator (compact) and make the root
+ * regular with trait overrides.
  */
 @OptIn(ExperimentalForeignApi::class)
 class SidebarTest {
@@ -106,97 +103,22 @@ class SidebarTest {
         ) {}
     }
 
-    /** Long enough for the drawer's spring to settle. */
-    private fun settle() {
-        Snapshot.sendApplyNotifications()
-        spin(60)
-    }
-
     @Test
-    fun aCompactRootSlidesTheSidebarInAsADrawer() {
-        val state = NativeSidebarState(initiallyVisible = true)
+    fun aCompactRootShowsNoSidebar() {
+        val state = NativeSidebarState(initiallyVisible = false)
         val root = show(regular = false, stack(state))
-        val drawer = assertNotNull(root.rootContent.drawerController)
-        assertEquals(drawer, root.childViewControllers.single())
+        assertIs<UINavigationController>(root.childViewControllers.single(), "the hierarchy in the root")
         assertNull(root.rootContent.splitController)
-        val navigation = assertIs<UINavigationController>(drawer.content.childViewControllers.single())
-        assertTrue(state.showsAsDrawer)
-        assertFalse(state.isVisible, "the drawer starts closed")
-        assertFalse(drawer.showsSidebar)
-        assertEquals(0.0, drawer.contentOffset)
-        assertEquals(1, sidebarCompositions, "composed while closed, for the swipe")
-        val width = UIScreen.mainScreen.bounds.useContents { size.width }
-        assertEquals(minOf(width - 72.0, 360.0), drawer.sidebarWidth)
-
-        state.show()
-        settle()
-        assertTrue(state.isVisible)
-        assertTrue(drawer.showsSidebar)
-        assertEquals(drawer.sidebarWidth, drawer.contentOffset, "the navigation moves aside by the sidebar's width")
-        assertEquals(drawer.sidebarWidth, drawer.drawnContentOffset, absoluteTolerance = 0.5, "drawn there once the spring settles")
-        // Only the drawing moves: UIKit (and Compose's accessibility frames) see the views in place.
-        assertEquals(0.0, navigation.view.minXInWindow())
-        assertEquals(navigation, drawer.content.childViewControllers.single(), "the same stack, not moved")
-        assertTrue(drawer.content.view.accessibilityElementsHidden, "VoiceOver skips the covered navigation")
-
-        state.hide()
-        settle()
+        assertFalse(state.isAvailable)
         assertFalse(state.isVisible)
-        assertFalse(state.isOpen)
-        assertFalse(drawer.showsSidebar)
-        assertEquals(0.0, drawer.contentOffset)
-        assertEquals(0.0, drawer.drawnContentOffset, absoluteTolerance = 0.5)
-        assertFalse(drawer.content.view.accessibilityElementsHidden)
-
-        // The user taps the dimmed navigation: the drawer reports itself closed.
-        state.show()
-        settle()
-        drawer.onTap()
-        settle()
-        assertFalse(state.isVisible)
-        assertFalse(state.isOpen)
-        assertEquals(0.0, drawer.contentOffset)
-        assertEquals(1, sidebarCompositions)
-    }
-
-    /** Sliding the navigation aside keeps its safe area: its bars do not lay out again. */
-    @Test
-    fun theDrawerKeepsTheNavigationsSafeArea() {
-        val state = NativeSidebarState()
-        val root = show(regular = false, stack(state))
-        // As the sensor housing of a landscape iPhone does.
-        root.additionalSafeAreaInsets = UIEdgeInsetsMake(0.0, 62.0, 0.0, 62.0)
-        spin()
-        val drawer = assertNotNull(root.rootContent.drawerController)
-        val navigation = assertIs<UINavigationController>(drawer.content.childViewControllers.single())
-        val screen = assertNotNull(navigation.topViewController)
-        val before = screen.view.safeAreaInsets.useContents { listOf(top, left, bottom, right) }
-        assertEquals(62.0, before[1])
+        assertEquals(0, sidebarCompositions)
 
         state.show()
-        settle()
-        assertEquals(drawer.sidebarWidth, drawer.contentOffset)
-        // UIKit updates safe areas when it lays the views out, e.g. when the screen's content
-        // changes. Moving the navigation by its frame or transform would leave it 0pt on the left.
-        listOfNotNull(drawer.view, drawer.content.view.superview, drawer.content.view, navigation.view, screen.view)
-            .forEach { it.setNeedsLayout() }
-        spin()
-        assertEquals(before, screen.view.safeAreaInsets.useContents { listOf(top, left, bottom, right) })
-    }
-
-    /** The edge swipe opens the drawer on a stack's first screen; elsewhere it goes back. */
-    @Test
-    fun theEdgeSwipeOpensTheDrawerOnlyOnTheFirstScreen() {
-        val backStack = mutableStateListOf("Home")
-        val root = show(regular = false, stack(NativeSidebarState(), backStack))
-        val drawer = assertNotNull(root.rootContent.drawerController)
-        assertTrue(drawer.stackIsOnItsFirstScreen())
-        backStack += "Detail"
-        settle()
-        assertFalse(drawer.stackIsOnItsFirstScreen())
-        backStack.removeLast()
-        settle()
-        assertTrue(drawer.stackIsOnItsFirstScreen())
+        apply()
+        assertFalse(state.isVisible, "nothing to show in a compact root")
+        assertTrue(state.isOpen, "the request is kept for a wide window")
+        assertIs<UINavigationController>(root.childViewControllers.single())
+        assertEquals(0, sidebarCompositions)
     }
 
     @Test
@@ -207,7 +129,7 @@ class SidebarTest {
         assertEquals(split, root.rootContent.splitController)
         val navigation = assertNotNull(root.splitContent.childViewControllers.singleOrNull() as? UINavigationController)
         assertEquals(1, navigation.viewControllers.size)
-        assertFalse(state.showsAsDrawer)
+        assertTrue(state.isAvailable)
         assertTrue(state.isVisible)
         assertEquals(1, sidebarCompositions)
         // UIKit wraps the secondary column in a navigation controller on iOS 26 (not on 18.5): its
@@ -230,27 +152,25 @@ class SidebarTest {
         val state = NativeSidebarState(initiallyVisible = true)
         val root = show(regular = true, stack(state))
         val navigation = assertIs<UINavigationController>(root.splitContent.childViewControllers.single())
+        assertTrue(state.isAvailable)
 
-        // Compact: the hierarchy moves into the drawer, which starts closed.
+        // Compact: the split leaves and the same stack goes back into the root.
         root.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact
         apply()
         assertNull(root.rootContent.splitController)
-        val drawer = assertNotNull(root.rootContent.drawerController)
-        assertEquals(navigation, drawer.content.childViewControllers.single(), "the same stack, moved")
+        assertEquals(navigation, root.childViewControllers.single(), "the same stack, moved")
+        assertFalse(state.isAvailable)
         assertFalse(state.isVisible)
         assertTrue(state.isOpen, "the request is kept for a wide window")
-        assertEquals(1, sidebarCompositions)
+        assertEquals(0, sidebarCompositions, "the column left the window")
 
-        // The open drawer gives way to the column when the root becomes regular again.
-        state.show()
-        settle()
+        // Regular again: the column comes back as requested, beside the same stack.
         root.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular
         apply()
         assertNotNull(root.rootContent.splitController)
-        assertNull(root.rootContent.drawerController)
         assertEquals(navigation, root.splitContent.childViewControllers.single())
+        assertTrue(state.isAvailable)
         assertTrue(state.isVisible)
-        assertTrue(state.isOpen)
         assertEquals(1, sidebarCompositions)
     }
 
@@ -265,19 +185,7 @@ class SidebarTest {
         assertNull(root.rootContent.splitController)
         assertIs<UINavigationController>(root.childViewControllers.single())
         assertEquals(0, sidebarCompositions)
-        assertFalse(state.showsAsDrawer, "detached: the state no longer follows the root")
-    }
-
-    @Test
-    fun removingTheSidebarTakesTheHierarchyOutOfTheDrawer() {
-        val declared = mutableStateOf(true)
-        val root = show(regular = false, stack(NativeSidebarState()) { declared.value })
-        assertNotNull(root.rootContent.drawerController)
-        declared.value = false
-        apply()
-        assertNull(root.rootContent.drawerController)
-        assertIs<UINavigationController>(root.childViewControllers.single())
-        assertEquals(0, sidebarCompositions)
+        assertNull(state.presenter, "detached: the state no longer follows the root")
     }
 
     private fun tabs(state: NativeSidebarState): @Composable () -> Unit = {

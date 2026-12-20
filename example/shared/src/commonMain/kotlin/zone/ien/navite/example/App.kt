@@ -151,7 +151,7 @@ fun App() {
             bottomAccessory = miniPlayer.takeIf { showsMiniPlayer },
             // iOS: 넓은 화면(iPad 가로, iOS 27 이상의 가로 Pro Max와 폴더블 iPhone 안쪽 화면)에서 탭을 사이드바로 보여준다.
             tabSidebar = NativeTabSidebar.entries[tabSidebar],
-            // iOS: 넓은 화면에서는 내비게이션 옆 열, 좁은 화면에서는 화면을 밀어내는 서랍으로 보이는 앱 사이드바. 있으면 tabSidebar는 무시된다.
+            // iOS: 넓은 화면에서만 내비게이션 옆 열로 보이는 앱 사이드바(좁은 화면에는 없음). 있으면 tabSidebar는 무시된다.
             sidebar = if (usesAppSidebar) {
                 NativeSidebar(appSidebar) { ExampleSidebar(appSidebar, folder, onFolderChange = { folder = it }) }
             } else {

@@ -51,7 +51,7 @@ Routes, back stacks, entry providers, screens, ViewModels, and the root `App()` 
 - Independent tab stacks with retained screen state; shared screens can be pushed above any selected tab.
 - Navigation bar titles, collapsing large titles, image bar buttons, badges and primary actions, menu items with enabled state and badges, bottom toolbars, `UISearchController` search, and a tab bar search tab (`UISearchTab`).
 - Tab bar minimization and an accessory above the tab bar (e.g. a mini player, declared in Compose) on iOS 26+.
-- A tab sidebar on iPad and foldable iPhones, an app sidebar beside the navigation (a drawer that pushes the screen aside on narrow iPhones), and where the display folds on iOS 27.1+.
+- A tab sidebar on iPad and foldable iPhones, an app sidebar beside the navigation in wide windows, and where the display folds on iOS 27.1+.
 - Compose image tab icons, navigation tint, and selected-tab tint.
 - Vertical scrolling backed by UIKit physics, bounce, scroll-to-top, and keyboard insets.
 - Navigation 3 decorators for saveable state and per-entry ViewModels; optional iOS scene restoration.
@@ -466,7 +466,7 @@ Public APIs live in `zone.ien.navite`. The [common source](library/src/commonMai
 | `rememberNativeScroll`, `NativeScroll`, `NativeScrollContent`, `nativeContentPadding`, `Modifier.nativeScrollExclusion()` | Native vertical scroll, content bounce, and insets |
 | `NativeNavigationTint`, `NativeTabBarTint` | Navigation action and selected-tab tint |
 | `NativeTabSidebar` | `NativeTabs` option to show the tabs in a sidebar |
-| `NativeSidebar`, `NativeSidebarState`, `rememberNativeSidebarState` | The app's own sidebar beside the navigation (iOS: split view column or drawer) |
+| `NativeSidebar`, `NativeSidebarState`, `rememberNativeSidebarState` | The app's own sidebar beside the navigation (iOS: split view column in wide windows) |
 | `currentNativeFold`, `NativeFold`, `NativeFoldOrientation`, `currentNativeOcclusions`, `isNativeFoldAvailable` | Where the display folds and what hardware covers (iOS 27.1+) |
 | `NativeBarItems`, `NativeBarButton`, `NativeMenuAction`, `NativeBarContent` | Bar declarations and data |
 | `NativeSearchBar`, `NativeSearch` | Search declaration and data |
@@ -646,23 +646,21 @@ NativeTabs(
 ) { MaterialChrome() }   // other platforms: draw `sidebar`, e.g. in a ModalNavigationDrawer
 
 // A button that shows or hides it, e.g. in a screen's navigation bar.
-NativeBarItems(
-    leading = listOf(NativeBarButton("Sidebar", systemImage = "sidebar.left", onClick = sidebarState::toggle)),
-)
+if (sidebarState.isAvailable) {   // no sidebar in a narrow iOS window: leave the button out
+    NativeBarItems(
+        leading = listOf(NativeBarButton("Sidebar", systemImage = "sidebar.left", onClick = sidebarState::toggle)),
+    )
+}
 ```
 
 - In a wide iOS window (horizontal size class regular: iPad, a Pro Max or an iPhone Air in landscape, the inner display of a foldable iPhone) it is the primary column of a `UISplitViewController`, beside the navigation. UIKit's button in its navigation bar hides it.
   - The navigation sits beside the column rather than under it. From iOS 26 the split extends the content under the sidebar, but the tab bar and the bottom accessory don't follow that inset and would lie partly under it.
-- In a narrow window (other iPhones, also in landscape; iPad Slide Over) UIKit has no sidebar beside the navigation, so the library uses a drawer it builds from UIKit views. The sidebar slides in from the left, and the navigation bar, tab bar and screens move right by the sidebar's width and dim.
-  - Open: `show()`, or a swipe from the left edge. The swipe opens the drawer only on the visible stack's first screen; on a pushed screen it goes back.
-  - Close: `hide()`, a tap on the dimmed screen, or a swipe to the left. It starts closed.
-  - The sidebar is the window's width minus 72pt, at most 360pt. The moved screen is not laid out again, so its safe area stays the same. While open, VoiceOver reads a "Hide Sidebar" button instead of the moved screen.
-  - Rotating a wide iPhone moves an open drawer to the column. In right-to-left layouts it slides in from the right.
-- `NativeSidebarState` has `show()`, `hide()`, `toggle()`, `isVisible`, and `showsAsDrawer` (e.g. to hide the drawer after the user picks an item). `isVisible` also follows the user's swipes and taps. In a wide window the column follows the latest request across rotations, and hiding it with UIKit's button updates the state.
-- The content runs in its own composition inside `NativeNavigationFrame`'s `providers`, not its `frame`: wrap it in your theme. UIKit draws the background, so draw none; pad with `WindowInsets.safeDrawing`. `rememberSaveable` values survive the move between the column and the sheet.
+- A narrow window (other iPhones, a wide iPhone in portrait, iPad Slide Over) has no app sidebar. UIKit has no sidebar beside the navigation there, and the library draws no substitute. `isAvailable` is `false`: leave out the sidebar button and, if needed, put the content elsewhere (a sheet, a menu, a screen). When rotation or resizing makes the window wide again, the column follows the latest request.
+- `NativeSidebarState` has `show()`, `hide()`, `toggle()`, `isVisible`, and `isAvailable`. In a wide window the column follows the latest request across rotations, and hiding it with UIKit's button updates the state. On other platforms `isAvailable` is always `true`.
+- The content runs in its own composition inside `NativeNavigationFrame`'s `providers`, not its `frame`: wrap it in your theme. UIKit draws the background, so draw none; pad with `WindowInsets.safeDrawing`. When a narrow window removes the column the composition goes, but `rememberSaveable` values survive.
 - With `NativeTabs`, `tabSidebar` is ignored while `sidebar` is set, so only one sidebar shows.
 - On other platforms the app reads `NativeNavigationScope.sidebar` and draws it, e.g. a `ModalNavigationDrawer` that follows `isVisible`. The library draws nothing.
-- List–detail split views, an overlay style, a custom width, tab groups (`UITabGroup`), and hinge angles are not supported.
+- An app sidebar in narrow windows, list–detail split views, an overlay style, a custom width, tab groups (`UITabGroup`), and hinge angles are not supported.
 
 <a id="navigation-tint"></a>
 
@@ -1112,14 +1110,14 @@ These are the repository's configured versions, not a claim that every version c
 | iOS | 18.2+, `iosArm64` and `iosSimulatorArm64`; Liquid Glass requires an iOS 26+ SDK build |
 | Other library targets | `jvm`, browser-only `js` and `wasmJs` |
 
-CI runs JVM, Android host, iOS simulator, JS, and Wasm tests and builds the Android/desktop examples. It does not build the iOS app or run XCUITest. The repository records XCUITest runs on iOS 18.5 and 27.2 and manual Android checks in [the verification history](docs/verification.md); these are prior results, not a guarantee for every current change. The latest record (2026-12-20, app sidebar drawer for narrow windows) ran 39 UI tests: on iOS 27.3 (iPhone 17) 31 passed and 3 failed. Two were a tab-width check that already failed before the change, and the third passed when run again. On iOS 18.5, 30 passed. The rest were skipped as specific to other devices or OS versions.
+CI runs JVM, Android host, iOS simulator, JS, and Wasm tests and builds the Android/desktop examples. It does not build the iOS app or run XCUITest. The repository records XCUITest runs on iOS 18.5 and 27.2 and manual Android checks in [the verification history](docs/verification.md); these are prior results, not a guarantee for every current change. The latest record (2026-12-20, app sidebar removed from narrow windows) ran 39 UI tests on iOS 27.3 (iPhone 17): 31 passed and 3 failed. Two were a tab-width check that already failed before the change, and the third passed after a fix to the test code. The rest were skipped as specific to other devices or OS versions. The full iOS 18.5 run did not finish because the machine was overloaded; only the sidebar UI tests were confirmed there.
 
 Known boundaries:
 
 - Behavior that only exists on iOS 26+ is ignored or falls back to the earlier appearance below iOS 26. The native FAB is a glass button on iOS 26+ and a filled button below. `NativeBarSubtitle` is the navigation bar subtitle on iOS 26+ and the `prompt` below. `NativeSearchTab`'s `automaticallyActivatesSearch` and `NativeTabs`' `tabBarMinimizeBehavior` and `bottomAccessory` apply on iOS 26+ only, and `prominentTab` and `tabSidebar`'s `Preferred` on iOS 27+ only. `currentNativeFold` has values on iOS 27.1+ only.
 - Explicit glass effects (`UIGlassEffect`) are not available yet. Tab bar minimization and the accessory were checked on iPhone only, not on iPad.
 - Tabs are root-only. Switch root declarations for login/main flows; nested tabs are not supported.
-- The tab sidebar was checked on the iPad Pro 11, iPhone 17 Pro Max, iPhone Air, iPhone 17, and iPhone Duo simulators (iOS 27.3), and folds on the iPhone Duo simulator. The app sidebar was checked on the iPad Pro 11, iPhone Air, and iPhone 17 simulators (iOS 27.3) and the iPhone 16 simulator (iOS 18.5). Real devices and Stage Manager window resizing were not checked. The narrow-window drawer is built by the library from UIKit views rather than a system component, so it has no Liquid Glass. Its VoiceOver behavior and right-to-left layout were not checked. List–detail split views and tab groups are not supported.
+- The tab sidebar was checked on the iPad Pro 11, iPhone 17 Pro Max, iPhone Air, iPhone 17, and iPhone Duo simulators (iOS 27.3), and folds on the iPhone Duo simulator. The app sidebar was checked on the iPad Pro 11, iPhone Air, and iPhone 17 simulators (iOS 27.3) and the iPhone 16 simulator (iOS 18.5). Real devices and Stage Manager window resizing were not checked. List–detail split views and tab groups are not supported.
 - iOS never calls `otherPlatforms`, so its `NavDisplay` transition settings and `sceneStrategy` do not apply. Entries not declared as [modals](#modals) are pushed full screens. Present dialogs within screen content instead of making them navigation entries.
 - Swiping a sheet down only consults the back handlers of the sheet's top screen. If a screen was pushed inside the sheet, the whole sheet closes without the handlers of the screens below. Modals were checked on iPhone only; sheet heights and placement in iPad regular width are not verified.
 - Large titles on pushed screens can overlap inline titles during interactive back when the previous large title is collapsed, as in UIKit. Prefer large titles only on stack roots.
@@ -1133,7 +1131,7 @@ Known boundaries:
 
 ## Example apps
 
-The [Navite Example](example) shares one `App()` across Android, Desktop, and iOS. On iOS, open Row 4 in Home to see the tab bar fade out on push and fade back in after pop. Pull to refresh in Home to update the Settings tab badge. The detail screen shows a disabled button during the transition and a favorite action. Open Preview from Settings to see the native navigation bar hidden. The MY tab changes the tab sidebar setting, turns on an app sidebar (a column on iPad, a drawer that pushes the screen aside on narrow iPhones), and, on a half-open foldable iPhone, splits its screen at the fold.
+The [Navite Example](example) shares one `App()` across Android, Desktop, and iOS. On iOS, open Row 4 in Home to see the tab bar fade out on push and fade back in after pop. Pull to refresh in Home to update the Settings tab badge. The detail screen shows a disabled button during the transition and a favorite action. Open Preview from Settings to see the native navigation bar hidden. The MY tab changes the tab sidebar setting, turns on an app sidebar (a column on iPad and on wide iPhones in landscape), and, on a half-open foldable iPhone, splits its screen at the fold.
 
 ```bash
 example/run-sample.sh

@@ -16,22 +16,20 @@ import androidx.compose.runtime.setValue
  *   landscape, the inner display of a foldable iPhone): the primary column of a
  *   `UISplitViewController`, beside the navigation. Its navigation bar has UIKit's button that
  *   hides it. [NativeSidebarState.show] brings it back, e.g. from a [NativeBarItems] button.
- * - **iOS, narrow window** (other iPhones, iPad Slide Over): UIKit has no sidebar beside the
- *   navigation there, so the library slides one in from the leading edge, as a drawer: the whole
- *   navigation (bars, tab bar, screens) moves aside with it and dims. It opens with
- *   [NativeSidebarState.show] or a swipe from the leading edge (on a stack's first screen, where the
- *   swipe goes back to nothing), and closes with [NativeSidebarState.hide], a tap on the dimmed
- *   navigation or a swipe back. It starts closed.
+ * - **iOS, narrow window** (other iPhones, a wide iPhone in portrait, iPad Slide Over): no sidebar.
+ *   UIKit has no sidebar beside the navigation there, and the library draws no substitute.
+ *   [NativeSidebarState.isAvailable] is `false`: show the content elsewhere (e.g. a sheet, a menu
+ *   or a screen) and hide the button that shows the sidebar.
  * - **Other platforms**: the library draws nothing. [NativeNavigationScope.sidebar] hands the
  *   declaration to the app's UI, e.g. a Material 3 `ModalNavigationDrawer` that follows
  *   [NativeSidebarState.isVisible].
  *
  * The content runs in its own composition inside [NativeNavigationFrame]'s `providers`, not its
- * `frame`: wrap it in the app's theme if it needs one. That composition is created again when the
- * sidebar moves between the column and the drawer: `rememberSaveable` values survive it, `remember`
- * values do not. The column and the drawer draw the background behind it (UIKit's sidebar
- * background, `secondarySystemBackground` in the drawer), so it draws none of its own. It pads
- * itself for the bars around it, e.g. with `WindowInsets.safeDrawing`.
+ * `frame`: wrap it in the app's theme if it needs one. On iOS that composition goes when the
+ * column leaves the screen (a narrow window) and is created again when it comes back:
+ * `rememberSaveable` values survive it, `remember` values do not. The column draws UIKit's sidebar
+ * background behind it, so it draws none of its own. It pads itself for the bars around it, e.g.
+ * with `WindowInsets.safeDrawing`.
  *
  * With [NativeTabs], it replaces the tab sidebar: its `tabSidebar` is ignored while a sidebar is
  * declared, so only one sidebar shows.
@@ -50,8 +48,8 @@ public class NativeSidebar(
  *
  * On iOS the app asks and UIKit shows: in a wide window the column follows the latest request
  * (also across rotations), and the user can hide it with UIKit's button, which [isVisible] then
- * reports. In a narrow window the drawer opens with [show] or the user's swipe and closes with
- * [hide] or the user's tap or swipe; [isVisible] follows both.
+ * reports. A narrow window shows no sidebar ([isAvailable] is `false`); the latest request is kept
+ * for the next wide window.
  */
 @Stable
 public class NativeSidebarState(initiallyVisible: Boolean = true) {
@@ -62,20 +60,21 @@ public class NativeSidebarState(initiallyVisible: Boolean = true) {
     internal var presenter: NativeSidebarPresenter? by mutableStateOf(null)
 
     /**
-     * Whether the sidebar is on screen (or opening). iOS: the column in a wide window, the drawer in
+     * Whether the sidebar is on screen (or being shown). iOS: the column in a wide window, never in
      * a narrow one. Other platforms: the latest [show] or [hide] (initially `initiallyVisible`), for
      * the app's own sidebar to follow.
      */
     public val isVisible: Boolean get() = presenter?.isVisible ?: isOpen
 
     /**
-     * Whether the sidebar is a drawer over the navigation: on iOS in a narrow window. `false` in a
-     * wide window and on other platforms. E.g. to hide the sidebar after the user picks an item
-     * there.
+     * Whether the sidebar can be shown now. iOS: `true` in a wide window, `false` in a narrow one,
+     * where no sidebar shows (it changes with rotation and window size). `true` on other platforms,
+     * where the app draws its own. E.g. to hide the button that shows the sidebar, and to offer
+     * its content elsewhere.
      */
-    public val showsAsDrawer: Boolean get() = presenter?.showsAsDrawer ?: false
+    public val isAvailable: Boolean get() = presenter?.isAvailable ?: true
 
-    /** Shows the sidebar: the column in a wide window, the drawer in a narrow one (iOS). */
+    /** Shows the sidebar (iOS: the column of a wide window, now or the next time there is one). */
     public fun show() {
         isOpen = true
         presenter?.show()
@@ -104,8 +103,7 @@ public class NativeSidebarState(initiallyVisible: Boolean = true) {
 /**
  * A [NativeSidebarState] that survives configuration changes and state restoration.
  *
- * @param initiallyVisible whether a wide window shows the sidebar at first. The drawer of a narrow
- *   window (iOS) starts closed.
+ * @param initiallyVisible whether a wide window (iOS) shows the sidebar at first.
  */
 @Composable
 public fun rememberNativeSidebarState(initiallyVisible: Boolean = true): NativeSidebarState =
@@ -113,11 +111,11 @@ public fun rememberNativeSidebarState(initiallyVisible: Boolean = true): NativeS
 
 /** The platform's sidebar (iOS root), which [NativeSidebarState] forwards its requests to. */
 internal interface NativeSidebarPresenter {
-    /** Snapshot state: whether the column or the drawer is on screen (or opening). */
+    /** Snapshot state: whether the column is on screen (or being shown). */
     val isVisible: Boolean
 
-    /** Snapshot state: whether the window is narrow, so the sidebar is a drawer. */
-    val showsAsDrawer: Boolean
+    /** Snapshot state: whether the window is wide enough for the column. */
+    val isAvailable: Boolean
 
     fun show()
 

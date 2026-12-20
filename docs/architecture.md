@@ -47,7 +47,7 @@
 - 공통 선언: `NativeStack`/`NativeTabs`를 commonMain에 두고, 앱의 루트 `App()` 하나를 모든 플랫폼이 쓴다(6.6장)
 - 탭 위의 공유 화면: 어느 탭에서든 여는 화면을 `NativeTabs(sharedBackStack)` 하나로 둔다(6.6장)
 - 탭 사이드바와 접힌 곳 정보: `NativeTabs(tabSidebar)`, `currentNativeFold()`(6.13장)
-- 앱 사이드바: `NativeStack`/`NativeTabs`의 `sidebar`(`NativeSidebar`). 넓은 창은 `UISplitViewController` 옆 열, 좁은 창은 화면 전체를 밀어내는 서랍(6.14장)
+- 앱 사이드바: `NativeStack`/`NativeTabs`의 `sidebar`(`NativeSidebar`). 넓은 창에서만 `UISplitViewController` 옆 열로 보이고, 좁은 창에는 없다(6.14장)
 
 - `:library` (패키지 `zone.ien.navite`, Maven 좌표 `zone.ien.navite:navite:<version>`)
   - commonMain 공개 API
@@ -923,22 +923,24 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 
 ### 6.14 앱 사이드바 (iOS)
 
-탭과 상관없는 앱 내용(폴더, 보관함, 필터)을 내비게이션 옆에 두는 사이드바다. 탭 사이드바(6.13장)는 탭 목록을 다르게 보여 줄 뿐이라, 앱 내용을 넣을 수 없다.
+탭과 상관없는 앱 내용(폴더, 보관함, 필터)을 내비게이션 옆에 두는 사이드바다. 탭 사이드바(6.13장)는 탭 목록을 다르게 보여 줄 뿐이라, 앱 내용을 넣을 수 없다. 넓은 창에서만 보인다. 좁은 창에는 UIKit의 옆 사이드바가 없고, 라이브러리는 대체 모양을 그리지 않는다.
 
 **API** (commonMain `NativeSidebar.kt`)
 - `NativeStack(sidebar = ...)`, `NativeTabs(sidebar = ...)`: `NativeSidebar(state, content)` 또는 `null`.
-- `NativeSidebarState`(`rememberNativeSidebarState(initiallyVisible = true)`로 저장): `show()`, `hide()`, `toggle()`, `isVisible`, `showsAsDrawer`(2026-12-20에 `showsAsSheet`에서 이름을 바꿈).
-  - 저장하는 값은 마지막 요청(`isOpen`) 하나다. 넓은 창의 옆 열은 이 값을 따른다.
-  - iOS 루트가 붙어 있으면 `isVisible`과 `showsAsDrawer`는 루트가 알린 값(옆 열이 보이는지, 서랍이 열렸거나 열리는 중인지, 창이 좁은지)이다. 다른 플랫폼은 마지막 요청이 곧 `isVisible`이다.
+- `NativeSidebarState`(`rememberNativeSidebarState(initiallyVisible = true)`로 저장): `show()`, `hide()`, `toggle()`, `isVisible`, `isAvailable`.
+  - 저장하는 값은 마지막 요청(`isOpen`) 하나다. 넓은 창의 옆 열은 이 값을 따른다. 좁은 창에서 받은 요청도 남겨 다음 넓은 창에 쓴다.
+  - iOS 루트가 붙어 있으면 `isVisible`과 `isAvailable`은 루트가 알린 값(옆 열이 보이는지, 창이 넓은지)이다. 좁은 창에서는 둘 다 false다. 다른 플랫폼은 마지막 요청이 곧 `isVisible`이고 `isAvailable`은 true다(앱이 직접 그림).
+  - 좁은 창에서는 앱이 `isAvailable`을 보고 사이드바 버튼을 빼고, 필요하면 같은 내용을 시트, 메뉴, 화면 같은 다른 곳에 둔다.
 - `NativeTabs`에서 `sidebar`를 선언하면 `tabSidebar`를 `None`으로 넘긴다. 둘을 함께 켜면 iPad 가로에서 서로 가렸다(아래 실험).
 - 다른 플랫폼: `NativeNavigationScope.sidebar`로 넘긴다. 기본값은 `null`이다. 예제는 Material 3 `ModalNavigationDrawer`로 그린다.
 
 **구조** (iosMain `Sidebar.kt`의 `RootContent`)
-- 루트(`NativeNavigationRootController`)는 내비게이션 계층(`UINavigationController` 또는 `UITabBarController`)을 `RootContent`에 맡긴다. `RootContent`는 계층을 루트에 바로 두거나, `UISplitViewController`(double column)의 오른쪽 열에 두거나, 서랍(`SidebarDrawer.kt`의 `SidebarDrawerController`)의 `content`에 둔다. 계층은 새 컨테이너가 화면에 붙기 전에 그 안으로 옮기고, 컨테이너를 뗄 때는 떼기 전에 새 자리로 옮긴다. 컨테이너를 먼저 화면에 붙이고 계층을 나중에 옮겼을 때 iPad에서 앱 사이드바를 켜면 Settings 탭이 빈 화면으로 남았다(2026-12-20 XCUITest).
-  - 계층의 부모는 `==`(Objective-C `isEqual:`)로 비교한다. Kotlin에서 만든 순수 UIKit 객체(서랍의 `content`, `UIViewController`)와 UIKit이 돌려준 같은 객체(`parentViewController`)를 `===`로 비교하면 false였다. 그래서 사이드바를 끌 때 계층이 서랍과 함께 떨어져 나갔다(`SidebarTest.removingTheSidebarTakesTheHierarchyOutOfTheDrawer`). Kotlin 하위 클래스(`SidebarContentController`)는 `===`도 맞았다.
-- split은 사이드바가 선언되고 루트의 가로 크기 등급이 regular일 때만 있다. 좁은 창에서는 split을 떼고 계층을 서랍으로 옮긴다. 사이드바 선언이 없으면 둘 다 떼고 계층을 루트에 둔다.
+- 루트(`NativeNavigationRootController`)는 내비게이션 계층(`UINavigationController` 또는 `UITabBarController`)을 `RootContent`에 맡긴다. `RootContent`는 계층을 루트에 바로 두거나 `UISplitViewController`(double column)의 오른쪽 열에 둔다.
+- split은 사이드바가 선언되고 루트의 가로 크기 등급이 regular일 때만 있다. 좁은 창이 되거나 선언이 없어지면 split을 떼고 계층을 루트로 옮긴다.
   - compact가 되기 전에(`willTransitionToTraitCollection`, super 호출 전에) 뗀다. split이 compact를 받으면 UIKit이 접는다. 그러면 사이드바 위에 계층을 push한 내비게이션 스택이 생기고, 맨 위에 Back 버튼이 있는 바가 하나 더 생긴다(아래 실험). trait override처럼 전환 없이 바뀌는 경우는 `traitCollectionDidChange`에서 맞춘다.
   - 계층 컨트롤러는 그대로 옮긴다. 화면, 백스택, composition은 다시 만들지 않는다(`SidebarTest.theHierarchyMovesWhenTheSizeClassChanges`).
+  - 계층은 split이 화면에 붙기 전에 오른쪽 열로 옮기고, split을 떼기 전에 루트로 옮긴다. split을 먼저 화면에 붙이고 계층을 나중에 옮겼을 때 iPad에서 앱 사이드바를 켜면 Settings 탭이 빈 화면으로 남았다(2026-12-20 XCUITest).
+  - 계층의 부모는 `==`(Objective-C `isEqual:`)로 비교한다. Kotlin에서 만든 순수 UIKit 객체(`UIViewController`)와 UIKit이 돌려준 같은 객체(`parentViewController`)를 `===`로 비교하면 false였다(2026-12-20, 지금은 뺀 서랍 컨테이너에서). 오른쪽 열은 Kotlin 하위 클래스라 `===`도 맞지만 같은 방식으로 비교한다.
 - 오른쪽 열(`SidebarContentController`): iOS 26 이상에서 UIKit은 열의 컨트롤러를 내비게이션 컨트롤러로 감싼다(18.5에서는 왼쪽 열만 감쌌다). 계층이 자기 바를 가지므로 감싼 바는 숨긴다. 생성 직후에는 감싼 컨트롤러가 아직 없어서 `viewDidLoad`와 `viewWillAppear`에서 숨긴다.
   - iOS 26부터 오른쪽 열은 사이드바 밑까지 이어지고, 사이드바 폭은 열의 안전 영역 여백으로만 빠진다. `UITabBarController`는 이 가로 여백을 따르지 않아 탭 바와 바텀 액세서리를 열 전체 폭에 놓는다. 그래서 iPhone Air 가로의 하단 탭 바와 iPad의 미니 플레이어 왼쪽이 사이드바 밑에 깔렸다(27.3 실측).
   - 그래서 `viewWillLayoutSubviews`에서 계층을 사이드바 옆에만 놓는다. 열의 안전 영역 여백이 split 뷰(창)의 여백보다 큰 쪽이 사이드바 쪽이고, 그 여백만큼 계층의 프레임을 줄인다. 사이드바가 오른쪽에 있는 RTL도 같다. iOS 18처럼 열이 사이드바 옆에서 시작하면 두 여백이 같아 계층이 열을 채운다(`SidebarTest.theTabsStayBesideTheSidebar`).
@@ -946,49 +948,33 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - 왼쪽 열(`SidebarColumnController`): 감싼 바는 남긴다. UIKit이 그 바에 사이드바 숨기기 버튼을 둔다.
 - split 동작: `preferredSplitBehavior = .tile`(콘텐츠 옆에 붙임). 요청에 따라 `preferredDisplayMode`를 `.oneBesideSecondary` 또는 `.secondaryOnly`로 두고, 화면에 있으면 `showColumn`/`hideColumn`으로 애니메이션한다.
   - 사용자가 UIKit 버튼으로 숨기거나 보이면 `splitViewController(_:willChangeTo:)`로 받아 `isOpen`과 `isVisible`을 바꾸고, 다음 크기 변화에도 유지되도록 `preferredDisplayMode`를 다음 runloop에 맞춘다. split이 자기 delegate다(delegate는 weak, 순환 참조 없음).
-- 좁은 창(`SidebarDrawerController`): UIKit에 좁은 창의 옆 사이드바가 없어 라이브러리가 UIKit 뷰로 만든 서랍이다. 사이드바가 앞쪽 가장자리에서 들어오고, 계층(바, 탭 바, 액세서리, 화면 전체)이 사이드바 폭만큼 뒤쪽으로 밀리며 어두워진다.
-  - 뷰 구성: `contentSlider`(계층을 담은 `content`), `dim`(어둡게 하고 탭을 받음), `sidebarSlider`(사이드바, 배경 `secondarySystemBackground`) 순으로 쌓는다. 사이드바 폭은 `min(창 폭 - 72, 360)`pt다(iPhone 17 세로 330pt, 가로 360pt).
-  - 움직이는 것은 Core Animation이 그리는 모습뿐이다. 두 슬라이더의 `sublayerTransform`을 프레젠테이션 레이어에서만 바꾸고(끝나도 남는 애니메이션: `fillMode = forwards`, `removedOnCompletion = false`), 모델은 늘 그대로다. 모델은 사이드바가 열린 위치(닫히면 숨김), 계층이 제자리인 상태다. 모델을 움직이면 두 가지가 틀어진다(아래 실험).
-    - UIKit은 안전 영역을 모델 위치로 계산한다. 프레임이나 `transform`으로 옮기면 떠난 가장자리의 여백(가로 iPhone의 센서 하우징 62pt)이 0이 되고 바가 다시 배치된다.
-    - Compose는 접근성 위치(VoiceOver, UI 테스트)를 레이아웃할 때 창 좌표로 기록하고, 조상이 움직여도 다시 레이아웃하지 않는다. 처음에는 모델의 `sublayerTransform`을 바꿨는데, 18.5에서 닫힌 상태로 만든 사이드바의 항목 위치가 연 뒤에도 x=-309에 남아 누를 수 없었다(27.3에서는 갱신됨). 열린 동안 계층이 다시 레이아웃되면 닫은 뒤 계층 항목 위치가 밀린 채 남을 수도 있다.
-    - 터치는 모델을 따른다. 열린 동안 계층 위의 `dim`(창 전체)이 사이드바 밖의 터치를 받는다. 사이드바는 모델이 보이는 위치와 같다.
-  - 닫히면 사이드바와 `dim`을 숨기고 남은 애니메이션을 지운다. 화면에서 빠졌다가 돌아오면(`viewWillAppear`) 열린 모습을 다시 그린다. Core Animation이 화면 밖 레이어의 애니메이션을 지울 수 있기 때문이다.
-  - 열기: `show()`, 또는 앞쪽 가장자리 스와이프(`UIScreenEdgePanGestureRecognizer`). 스와이프는 보이는 스택(스택 또는 선택한 탭의 내비게이션 컨트롤러)이 첫 화면이고 전환 중이 아닐 때만 시작한다. 그 밖에는 UIKit의 뒤로 가기 스와이프에 양보한다.
-  - 닫기: `hide()`, 어두운 영역 탭, 열린 서랍 위에서 앞쪽으로 미는 가로 스와이프(`UIPanGestureRecognizer`, 가로 속도가 세로보다 클 때만). 손을 떼면 400pt/s보다 빠르면 그 방향으로, 아니면 절반을 넘었는지로 정한다. 감쇠가 임계값인 스프링(`CASpringAnimation`, stiffness 320)으로 손을 뗀 속도를 이어받아 넘치지 않고 멈춘다. 꼬리는 0.6초에서 자른다(남은 거리 1pt 미만).
-  - 사용자의 제스처가 정한 결과만 `isOpen`·`isVisible`에 알린다. 앱의 `show()`/`hide()`는 알리지 않는다. 사용자가 미는 중에 앱이 요청하면 팬을 취소하고 앱의 요청대로 멈춘다. 열 때 `endEditing`으로 키보드를 내린다.
-  - 처음에는 닫혀 있다. 넓은 창이 되면 서랍을 떼고, 요청(`isOpen`)대로 옆 열을 보인다. 좁은 창이 되면 옆 열이 보였더라도 닫힌 서랍으로 시작한다.
-  - 접근성: 열린 동안 `content`를 VoiceOver에서 숨긴다(`accessibilityElementsHidden`). `dim`은 UIKit의 현지화 문구 "Hide Sidebar"(한국어 "사이드바 가리기")를 쓰는 버튼이고, 접근성 영역은 보이는 계층 부분이다. Kotlin/Native에서는 카테고리 메서드인 `accessibilityPerformEscape`를 override할 수 없어 두 손가락 Z 제스처는 지원하지 않는다.
-  - RTL은 사이드바가 오른쪽에서 들어오고 계층이 왼쪽으로 밀린다(`UIApplication.userInterfaceLayoutDirection`, `NativeBackSwipe`와 같음).
-  - 제스처 대상과 delegate는 서랍이 가진 `DrawerGestures`이고 서랍을 약하게 참조한다(UIKit은 둘 다 보유하지 않음).
-- 내용: `ComposeUIView` 하나(`opaque = false`)를 옆 열과 서랍이 번갈아 자기 뷰에 붙인다(`adoptSidebar`). 창에서 빠지면 composition이 사라지고 들어오면 다시 생기므로, 한 번에 하나의 composition만 있다. 서랍은 닫혀 있어도 숨긴 뷰를 창에 두어 composition을 유지한다. 스와이프를 시작하자마자 내용이 보이게 하기 위해서다. `rememberSaveable` 값은 호스트 composition의 `SaveableStateHolder`에 남는다(바텀 액세서리와 같은 방식, 6.12장). `NativeNavigationFrame`의 `providers` 안에서 그리고 `frame`은 씌우지 않는다.
-- 루트 계층을 바꿀 때(스택↔탭)의 교차 페이드 스냅샷은 이전 계층이 있던 뷰(루트, 오른쪽 열, 서랍의 `content`)에 같은 프레임으로 놓는다. 서랍이 열려 있으면 스냅샷도 계층과 함께 밀린다(스냅샷이 서랍의 슬라이더 안에 있으므로).
+- 내용: `ComposeUIView` 하나(`opaque = false`)를 왼쪽 열이 자기 뷰에 붙인다(`adoptSidebar`). 좁은 창이 되어 split이 창에서 빠지면 composition이 사라지고, 넓은 창에서 다시 생긴다. `rememberSaveable` 값은 호스트 composition의 `SaveableStateHolder`에 남는다(바텀 액세서리와 같은 방식, 6.12장). `NativeNavigationFrame`의 `providers` 안에서 그리고 `frame`은 씌우지 않는다.
+- 루트 계층을 바꿀 때(스택↔탭)의 교차 페이드 스냅샷은 이전 계층이 있던 뷰(루트 또는 오른쪽 열)에 같은 프레임으로 놓는다.
 
 **사전 실험** (2026-12-19, 27.3, 예제 진입점을 split으로 감쌈)
 - iPhone 17(세로·가로): split이 접혀 사이드바가 안 보였다. 맨 위에 Back 버튼이 있는 감싼 바가 생기고 Navite 바가 그 아래로 밀렸다(바 두 줄). 서랍처럼 옆에서 나오는 표시는 없다.
 - iPad Pro 11 세로: 사이드바(320pt)가 옆에 붙고, 숨기면 감싼 바에 Show Sidebar 버튼이 생겼다. `.oneOverSecondary`는 사이드바가 콘텐츠를 덮고 나머지를 어둡게 했다. 감싼 바 때문에 Navite 바가 54pt 밀리고 큰 제목 위치가 어긋났다.
 - iPad 가로: 탭 사이드바(`Preferred`)와 split 사이드바가 서로 가렸다. 처음엔 탭 사이드바만, Show Sidebar 뒤에는 split 사이드바만 보였다.
-- 이 결과로 좁은 창은 시트, 탭 사이드바와 동시 사용 금지, 감싼 바 숨김을 정했다(7장 2026-12-19). 좁은 창의 시트는 2026-12-20에 서랍으로 바꿨다.
+- 이 결과로 좁은 창 처리, 탭 사이드바와 동시 사용 금지, 감싼 바 숨김을 정했다(7장 2026-12-19).
 
-**서랍 실험** (2026-12-20, 27.3 iPhone 17, 임시 iosTest)
-- 자식 컨트롤러 뷰를 오른쪽으로 300pt 옮기고 레이아웃했다. 루트에 가로 여백 62pt를 준 상태다.
-  - `transform`과 프레임: 옮긴 뷰와 그 안의 화면의 왼쪽 안전 영역이 62pt에서 0으로 바뀌었다. 오른쪽은 62pt로 남았다.
-  - 부모 레이어의 `sublayerTransform`: 모든 여백이 그대로였다.
-  - 여백이 없는 세로 화면에서는 세 방식 모두 여백이 바뀌지 않았다.
-- 모델의 `sublayerTransform`(200pt)은 터치 판정과 `convertRect`에 들어간다. 자식의 창 좌표는 x=200이었고, x=100의 터치는 자식이 아니라 슬라이더 자신이 받았다.
-- Compose 1.13 소스(`Accessibility.ios.kt`): 각 요소의 `accessibilityFrame`을 동기화할 때 `convertRect(toView = null)`로 계산해 저장한다. 동기화는 semantics나 레이아웃이 바뀔 때만 한다.
+**좁은 창에서 해 보고 뺀 방식** (2026-12-19~20, 7장 2026-12-20)
+- 시트(2026-12-19): 앱이 `show()`하면 사이드바 내용을 중간 높이 시트로 띄웠다. 사용자가 아래에서 올라오는 시트는 사이드바답지 않다고 했다.
+- 서랍(2026-12-20): 라이브러리가 UIKit 뷰로 만든 서랍이다. 사이드바가 앞쪽 가장자리에서 들어오고, 계층(바, 탭 바, 화면 전체)이 사이드바 폭만큼 밀리며 어두워졌다. 앱 버튼과 첫 화면의 가장자리 스와이프로 열고, 어두운 영역 탭과 스와이프로 닫았다. iOS 27.3과 18.5에서 UI 테스트를 통과했지만, 시스템 구성 요소가 아니라 대체 모양이어서 뺐다. Liquid Glass가 없고 이후 OS의 디자인 변화를 따라가지 않으며, VoiceOver의 두 손가락 Z 제스처도 지원할 수 없었다.
+- 서랍을 만들며 확인한 것(다시 만들 때 참고)
+  - 계층을 프레임이나 `transform`으로 옮기면 UIKit이 안전 영역을 다시 계산해 떠난 가장자리 여백이 0이 된다(27.3 임시 iosTest: 가로 iPhone 62pt → 0). 부모 레이어의 `sublayerTransform`은 여백을 바꾸지 않는다.
+  - 모델 레이어의 `sublayerTransform`은 터치 판정과 `convertRect`에 들어간다. Compose 1.13(`Accessibility.ios.kt`)은 접근성 위치를 semantics나 레이아웃이 바뀔 때만 `convertRect(toView = null)`로 다시 계산한다. 그래서 18.5에서 연 사이드바 항목의 접근성 위치가 닫힌 자리(x=-309)에 남아 XCUITest가 누르지 못했다. 프레젠테이션 레이어에서만 움직이면(끝나도 남는 애니메이션) 둘 다 피할 수 있었다.
+  - Kotlin/Native에서는 카테고리 메서드인 `accessibilityPerformEscape`를 override할 수 없다.
 
 **검증**
-- commonTest: `NativeSidebarStateTest` 3개(플랫폼 없는 요청, presenter 전달과 보고, Saver), `NativeNavigationScopeTest.sidebarReachesTheScope`
-- iosTest: `SidebarTest` 9개.
-  - compact: 서랍(닫힌 채 시작, 열면 사이드바 폭만큼 그려지고 모델 위치는 그대로, VoiceOver 숨김, 닫기, 어두운 영역 탭), 서랍이 계층의 안전 영역을 바꾸지 않음(가로 여백 62pt), 가장자리 스와이프는 스택의 첫 화면에서만, 사이드바 제거 시 계층을 루트로.
-  - regular: 옆 열과 감싼 바 숨김, 크기 등급 전환 때 같은 계층 이동과 열린 서랍→옆 열, 사이드바 제거, 탭 사이드바 대체, 탭이 사이드바 옆에 놓임. regular는 trait override로 만든다.
-  - 안전 영역 테스트는 계층을 `transform`으로 옮기도록 바꾸면 실패했다(왼쪽 여백 62pt → 0).
-- XCUITest `SidebarFoldUITests`의 앱 사이드바 3개: iPhone 서랍(앱 버튼·가장자리 스와이프로 열기, 연 사이드바 항목의 접근성 위치가 화면 안이고 누를 수 있음, 항목 선택·어두운 영역 탭·왼쪽 스와이프로 닫기, 푸시한 화면의 스와이프는 뒤로 가기, 끄면 스와이프도 꺼짐), iPhone 회전(넓은 iPhone은 열린 서랍이 옆 열로, 좁은 iPhone은 가로 폭에 맞춘 서랍), iPad 옆 열(앱 버튼·UIKit 버튼으로 숨김, 회전 유지, 끄면 탭 사이드바 복귀). 옆 열이 보일 때 탭 바와 미니 플레이어가 사이드바 밖에 있는지 확인한다.
+- commonTest: `NativeSidebarStateTest` 4개(플랫폼 없는 요청, 넓은 창의 요청과 보고, 좁은 창은 보이지 않고 요청만 남김, Saver), `NativeNavigationScopeTest.sidebarReachesTheScope`
+- iosTest: `SidebarTest` 6개.
+  - compact: 사이드바 없음(계층이 루트에 있고, 요청은 남고, composition 없음).
+  - regular: 옆 열과 감싼 바 숨김, 크기 등급 전환 때 같은 계층 이동(compact에서 루트로, 다시 regular에서 요청대로 옆 열), 사이드바 제거, 탭 사이드바 대체, 탭이 사이드바 옆에 놓임. regular는 trait override로 만든다.
+- XCUITest `SidebarFoldUITests`의 앱 사이드바 3개: 일반 iPhone(사이드바와 버튼 없음, 가장자리 스와이프로 열리지 않음, push와 뒤로 가기 스와이프 유지), iPhone 회전(넓은 iPhone은 가로에서만 옆 열, 가로에서 숨긴 상태가 세로를 거쳐도 유지, 좁은 iPhone은 가로에서도 없음), iPad 옆 열(앱 버튼·UIKit 버튼으로 숨김, 회전 유지, 끄면 탭 사이드바 복귀). 옆 열이 보일 때 탭 바와 미니 플레이어가 사이드바 밖에 있는지 확인한다.
 
 **한계**
+- 좁은 창(일반 iPhone, 넓은 iPhone 세로, iPad Slide Over)에는 앱 사이드바가 없다. 앱이 `isAvailable`을 보고 내용을 다른 곳에 둔다.
 - 사이드바를 콘텐츠 위에 덮는 방식(`.overlay`), 폭 지정, 사이드바 열의 제목은 없다.
-- 서랍은 화면 어디서나 밀어서 열 수 없다. 가장자리 스와이프만 받는다. 화면 안의 가로 스크롤과 다투지 않기 위해서다.
-- 서랍은 UIKit 구성 요소가 아니라 라이브러리가 UIKit 뷰로 만든 것이다. 시스템 사이드바의 Liquid Glass 모양은 없다.
 - 목록·상세 분할(세 번째 열, 인스펙터 열)은 지원하지 않는다.
 - 사이드바를 다시 보이는 버튼은 앱이 둔다(예: `NativeBarItems`). 오른쪽 열의 감싼 바를 숨겨 UIKit의 Show Sidebar 버튼이 없기 때문이다.
 
@@ -1071,13 +1057,11 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-18 | 접힌 곳 정보는 iOS 27.1의 reserved region(division, occlusion)만 `currentNativeFold()`, `currentNativeOcclusions()`로 제공한다. 힌지 각도와 닫힘 상태는 제공하지 않는다. | SDK 헤더가 레이아웃에는 힌지 업데이트가 아니라 reserved region을 쓰라고 한다. `UIHingeInteraction`은 바인딩이 없고 블록 핸들러를 Objective-C 런타임으로 만들어야 한다. 닫으면 앱이 바깥 화면으로 옮겨져 화면에는 접힌 곳이 없다. |
 | 2026-12-18 | Android·Desktop·Web은 접힌 곳을 읽지 않는다(`null`, `isNativeFoldAvailable = false`). | 라이브러리 의존성(androidx.window)을 늘리지 않는다. Android 앱은 material3-adaptive의 `currentWindowAdaptiveInfo().windowPosture`로 이미 읽을 수 있다. 검토한 대안: androidx.window의 `FoldingFeature`로 같은 `NativeFold`를 채우면 공통 API 하나로 끝나지만, 의존성과 Android 폴더블 에뮬레이터 검증이 는다. |
 | 2026-12-18 | reserved region은 각 화면의 Compose 뷰 뒤에 둔 빈 뷰가 `layoutSubviews`에서 읽는다. 좌표는 화면 Compose 루트의 픽셀이다. | UIKit은 레이아웃 중 읽은 영역이 바뀌면 그 뷰를 다시 레이아웃하므로 알림 없이 값을 따라간다(Duo 27.3에서 반쯤 접기·펼치기 확인). 화면마다 읽으면 화면의 원점과 상관없이 그 화면 좌표로 나오고, `positionInRoot()`와 같은 좌표계라 앱이 비교하기 쉽다. 검토한 대안: 루트 컨트롤러 하나에서 창 좌표로 읽고 화면마다 변환하는 방식은 화면별 변환과 전파가 필요하다. |
-| 2026-12-19 | 탭과 상관없는 앱 사이드바를 `NativeStack`/`NativeTabs`의 `sidebar: NativeSidebar?`로 둔다. 넓은 창(가로 크기 등급 regular)은 `UISplitViewController`의 왼쪽 열, 좁은 창은 앱이 `show()`할 때만 뜨는 시트다(6.14장, 2026-12-20에 서랍으로 바꿈). 탭 사이드바 인자는 `tabSidebar`로 이름을 바꾼다. | 사용자가 내비게이션과 상관없는 네이티브 사이드바를 요청했다. UIKit에서 내비게이션 옆에 앱 내용을 두는 컨트롤러는 split view뿐이다. 좁은 창에서 UIKit은 사이드바를 앱 화면 아래 페이지로 접는다(실험: Back 버튼과 바 두 줄). 사용자가 시트를 골랐다. 검토한 대안: UIKit 접힘 그대로(탭 바가 내비게이션 스택 안에 들어가 구현·검증이 크다), 좁은 창에서 숨김(앱이 대체 UI를 그려야 한다). 이름은 아직 배포하지 않은 탭 사이드바 인자를 바꿔 `sidebar`를 앱 사이드바에 쓴다. |
+| 2026-12-19 | 탭과 상관없는 앱 사이드바를 `NativeStack`/`NativeTabs`의 `sidebar: NativeSidebar?`로 둔다. 넓은 창(가로 크기 등급 regular)은 `UISplitViewController`의 왼쪽 열, 좁은 창은 앱이 `show()`할 때만 뜨는 시트다(6.14장, 2026-12-20에 좁은 창 표시를 뺌). 탭 사이드바 인자는 `tabSidebar`로 이름을 바꾼다. | 사용자가 내비게이션과 상관없는 네이티브 사이드바를 요청했다. UIKit에서 내비게이션 옆에 앱 내용을 두는 컨트롤러는 split view뿐이다. 좁은 창에서 UIKit은 사이드바를 앱 화면 아래 페이지로 접는다(실험: Back 버튼과 바 두 줄). 사용자가 시트를 골랐다. 검토한 대안: UIKit 접힘 그대로(탭 바가 내비게이션 스택 안에 들어가 구현·검증이 크다), 좁은 창에서 숨김(앱이 대체 UI를 그려야 한다). 이름은 아직 배포하지 않은 탭 사이드바 인자를 바꿔 `sidebar`를 앱 사이드바에 쓴다. |
 | 2026-12-19 | 앱 사이드바를 선언하면 탭 사이드바를 끈다(`tabSidebar`를 `None`으로 넘김). | iPad 가로에서 둘을 함께 켜면 한쪽만 보이고 서로 가렸다(27.3 실험). 사용자가 동시 사용 금지를 골랐다. 검토한 대안: 탭 사이드바의 머리글·바닥글에 앱 내용을 합치는 방식은 두 경로를 모두 만들어야 한다. |
 | 2026-12-19 | split은 넓은 창에서만 루트에 두고, compact가 되기 전에 떼어 계층을 루트로 옮긴다. 오른쪽 열의 감싼 내비게이션 바는 숨긴다. | split이 compact를 받으면 UIKit이 계층을 사이드바 위에 push한 스택으로 접어 Back 버튼과 바 두 줄이 생긴다. compact 열(`.compact`)에 계층을 넣는 방식도 결국 같은 컨트롤러를 옮겨야 하고, 옮기는 시점을 UIKit이 정한다. 감싼 바를 두면 Navite 바가 아래로 밀린다(실험: 54pt). |
 | 2026-12-19 | 오른쪽 열의 계층은 사이드바 밑으로 이어지지 않고 사이드바 옆에만 놓는다(열의 안전 영역 중 사이드바 몫만큼 프레임을 줄임). | iOS 26부터 열이 사이드바 밑까지 이어지는데, `UITabBarController`의 탭 바와 바텀 액세서리는 가로 안전 영역을 따르지 않아 사이드바 밑에 깔렸다(27.3 실측: iPhone Air 가로 탭 바, iPad 미니 플레이어). 검토한 대안: 이어지게 두고 탭 바만 옮기는 방법은 UIKit이 탭 바와 액세서리를 직접 배치해서 공개 API로 할 수 없다. 대가는 유리 사이드바 너머로 콘텐츠가 흐리게 보이는 iOS 26 모양이 없는 것이다. |
-| 2026-12-20 | 좁은 창의 앱 사이드바는 시트가 아니라 라이브러리가 UIKit 뷰로 만든 서랍이다. 사이드바가 앞쪽 가장자리에서 들어오고 내비게이션 계층 전체가 밀리며 어두워진다. `showsAsSheet`는 `showsAsDrawer`로 이름을 바꾼다(6.14장). | 사용자가 아래에서 올라오는 시트는 사이드바답지 않다며 화면 전체가 옆으로 밀리는 자체 사이드바를 요청했다. UIKit에는 좁은 창의 옆 사이드바가 없다(split은 접힌다). 계층은 앱의 Compose 화면이 아니라 UIKit 컨트롤러이므로, 서랍도 UIKit 컨테이너로 만들어야 바와 탭 바까지 함께 밀린다. AGENTS.md의 "대체 모양을 그리지 않는다"는 iOS 26 전용 기능의 대체 UI에 관한 것이고, 이 서랍은 내비게이션을 대체하지 않는다. 검토한 대안: 사이드바를 덮는 서랍(화면은 그대로)은 사용자가 원한 모양이 아니다. 아직 배포 전이라 이름을 바로 바꾼다. |
-| 2026-12-20 | 서랍은 슬라이더 레이어의 `sublayerTransform`을 프레젠테이션 레이어에서만 움직인다(끝나도 남는 애니메이션). 모델은 사이드바가 열린 위치, 계층이 제자리인 채 그대로 두고, 닫힌 사이드바는 숨긴다. | 프레임이나 `transform`으로 옮기면 UIKit이 안전 영역을 다시 계산해 떠난 가장자리 여백이 0이 된다(27.3 실험: 가로 여백 62pt → 0). 모델의 `sublayerTransform`은 안전 영역에는 들어가지 않지만 좌표 변환에 들어가서, Compose가 기록해 둔 접근성 위치가 낡는다(18.5 XCUITest: 연 사이드바 항목이 x=-309에 남아 누를 수 없음). 검토한 대안: `additionalSafeAreaInsets`로 빠진 여백 채우기(UIKit 계산 방식을 가정하고 매 프레임 갱신), 연 뒤 Compose를 다시 레이아웃시키기(화면마다 내부 상태를 읽는 레이아웃을 넣어야 함), 열린 동안 계층 스냅샷 보이기(재생 중인 내용이 멈춤). |
-| 2026-12-20 | 서랍을 여는 스와이프는 앞쪽 가장자리에서만, 보이는 스택이 첫 화면일 때만 받는다. | 그 밖의 화면에서는 같은 스와이프가 UIKit의 뒤로 가기다. 화면 어디서나 미는 방식은 Compose 화면의 가로 스크롤과 다툰다. |
+| 2026-12-20 | 좁은 창(가로 크기 등급 compact)에는 앱 사이드바를 두지 않는다. split을 떼고 계층을 루트에 두며, `NativeSidebarState.isAvailable`(false)로 앱에 알린다. 앱은 사이드바 버튼을 빼고 내용을 다른 곳에 둔다. `showsAsSheet`(2026-12-19)와 `showsAsDrawer`(같은 날)는 `isAvailable`로 바꾼다(6.14장). | UIKit에는 좁은 창에서 내비게이션 옆에 두는 사이드바가 없다(split은 접힌다). 시트를 만들었다가 사용자가 사이드바답지 않다고 해서, 라이브러리가 UIKit 뷰로 만든 서랍(화면 전체가 밀림)으로 바꿨다. 서랍은 27.3과 18.5 UI 테스트를 통과했지만 시스템 구성 요소가 아니어서 Liquid Glass와 이후 OS 디자인을 따라가지 않는다. 사용자가 iPhone에서 시스템이 쓰지 않는 사이드바는 하지 말자고 했다. AGENTS.md의 "라이브러리가 대체 모양을 그리지 않는다"와도 맞는다. 검토한 대안: UIKit 접힘 그대로(사이드바가 내비게이션의 첫 페이지가 되고, 탭이 있으면 탭 바 전체가 그 다음 단계로 들어간다), 서랍을 앱이 켜는 선택 사항으로 남기기(대체 모양을 그리는 경로가 남는다). 서랍을 만들며 확인한 안전 영역과 Compose 접근성 위치 문제는 6.14장에 남긴다. 배포 전이라 이름을 바로 바꾼다. |
 
 ## 9. Git과 배포
 

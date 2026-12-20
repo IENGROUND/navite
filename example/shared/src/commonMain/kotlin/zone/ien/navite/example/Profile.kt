@@ -43,7 +43,7 @@ import zone.ien.navite.nativeContentPadding
 
 /**
  * MY 탭 첫 화면. 탭 사이드바 설정을 바꾸거나 앱 사이드바를 켜고, 화면이 접힌 곳 정보를 보여준다.
- * 앱 사이드바를 켜면 내비게이션 바 왼쪽 버튼으로 보이고 숨긴다.
+ * 앱 사이드바를 켜면 사이드바를 둘 수 있는 넓은 화면에서 내비게이션 바 왼쪽 버튼으로 보이고 숨긴다.
  *
  * iOS 27.1 이상의 폴더블 iPhone을 반쯤 접으면 접힌 곳을 기준으로 두 영역으로 나눈다. 내비게이션 바와
  * 사이드바를 뺀 콘텐츠 영역 안에 접힌 곳이 있을 때만 나눈다. 반쯤 접으면 UIKit이 사이드바를 접힌 곳
@@ -59,7 +59,8 @@ fun ProfileScreen(
     onUsesAppSidebarChange: (Boolean) -> Unit,
     folder: String,
 ) {
-    if (usesAppSidebar) {
+    // iOS의 좁은 화면에는 앱 사이드바가 없으므로 버튼도 뺀다.
+    if (usesAppSidebar && appSidebar.isAvailable) {
         NativeBarItems(
             leading = listOf(
                 NativeBarButton(
@@ -193,17 +194,20 @@ private fun SidebarPicker(
                 onClick = { onUsesAppSidebarChange(!usesAppSidebar) },
                 label = { Text(text = "앱 사이드바") },
             )
-            if (usesAppSidebar) {
+            if (usesAppSidebar && appSidebar.isAvailable) {
                 TextButton(onClick = appSidebar::toggle) {
                     Text(text = if (appSidebar.isVisible) "숨기기" else "보기")
                 }
             }
         }
         if (usesAppSidebar) {
-            // iOS의 좁은 화면에서는 화면을 밀어내는 서랍으로, 넓은 화면에서는 내비게이션 옆 열로 보인다.
-            val where = if (appSidebar.showsAsDrawer) "서랍" else "옆 열"
-            val shown = if (appSidebar.isVisible) "보임" else "숨김"
-            Text(text = "사이드바: $shown · $where")
+            // iOS: 넓은 화면에서만 내비게이션 옆 열로 보인다. 좁은 화면(일반 iPhone, 넓은 iPhone 세로)에는 없다.
+            val status = when {
+                !appSidebar.isAvailable -> "좁은 화면이라 없음"
+                appSidebar.isVisible -> "보임"
+                else -> "숨김"
+            }
+            Text(text = "사이드바: $status")
             Text(text = "보관함: $folder")
         }
     }

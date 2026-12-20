@@ -247,8 +247,8 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
 
 /**
  * [sidebar] with what its composition needs from the host composition: the app's frame providers
- * and a holder for its saveable state, which outlives the composition (it moves between the
- * split's column and a sheet).
+ * and a holder for its saveable state, which outlives the composition (it goes when the split's
+ * column leaves the screen).
  */
 @Composable
 private fun rememberSidebarContent(sidebar: NativeSidebar?): SidebarContent? {
@@ -548,8 +548,8 @@ internal class NativeNavigationRootController(
         layout = next
         val previousView = previous?.takeIf { view.window != null }?.controller?.view
         val snapshot = previousView?.snapshotViewAfterScreenUpdates(false)
-        // The snapshot goes where the hierarchy was: in this view, the split's secondary column
-        // beside a sidebar, or the drawer, which moves it with the hierarchy.
+        // The snapshot goes where the hierarchy was: in this view, or the split's secondary column
+        // beside a sidebar.
         val snapshotParent = previousView?.superview
         val snapshotFrame = previousView?.frame
         rootContent.setHierarchy(next?.controller)

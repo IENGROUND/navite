@@ -194,123 +194,84 @@ final class SidebarFoldUITests: ExampleAppTestCase {
         }
     }
 
-    /// 서랍이 열렸을 때 어두워진 내비게이션. 누르면 서랍이 닫히는 버튼이고, UIKit의 "사이드바 가리기" 문구를 쓴다.
-    private var drawerDim: XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label IN %@", ["Hide Sidebar", "사이드바 가리기"])).firstMatch
+    /// 좁은 화면: 앱 사이드바가 없고, 앱은 사이드바 버튼을 빼고 상태를 알린다.
+    private func assertNoAppSidebar(_ phase: String, file: StaticString = #filePath, line: UInt = #line) {
+        expectText("사이드바: 좁은 화면이라 없음", phase, file: file, line: line)
+        XCTAssertFalse(element("보관함").exists, "\(phase): 사이드바 없음", file: file, line: line)
+        XCTAssertFalse(barButton("사이드바 보기").exists, "\(phase): 사이드바 버튼 없음", file: file, line: line)
+        XCTAssertFalse(barButton("사이드바 숨기기").exists, "\(phase): 사이드바 버튼 없음", file: file, line: line)
+        XCTAssertTrue(app.tabBars.buttons["MY"].exists, "\(phase): 탭 바", file: file, line: line)
     }
 
-    /// 열린 서랍: 사이드바가 왼쪽에 있고, 밀려난 내비게이션이 오른쪽에 어둡게 남는다.
-    private func assertDrawerOpen(_ phase: String, file: StaticString = #filePath, line: UInt = #line) {
-        let title = element("보관함")
-        XCTAssertTrue(title.waitForExistence(timeout: 3), "\(phase): 사이드바", file: file, line: line)
-        XCTAssertTrue(drawerDim.waitForExistence(timeout: 3), "\(phase): 어두워진 내비게이션", file: file, line: line)
-        let dim = drawerDim.frame
-        log("CHECK \(phase): window=\(windowFrame) title=\(title.frame) dim=\(dim)")
-        // 사이드바 폭: 화면 폭에서 72pt를 뺀 값, 최대 360pt.
-        let width = min(windowFrame.width - 72, 360)
-        XCTAssertLessThan(title.frame.minX, 130, "\(phase): 사이드바는 왼쪽", file: file, line: line)
-        // Compose가 기록한 항목 위치가 화면 안에 있어야 VoiceOver와 탭이 맞는다(18.5에서 닫힌 위치에 남은 적 있음).
-        XCTAssertGreaterThanOrEqual(title.frame.minX, 0, "\(phase): 사이드바 항목 위치가 화면 안", file: file, line: line)
-        XCTAssertTrue(element("즐겨찾기").isHittable, "\(phase): 사이드바 항목을 누를 수 있음", file: file, line: line)
-        XCTAssertGreaterThanOrEqual(dim.minX, title.frame.maxX, "\(phase): 내비게이션이 사이드바 오른쪽으로 밀림", file: file, line: line)
-        XCTAssertEqual(dim.minX, width, accuracy: 1, "\(phase): 사이드바 폭만큼 밀림", file: file, line: line)
-        XCTAssertEqual(dim.maxX, windowFrame.maxX, accuracy: 1, "\(phase): 화면 오른쪽 끝까지", file: file, line: line)
-        XCTAssertFalse(app.tabBars.buttons["MY"].exists, "\(phase): 가려진 탭 바는 VoiceOver에서 빠짐", file: file, line: line)
-    }
-
-    private func assertDrawerClosed(_ phase: String, file: StaticString = #filePath, line: UInt = #line) {
-        pause(1)
-        XCTAssertFalse(element("보관함").exists, "\(phase): 사이드바 숨김", file: file, line: line)
-        XCTAssertFalse(drawerDim.exists, "\(phase): 어둡게 한 영역 없음", file: file, line: line)
-        expectText("사이드바: 숨김 · 서랍", phase, file: file, line: line)
-    }
-
-    /// 일반 iPhone: 앱 사이드바는 왼쪽에서 밀려 나오는 서랍이다. 화면 전체가 오른쪽으로 밀리고 어두워진다.
-    /// 앱 버튼과 첫 화면의 가장자리 스와이프로 열고, 항목 선택, 어두운 영역 탭, 왼쪽 스와이프로 닫는다.
-    func testOnIPhoneTheAppSidebarSlidesInAsADrawer() throws {
+    /// 일반 iPhone: 좁은 화면에는 UIKit의 옆 사이드바가 없으므로 앱 사이드바를 띄우지 않는다. 사이드바를
+    /// 선언해도 탭 전환, push, 가장자리 스와이프 뒤로 가기는 그대로다.
+    func testOnANarrowIPhoneTheAppSidebarIsNotShown() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone 전용")
         try XCTSkipIf(XCUIDevice.shared.hinge != nil, "폴더블은 testFoldingTheInnerDisplay")
         launch()
         turnOnAppSidebar()
-        assertDrawerClosed("처음에는 닫힘")
-        XCTAssertFalse(showsSidebar, "탭 바 유지")
-
-        barButton("사이드바 보기").tap()
-        pause(1)
-        report("opened by the app")
-        assertDrawerOpen("앱 버튼")
-        tap("즐겨찾기")
-        expectText("보관함: 즐겨찾기", "고른 항목")
-        assertDrawerClosed("고르면 닫힘")
-
-        barButton("사이드바 보기").tap()
-        pause(1)
-        assertDrawerOpen("다시 엶")
-        drawerDim.tap()
-        assertDrawerClosed("어두운 영역을 눌러 닫음")
-
+        report("app sidebar on")
+        assertNoAppSidebar("세로")
         edgeSwipe(distance: 260, velocity: 600, hold: 0.1)
         pause(1)
-        report("opened by the edge swipe")
-        assertDrawerOpen("가장자리 스와이프")
-        let sidebar = element("보관함").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 120, dy: 80))
-        sidebar.press(forDuration: 0.05, thenDragTo: sidebar.withOffset(CGVector(dx: -240, dy: 0)),
-                      withVelocity: XCUIGestureVelocity(800), thenHoldForDuration: 0.05)
-        assertDrawerClosed("왼쪽으로 밀어 닫음")
+        XCTAssertFalse(element("보관함").exists, "첫 화면의 가장자리 스와이프로도 열리지 않음")
 
-        // 푸시한 화면의 가장자리 스와이프는 서랍이 아니라 뒤로 가기다.
         app.tabBars.buttons["Home"].tap()
         tap("Row 3")
         XCTAssertTrue(app.navigationBars["Detail 3"].waitForExistence(timeout: 5), "Detail 3")
-        edgeSwipe(distance: 260, velocity: 600, hold: 0.1)
+        edgeSwipe(distance: 320, velocity: 1200, hold: 0)
         pause(1.5)
         report("edge swipe on a pushed screen")
         XCTAssertFalse(app.navigationBars["Detail 3"].exists, "뒤로 감")
-        XCTAssertFalse(element("보관함").exists, "서랍은 열리지 않음")
         expectText("Row 3", "Home 첫 화면")
 
         app.tabBars.buttons["MY"].tap()
         tap("앱 사이드바")
         pause(1)
-        XCTAssertFalse(barButton("사이드바 보기").exists, "끄면 버튼도 빠짐")
-        edgeSwipe(distance: 260, velocity: 600, hold: 0.1)
-        pause(1)
-        XCTAssertFalse(element("보관함").exists, "끄면 스와이프로도 열리지 않음")
+        XCTAssertFalse(element("사이드바: 좁은 화면이라 없음").exists, "끄면 상태 문구도 빠짐")
         app.tabBars.buttons["Settings"].tap()
         expectText("Open detail", "끈 뒤 탭 전환")
     }
 
-    /// 넓은 iPhone(Air, Pro Max): 가로로 돌리면 열린 서랍이 내비게이션 옆 열이 되고, 세로로 돌아오면 닫힌
-    /// 서랍이 된다. 가로도 좁은 iPhone(iPhone 17 등)은 서랍이 열린 채 가로 폭에 맞춘다.
-    func testRotatingAnIPhoneKeepsTheAppSidebarWhereItFits() throws {
+    /// 넓은 iPhone(Air, Pro Max): 가로에서만 내비게이션 옆 열에 앱 사이드바가 보이고, 세로에서는 없다. 가로에서
+    /// 숨긴 상태는 세로를 거쳐도 유지된다. 가로도 좁은 iPhone(iPhone 17 등)에는 가로에서도 없다.
+    func testRotatingAnIPhoneShowsTheAppSidebarOnlyWhereItFits() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone 전용")
         try XCTSkipIf(XCUIDevice.shared.hinge != nil, "폴더블은 testFoldingTheInnerDisplay")
         launch()
         turnOnAppSidebar()
-        barButton("사이드바 보기").tap()
-        pause(1)
-        assertDrawerOpen("세로")
+        assertNoAppSidebar("세로")
         XCUIDevice.shared.orientation = .landscapeLeft
         pause(2.5)
         report("landscape")
         let wide = windowFrame.width >= 900
-        log("CHECK landscape width=\(windowFrame.width) wide=\(wide) title=\(element("보관함").frame)")
-        XCTAssertTrue(element("보관함").exists, "가로에서도 사이드바가 보임")
-        if wide {
-            XCTAssertLessThan(element("보관함").frame.minX, 300, "옆 열")
-            XCTAssertTrue(barButton("사이드바 숨기기").exists, "옆 열이 보이는 상태")
-            assertClearOfAppSidebar("landscape")
-            XCUIDevice.shared.orientation = .portrait
-            pause(2.5)
-            report("portrait again")
-            assertDrawerClosed("세로(좁은 화면)는 닫힌 서랍")
-        } else {
-            assertDrawerOpen("가로 서랍")
-            drawerDim.tap()
-            pause(1)
-            report("landscape closed")
-            assertDrawerClosed("가로에서 닫음")
+        let title = element("보관함")
+        log("CHECK landscape width=\(windowFrame.width) wide=\(wide) title=\(title.exists ? title.frame : .zero)")
+        guard wide else {
+            assertNoAppSidebar("가로(좁은 화면)")
+            return
         }
+        expectText("보관함", "가로의 옆 열")
+        XCTAssertLessThan(element("보관함").frame.minX, 300, "왼쪽 열")
+        expectText("사이드바: 보임", "처음부터 보이는 상태(initiallyVisible)")
+        assertClearOfAppSidebar("landscape")
+        barButton("사이드바 숨기기").tap()
+        pause(1.5)
+        expectText("사이드바: 숨김", "앱 버튼으로 숨김")
+
+        XCUIDevice.shared.orientation = .portrait
+        pause(2.5)
+        report("portrait again")
+        assertNoAppSidebar("세로로 돌아옴")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        pause(2.5)
+        report("landscape again")
+        expectText("사이드바: 숨김", "가로에서 숨긴 상태 유지")
+        XCTAssertFalse(element("보관함").exists, "숨긴 옆 열")
+        barButton("사이드바 보기").tap()
+        pause(1.5)
+        expectText("보관함", "다시 보임")
+        expectText("사이드바: 보임", "보이는 상태")
     }
 
     /// iPad: 앱 사이드바는 내비게이션 옆 열에 붙는다. 항목을 골라도 남고, 앱 버튼과 UIKit 버튼으로 숨긴다.
@@ -325,7 +286,7 @@ final class SidebarFoldUITests: ExampleAppTestCase {
         expectText("보관함", "옆 열의 앱 사이드바")
         XCTAssertLessThan(element("보관함").frame.minX, 120, "왼쪽 열")
         XCTAssertFalse(showsSidebar, "탭 사이드바 대신 앱 사이드바")
-        expectText("사이드바: 보임 · 옆 열", "보이는 상태")
+        expectText("사이드바: 보임", "보이는 상태")
         assertClearOfAppSidebar("app sidebar")
         tap("즐겨찾기")
         expectText("보관함: 즐겨찾기", "고른 항목")
@@ -338,21 +299,21 @@ final class SidebarFoldUITests: ExampleAppTestCase {
         barButton("사이드바 숨기기").tap()
         pause(1.5)
         report("hidden by the app")
-        expectText("사이드바: 숨김 · 옆 열", "앱 버튼으로 숨김")
+        expectText("사이드바: 숨김", "앱 버튼으로 숨김")
         barButton("사이드바 보기").tap()
         pause(1.5)
-        expectText("사이드바: 보임 · 옆 열", "앱 버튼으로 보임")
+        expectText("사이드바: 보임", "앱 버튼으로 보임")
 
         let systemHide = app.buttons.matching(NSPredicate(format: "label IN %@", ["Hide Sidebar", "사이드바 가리기"])).firstMatch
         XCTAssertTrue(systemHide.waitForExistence(timeout: 3), "UIKit의 숨기기 버튼")
         systemHide.tap()
         pause(1.5)
         report("hidden by UIKit")
-        expectText("사이드바: 숨김 · 옆 열", "UIKit 버튼으로 숨기면 상태가 따라옴")
+        expectText("사이드바: 숨김", "UIKit 버튼으로 숨기면 상태가 따라옴")
         XCUIDevice.shared.orientation = .portrait
         pause(2)
         report("portrait")
-        expectText("사이드바: 숨김 · 옆 열", "회전해도 숨김 유지")
+        expectText("사이드바: 숨김", "회전해도 숨김 유지")
         barButton("사이드바 보기").tap()
         pause(1.5)
         expectText("보관함", "세로에서 다시 보임")

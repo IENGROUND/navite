@@ -30,10 +30,9 @@ val sidebarFolders = listOf("모든 항목", "즐겨찾기", "최근 항목", "�
 /**
  * `NativeTabs(sidebar)`로 선언한 앱 사이드바의 내용. 탭과 상관없는 보관함 목록이다.
  *
- * iOS: 넓은 화면(iPad, 가로 Pro Max·Air, 폴더블 iPhone 안쪽 화면)에서는 내비게이션 옆 열에, 좁은
- * 화면에서는 화면 전체를 밀어내는 서랍에 그린다. 배경은 라이브러리가 그리므로 그리지 않고, 위쪽 바 여백은
- * `safeDrawing`으로 둔다. 서랍에서 항목을 고르면 서랍을 닫는다. 다른 플랫폼에서는 [SidebarDrawer]의 서랍 안에
- * 그리고, 고르면 닫는다.
+ * iOS: 넓은 화면(iPad, 가로 Pro Max·Air, 폴더블 iPhone 안쪽 화면)에서 내비게이션 옆 열에 그린다. 좁은
+ * 화면에는 사이드바가 없다. 배경은 UIKit이 그리므로 그리지 않고, 위쪽 바 여백은 `safeDrawing`으로 둔다.
+ * 옆 열은 항목을 골라도 그대로 둔다. 다른 플랫폼에서는 [SidebarDrawer]의 서랍 안에 그리고, 고르면 닫는다.
  */
 @Composable
 fun ExampleSidebar(state: NativeSidebarState, folder: Int, onFolderChange: (Int) -> Unit) {
@@ -56,7 +55,7 @@ fun ExampleSidebar(state: NativeSidebarState, folder: Int, onFolderChange: (Int)
                     selected = index == folder,
                     onClick = {
                         onFolderChange(index)
-                        if (state.showsAsDrawer || getPlatform().closesSidebarOnSelect) state.hide()
+                        if (getPlatform().closesSidebarOnSelect) state.hide()
                     },
                     colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
                 )
