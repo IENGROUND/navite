@@ -10,6 +10,7 @@ class IOSPlatform: Platform {
     override val name: String = UIDevice.currentDevice.systemName() + " " + UIDevice.currentDevice.systemVersion
     override val supportsToolbarBackgroundSharing: Boolean =
         NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion >= 26 }
+    override val closesSidebarOnSelect: Boolean = false
 }
 
 actual fun getPlatform(): Platform = IOSPlatform()

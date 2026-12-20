@@ -28,6 +28,7 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
   - [기본 Material 3 앱에 적용하기](#material3-integration)
 - [API](#api)
   - [탭 바 최소화와 액세서리](#tab-bar-accessory)
+  - [사이드바와 접힌 곳](#sidebar-fold)
   - [내비게이션과 탭 강조색](#navigation-tint)
   - [모달: 시트와 전체 화면 커버](#modals)
   - [키보드 위에 붙는 입력창(채팅)](#bottom-input)
@@ -50,6 +51,7 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
 - 탭별 독립 백스택과 화면 상태 유지, 선택된 탭 위에 여는 공유 화면
 - 내비게이션 바 제목, 접히는 큰 제목, 이미지 바 버튼, 배지·주요 액션, 활성 상태와 배지를 갖는 메뉴 항목, 하단 툴바, `UISearchController` 검색, 탭 바 검색 탭(`UISearchTab`)
 - iOS 26 이상의 탭 바 최소화와 탭 바 위 액세서리(미니 플레이어 등, Compose로 선언)
+- iPad와 폴더블 iPhone의 탭 사이드바, 내비게이션 옆 앱 사이드바(좁은 iPhone에서는 화면을 밀어내는 서랍), iOS 27.1 이상에서 화면이 접힌 곳 정보
 - Compose 이미지 기반 탭 아이콘, 내비게이션 강조색과 선택 탭 색 지정
 - UIKit 스크롤 물리, 바운스, 상태 바 탭으로 맨 위 이동, 키보드 여백
 - Navigation 3 decorator를 통한 저장 가능 상태와 엔트리별 ViewModel 관리, 선택적인 iOS scene 상태 복원
@@ -463,6 +465,9 @@ NativeNavigationFrame(
 | `nativeSheet`, `nativeFullScreenCover`, `NativeSheetDetent`, `NativePresentation`, `NavEntry.nativePresentation` | 엔트리를 시트나 전체 화면 커버로 표시 |
 | `rememberNativeScroll`, `NativeScroll`, `NativeScrollContent`, `nativeContentPadding`, `Modifier.nativeScrollExclusion()` | 네이티브 세로 스크롤·콘텐츠 바운스·여백 |
 | `NativeNavigationTint`, `NativeTabBarTint` | 내비게이션 액션과 선택 탭의 강조색 |
+| `NativeTabSidebar` | 탭을 사이드바로 보여줄지 정하는 `NativeTabs` 옵션 |
+| `NativeSidebar`, `NativeSidebarState`, `rememberNativeSidebarState` | 내비게이션 옆 앱 사이드바(iOS: 분할 화면 열 또는 서랍) |
+| `currentNativeFold`, `NativeFold`, `NativeFoldOrientation`, `currentNativeOcclusions`, `isNativeFoldAvailable` | 화면이 접힌 곳과 하드웨어가 가리는 영역(iOS 27.1 이상) |
 | `NativeBarItems`, `NativeBarButton`, `NativeMenuAction`, `NativeBarContent` | 바 선언과 데이터 |
 | `NativeSearchBar`, `NativeSearch` | 검색 선언과 데이터 |
 | `NativeBarState`, `ProvideNativeBarState` | `NativeStack`·`NativeTabs` 없이 일반 `NavDisplay`의 선언 수집 |
@@ -588,6 +593,76 @@ NativeTabs(
   - `NativeStack`에는 탭 바가 없어 액세서리를 지원하지 않습니다.
 - iOS 26 미만에서 같은 UI를 화면 안에 그리려면 `isNativeBottomAccessoryAvailable`이 `false`인지 확인합니다. 라이브러리는 대체 UI를 그리지 않습니다.
 - Android·Desktop·Web에서는 `NativeNavigationScope.tabBarMinimizeBehavior`와 `bottomAccessory`를 받아 앱이 직접 그립니다. 예를 들어 `NavigationBar` 위에 `bottomAccessory?.invoke(NativeAccessoryPlacement.Expanded)`를 둡니다. 마지막 엔트리가 `hidesBottomAccessory`를 선언하면 `bottomAccessory`는 `null`입니다.
+
+<a id="sidebar-fold"></a>
+
+#### 사이드바와 접힌 곳
+
+iPad와 폴더블 iPhone처럼 넓은 화면에서는 탭을 사이드바로 보여주거나, 앱이 직접 만든 사이드바를 내비게이션 옆에 둘 수 있습니다. iOS 27.1 이상에서는 화면이 접힌 곳도 읽을 수 있습니다.
+
+```kotlin
+NativeTabs(
+    tabs = tabs,
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    tabSidebar = NativeTabSidebar.Preferred,
+    entryProvider = entryProvider,
+) { MaterialChrome() }
+
+@Composable
+fun ProfileScreen() {
+    val fold = currentNativeFold()
+    if (fold != null && fold.isSeparating && fold.orientation == NativeFoldOrientation.Vertical) {
+        // fold.keepClearBounds의 양쪽에 두 영역을 둡니다. 좌표는 화면 Compose 루트의 픽셀입니다.
+        TwoPane(splitAt = fold.keepClearBounds)
+    } else {
+        SinglePane()
+    }
+}
+```
+
+- `tabSidebar`는 UIKit `UITabBarController`의 `mode`와 사이드바 위치입니다. 기본값은 `None`(탭 바만)입니다.
+  - `Adaptable`: iPad의 넓은 창(가로)에서 사이드바를, 그 밖에서는 탭 바와 사이드바 열기 버튼을 보입니다. iPhone은 탭 바를 씁니다.
+  - `Preferred`: `Adaptable`에 더해 iOS 27 이상에서 사이드바를 우선합니다. 가로로 둔 Pro Max·Air 같은 넓은 iPhone과 폴더블 iPhone의 안쪽 화면에서도 사이드바를 보이고(iPhone 17은 가로에서도 탭 바), 반쯤 접으면 UIKit이 사이드바와 화면을 접힌 곳 양쪽에 둡니다. iPad에서는 `Adaptable`과 같게 보입니다. iOS 27 미만에서는 `Adaptable`과 같습니다.
+  - 사이드바는 탭의 제목, 이미지, 배지를 씁니다. UIKit이 사이드바 폭만큼 화면의 안전 영역을 늘리므로 `rememberNativeScroll`과 `nativeContentPadding()`을 쓰는 화면은 바꿀 필요가 없습니다.
+  - 사이드바의 Edit 버튼은 UIKit의 편집 모드를 엽니다. Navite 탭은 숨기거나 순서를 바꿀 수 없습니다.
+- `currentNativeFold()`는 화면이 접힌 곳(`NativeFold`)을, 없으면 `null`을 돌려줍니다. 기기를 접고 펴면 값이 바뀌고 읽은 곳이 다시 구성됩니다.
+  - `bounds`는 접힌 곳 자체, `keepClearBounds`는 콘텐츠를 비워 둘 영역, `orientation`은 방향, `isSeparating`은 반쯤 접힌 상태입니다. 좌표는 `positionInRoot()`와 같은 화면 Compose 루트의 픽셀입니다.
+  - `currentNativeOcclusions()`는 카메라처럼 하드웨어가 가리는 영역입니다. 안전 영역이 이미 이 영역을 피하므로, 안전 영역보다 가까이 그릴 때만 씁니다.
+  - iOS 27.1 이상에서만 값이 있고(`isNativeFoldAvailable`), 앱을 iOS 27.1 SDK 이상으로 빌드해야 합니다. 화면 콘텐츠(엔트리와 `NativeNavigationFrame`의 `frame`) 밖에서는 `null`입니다.
+  - Android·Desktop·Web에서는 `null`입니다. Android 앱은 material3-adaptive의 `currentWindowAdaptiveInfo().windowPosture`로 힌지를 읽습니다.
+- 다른 플랫폼에서는 `NativeNavigationScope.tabSidebar`를 받아 넓은 창에서 `NavigationRail` 등을 고를 수 있습니다. 라이브러리는 그리지 않습니다.
+
+탭과 상관없는 앱 내용(폴더, 보관함, 필터 등)의 사이드바는 `NativeStack`이나 `NativeTabs`의 `sidebar`에 선언합니다.
+
+```kotlin
+val sidebarState = rememberNativeSidebarState()
+NativeTabs(
+    tabs = tabs,
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    sidebar = NativeSidebar(sidebarState) { LibrarySidebar(sidebarState) },
+    entryProvider = entryProvider,
+) { MaterialChrome() }   // 다른 플랫폼: sidebar를 ModalNavigationDrawer 등으로 직접 그린다
+
+// 보이고 숨기는 버튼. 예: 화면의 내비게이션 바
+NativeBarItems(
+    leading = listOf(NativeBarButton("사이드바", systemImage = "sidebar.left", onClick = sidebarState::toggle)),
+)
+```
+
+- iOS의 넓은 창(가로 크기 등급 regular: iPad, 가로로 둔 Pro Max·Air, 폴더블 iPhone 안쪽 화면)에서는 `UISplitViewController`의 왼쪽 열로 내비게이션 옆에 붙습니다. 열의 내비게이션 바에 있는 UIKit 버튼으로 숨길 수 있습니다.
+  - 내비게이션은 사이드바 밑이 아니라 옆에 놓입니다. iOS 26부터 분할 화면은 콘텐츠를 사이드바 밑까지 잇지만, 탭 바와 바텀 액세서리는 그 여백을 따르지 않아 일부가 사이드바에 가려지기 때문입니다.
+- 좁은 창(그 밖의 iPhone, 가로 포함, iPad Slide Over)에서는 UIKit에 내비게이션 옆 사이드바가 없으므로, 라이브러리가 UIKit으로 만든 서랍을 씁니다. 사이드바가 왼쪽에서 들어오고, 내비게이션 바·탭 바·화면 전체가 사이드바 폭만큼 오른쪽으로 밀리며 어두워집니다.
+  - 열기: `show()`, 또는 왼쪽 가장자리에서 오른쪽으로 스와이프합니다. 스와이프는 보이는 스택의 첫 화면에서만 열고, 푸시한 화면에서는 뒤로 가기로 동작합니다.
+  - 닫기: `hide()`, 어두워진 화면 탭, 왼쪽으로 스와이프입니다. 처음에는 닫혀 있습니다.
+  - 사이드바 폭은 화면 폭에서 72pt를 뺀 값이고 최대 360pt입니다. 밀린 화면은 다시 배치되지 않아 안전 영역이 그대로입니다. 열린 동안 VoiceOver는 밀린 화면 대신 "사이드바 가리기" 버튼을 읽습니다.
+  - 넓은 iPhone을 가로로 돌리면 열린 서랍이 옆 열로 옮겨 갑니다. RTL에서는 오른쪽에서 들어옵니다.
+- `NativeSidebarState`에는 `show()`, `hide()`, `toggle()`, `isVisible`, `showsAsDrawer`가 있습니다. `showsAsDrawer`로 서랍에서 항목을 고른 뒤 닫을 수 있습니다. `isVisible`은 사용자의 스와이프와 탭도 따릅니다. 넓은 창에서 옆 열은 회전해도 마지막 요청을 따르고, UIKit 버튼으로 숨기면 상태도 바뀝니다.
+- 내용은 `NativeNavigationFrame`의 `frame`이 아닌 `providers` 안의 별도 composition에서 그려지므로 앱 테마를 직접 씌웁니다. 배경은 UIKit이 그리므로 그리지 않고, 여백은 `WindowInsets.safeDrawing`으로 둡니다. 옆 열과 시트 사이를 옮겨도 `rememberSaveable` 값은 유지됩니다.
+- `NativeTabs`에서 `sidebar`를 선언하면 `tabSidebar`는 무시되어 사이드바가 하나만 보입니다.
+- 다른 플랫폼에서는 `NativeNavigationScope.sidebar`를 받아 `isVisible`을 따르는 `ModalNavigationDrawer` 등으로 직접 그립니다. 라이브러리는 그리지 않습니다.
+- 목록·상세 분할 화면, 사이드바를 덮어 보이는 방식, 사이드바 폭 지정, 탭 그룹(`UITabGroup`), 힌지 각도는 지원하지 않습니다.
 
 <a id="navigation-tint"></a>
 
@@ -1037,13 +1112,14 @@ struct ContentView: View {
 | iOS | 18.2 이상, `iosArm64`·`iosSimulatorArm64`. Liquid Glass는 iOS 26 이상 SDK 빌드 필요 |
 | 기타 라이브러리 타깃 | `jvm`, 브라우저 전용 `js`·`wasmJs` |
 
-CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Desktop 예제 빌드를 실행합니다. iOS 앱 빌드와 XCUITest는 실행하지 않습니다. [검증 이력](docs/verification.md)에 iOS 18.5·27.2 XCUITest와 Android 수동 검증 기록이 있습니다. 과거 결과이며 현재의 모든 변경을 보증하지 않습니다. 최근 기록(2026-12-17, 탭 바 최소화와 액세서리 추가)에서는 UI 테스트 20개를 실행했습니다. iOS 27.3에서 19개, 18.5에서 17개가 통과했고, 나머지는 해당 OS 버전 전용이라 건너뛰었습니다.
+CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Desktop 예제 빌드를 실행합니다. iOS 앱 빌드와 XCUITest는 실행하지 않습니다. [검증 이력](docs/verification.md)에 iOS 18.5·27.2 XCUITest와 Android 수동 검증 기록이 있습니다. 과거 결과이며 현재의 모든 변경을 보증하지 않습니다. 최근 기록(2026-12-20, 좁은 화면의 앱 사이드바를 서랍으로 변경)에서는 UI 테스트 39개를 실행했습니다. iOS 27.3(iPhone 17)에서 31개가 통과하고 3개가 실패했습니다. 2개는 이전부터 실패하던 탭 폭 검사이고, 나머지 1개는 다시 실행하자 통과했습니다. 18.5에서는 30개가 통과했습니다. 나머지는 해당 기기나 OS 버전 전용이라 건너뛰었습니다.
 
 알려진 제약은 다음과 같습니다.
 
-- iOS 26 이상에서만 적용되는 동작은 그보다 낮은 버전에서 무시되거나 기존 모양으로 표시됩니다. 네이티브 FAB는 iOS 26 이상에서 glass 버튼, 그 아래에서 filled 버튼입니다. `NativeBarSubtitle`은 iOS 26 이상에서 내비게이션 바 부제목, 그 아래에서 `prompt`입니다. `NativeSearchTab`의 `automaticallyActivatesSearch`, `NativeTabs`의 `tabBarMinimizeBehavior`와 `bottomAccessory`는 iOS 26 이상, `prominentTab`은 iOS 27 이상에서만 적용됩니다.
+- iOS 26 이상에서만 적용되는 동작은 그보다 낮은 버전에서 무시되거나 기존 모양으로 표시됩니다. 네이티브 FAB는 iOS 26 이상에서 glass 버튼, 그 아래에서 filled 버튼입니다. `NativeBarSubtitle`은 iOS 26 이상에서 내비게이션 바 부제목, 그 아래에서 `prompt`입니다. `NativeSearchTab`의 `automaticallyActivatesSearch`, `NativeTabs`의 `tabBarMinimizeBehavior`와 `bottomAccessory`는 iOS 26 이상, `prominentTab`과 `tabSidebar`의 `Preferred`는 iOS 27 이상에서만 적용됩니다. `currentNativeFold`는 iOS 27.1 이상에서만 값이 있습니다.
 - 직접 만드는 glass 효과(`UIGlassEffect`)는 아직 제공하지 않습니다. 탭 바 최소화와 액세서리는 iPhone에서만 확인했고 iPad에서는 확인하지 않았습니다.
 - 탭은 루트에서만 사용합니다. 로그인·메인 흐름은 루트 선언을 바꾸며, 중첩 탭은 지원하지 않습니다.
+- 탭 사이드바는 iPad Pro 11, iPhone 17 Pro Max, iPhone Air, iPhone 17, iPhone Duo 시뮬레이터(iOS 27.3)에서, 접힌 곳 정보는 iPhone Duo 시뮬레이터에서 확인했습니다. 앱 사이드바는 iPad Pro 11, iPhone Air, iPhone 17 시뮬레이터(iOS 27.3)와 iPhone 16 시뮬레이터(iOS 18.5)에서 확인했습니다. 실기기와 Stage Manager 창 크기 변화는 확인하지 않았습니다. 좁은 화면의 서랍은 시스템 구성 요소가 아니라 라이브러리가 UIKit 뷰로 만든 것이어서 Liquid Glass가 없습니다. 서랍의 VoiceOver 동작과 오른쪽에서 왼쪽으로 쓰는 언어(RTL)의 배치는 확인하지 않았습니다. 목록·상세 분할 화면과 탭 그룹은 지원하지 않습니다.
 - iOS는 `otherPlatforms`를 실행하지 않으므로 안의 `NavDisplay` 전환 설정과 `sceneStrategy`는 적용되지 않습니다. [모달](#modals)로 선언하지 않은 엔트리는 push되는 전체 화면입니다. 다이얼로그는 내비게이션 엔트리 대신 화면 내용 안에서 띄웁니다.
 - 시트를 스와이프할 때는 시트 맨 위 화면의 뒤로가기 핸들러만 확인합니다. 시트 안에서 push한 화면이 위에 있으면 아래 화면의 핸들러를 거치지 않고 시트 전체가 닫힙니다. 모달은 iPhone에서만 확인했으며 iPad regular 너비의 시트 높이와 위치는 검증하지 않았습니다.
 - 이전 화면의 큰 제목이 접힌 상태에서 가장자리 스와이프로 돌아가면, push된 화면의 큰 제목이 인라인 제목과 겹칠 수 있습니다. UIKit 동작이며 큰 제목은 스택 루트에서만 사용하는 것을 권장합니다.
@@ -1057,7 +1133,7 @@ CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Des
 
 ## 예제 앱
 
-[Navite Example](example)은 Android·Desktop·iOS에서 `App()` 하나를 공유합니다. iOS에서 Home의 Row 4를 열면 탭 바가 사라지고, 상세 화면이 닫힌 뒤 다시 나타납니다. Home에서 당겨서 새로고침하면 Settings 탭의 배지가 갱신됩니다. 상세 화면에서는 전환 중 비활성 버튼과 즐겨찾기 액션을, Settings의 미리보기에서는 네이티브 상단 바 숨김을 확인할 수 있습니다.
+[Navite Example](example)은 Android·Desktop·iOS에서 `App()` 하나를 공유합니다. iOS에서 Home의 Row 4를 열면 탭 바가 사라지고, 상세 화면이 닫힌 뒤 다시 나타납니다. Home에서 당겨서 새로고침하면 Settings 탭의 배지가 갱신됩니다. 상세 화면에서는 전환 중 비활성 버튼과 즐겨찾기 액션을, Settings의 미리보기에서는 네이티브 상단 바 숨김을 확인할 수 있습니다. MY 탭에서는 탭 사이드바 설정을 바꾸거나 앱 사이드바(iPad에서는 옆 열, 좁은 iPhone에서는 화면을 밀어내는 서랍)를 켜고, 폴더블 iPhone을 반쯤 접었을 때 화면이 접힌 곳을 기준으로 나뉘는 것을 볼 수 있습니다.
 
 ```bash
 example/run-sample.sh

@@ -30,6 +30,10 @@ import platform.UIKit.UITabAccessoryEnvironment
 import platform.UIKit.UITabBar
 import platform.UIKit.UITabBarController
 import platform.UIKit.UITabBarControllerDelegateProtocol
+import platform.UIKit.UITabBarControllerModeAutomatic
+import platform.UIKit.UITabBarControllerModeTabSidebar
+import platform.UIKit.UITabBarControllerSidebarPlacementAutomatic
+import platform.UIKit.UITabBarControllerSidebarPlacementSidebar
 import platform.UIKit.UITabBarMinimizeBehaviorAutomatic
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
 import platform.UIKit.UITabPlacementPinned
@@ -252,6 +256,34 @@ class TabsLayoutTest {
     }
 
     private val twoTabs = listOf(NativeTab("Home", "house", listOf("home")), NativeTab("Settings", "gearshape", listOf("settings")))
+
+    @Test
+    fun sidebarFollowsTheDeclaration() {
+        val sidebar = mutableStateOf(NativeTabSidebar.Preferred)
+        val tabs = show {
+            NativeTabs(
+                tabs = twoTabs,
+                selectedTab = 0,
+                onTabSelected = {},
+                tabSidebar = sidebar.value,
+                entryProvider = entryProvider,
+            ) {}
+        }
+        assertEquals(UITabBarControllerModeTabSidebar, tabs.mode)
+        // The sidebar's preferredPlacement arrived in iOS 27; below it is not touched.
+        if (isIos27) assertEquals(UITabBarControllerSidebarPlacementSidebar, tabs.sidebar.preferredPlacement)
+        sidebar.value = NativeTabSidebar.Adaptable
+        apply()
+        assertEquals(UITabBarControllerModeTabSidebar, tabs.mode)
+        if (isIos27) assertEquals(UITabBarControllerSidebarPlacementAutomatic, tabs.sidebar.preferredPlacement)
+        sidebar.value = NativeTabSidebar.None
+        apply()
+        assertEquals(UITabBarControllerModeAutomatic, tabs.mode)
+        if (isIos27) assertEquals(UITabBarControllerSidebarPlacementAutomatic, tabs.sidebar.preferredPlacement)
+        // The tabs and their stacks are the same ones.
+        assertEquals(2, tabs.tabs.size)
+        assertEquals(listOf("home"), tabs.navigation(0).viewControllers.map { (it as UIViewController).navigationItem.title })
+    }
 
     @Test
     fun minimizeBehaviorFollowsTheDeclaration() {
