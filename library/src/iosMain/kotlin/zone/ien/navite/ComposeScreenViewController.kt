@@ -79,6 +79,9 @@ internal class ComposeScreenController(
 
     private val proxy = ScrollProxy(::screenBottomInset)
     private val barState = NativeBarState()
+
+    /** Reads UIKit's reserved regions of the Compose view (iOS 27.1+): [currentNativeFold]. */
+    private val reservedRegions = if (reservedRegionsAvailable) ReservedRegionsProbe() else null
     val bar = NativeBarApplier(this)
     val backHandling = NativeBackHandling(this)
     private val bottomBar = WeakReference(this).let { screen ->
@@ -442,6 +445,7 @@ internal class ComposeScreenController(
             LocalNativeNavigationBarHiddenProvidable provides (hidesNavigationBar == true),
             LocalNativeScrollHost provides proxy,
             LocalNativeBarState provides barState,
+            LocalNativeReservedRegions provides reservedRegions?.regions,
             // Back handlers of the content register with this screen's dispatcher, which routes
             // native back to them (NativeBackHandling), instead of Compose Multiplatform's.
             LocalNavigationEventDispatcherOwner provides backHandling.dispatcherOwner,
@@ -471,6 +475,7 @@ internal class ComposeScreenController(
         proxy.scrollView.addSubview(composeController.view)
         composeController.didMoveToParentViewController(this)
         proxy.pinnedView = composeController.view
+        reservedRegions?.install(composeController.view)
         bottomBar.install(proxy.scrollView)
         setContentScrollView(proxy.scrollView, forEdge = NSDirectionalRectEdgeAll)
     }

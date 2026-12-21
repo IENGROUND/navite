@@ -58,13 +58,16 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
   - `xcodebuild.log`: 테스트 결과와 `[HARNESS]` 단계 표시
   - `app.log`: 앱의 시스템 로그
   - `shots/`: 약 1초 간격 스크린샷
-- 현재 테스트 목록(2026-12-18 기준, 총 31개)
-  - `NavigationUITests`(11개): MY 탭(원본 색상 아이콘) 선택·해제, push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), Home 오른쪽 바 버튼으로 미니 플레이어 끄기·켜기(탭 묶음 폭과 Settings의 미니 플레이어), Home 오른쪽 바 버튼으로 검색 탭 연결·분리(iOS 27 이상), 미리보기의 내비게이션 바 숨김·복원
+- 현재 테스트 목록(2026-12-20 기준, 총 39개)
+  - `NavigationUITests`(12개): MY 탭(원본 색상 아이콘) 선택·해제, push·뒤로 버튼, 스와이프 취소·완료, 나중에 고른 탭의 큰 제목과 검색 필드, 선택한 탭 다시 누르기 pop, 탭별 백스택 유지, 상세 바와 FAB, 상세 화면 툴바(탭 바와 미니 플레이어를 뺀 자리, FAB가 툴바 위, 활성 여부, 스와이프 취소에 유지, pop하면 숨김과 탭 바·미니 플레이어 복귀), Home 오른쪽 바 버튼으로 미니 플레이어 끄기·켜기(탭 묶음 폭과 Settings의 미니 플레이어), Home 오른쪽 바 버튼으로 검색 탭 연결·분리(iOS 27 이상), 미리보기의 내비게이션 바 숨김·복원, 상세 화면 툴바 배경 공유를 제자리에서 바꾸기
   - `ScrollUITests`(3개): 당겨서 새로고침과 배지, 탭 전환 후 스크롤 위치 유지, 가로 화면
   - `SearchTabUITests`(1개): 검색 탭에서 입력, 걸러진 결과 push, 뒤로가기 후 검색어 유지
   - `ModalUITests`(6개): 시트 스와이프 닫기(pop과 상태 초기화)와 취소, large 높이와 시트 안 스크롤, 시트 안 push와 가장자리 스와이프, 작성 중 뒤로가기 가드와 시트 안 키보드, 시트 안 툴바(상태를 따르는 활성 여부, 버튼 동작, push한 화면에서 숨김과 돌아왔을 때 표시), 전체 화면 커버(스와이프로 닫히지 않음, 커버 안 push와 FAB, 닫기 버튼)
   - `TabBarUITests`(5개): 아래로 스크롤할 때 탭 바 최소화와 인라인 액세서리, 전체 화면 커버 아래 액세서리 상태 유지, 탭 바를 숨긴 화면의 액세서리와 FAB 위치, iOS 26 미만 Settings 화면의 대체 플레이어, 검색 탭 연결·분리 반복과 연타 뒤 앱 유지(iOS 27 이상, iPhone Duo 회귀)
-  - `ChatUITests`(5개): 탭 바를 숨긴 채팅 화면의 `NativeBottomBar` 입력창. 키보드 위에 붙고 내비게이션 바는 움직이지 않음과 목록을 눌러 키보드를 내린 뒤 위치 복귀, 목록을 키보드까지 끌어내려 닫기, 키보드가 있을 때 목록 양 끝까지 스크롤, 여러 줄 입력에 바가 커지고 보낸 뒤 원래 높이, 보낸 메시지가 입력창 위에 보임
+  - `ChatUITests`(6개): 탭 바를 숨긴 채팅 화면의 `NativeBottomBar` 입력창. iPad 플로팅 키보드에서 입력창이 화면 아래에 남음(iPad 전용). 키보드 위에 붙고 내비게이션 바는 움직이지 않음과 목록을 눌러 키보드를 내린 뒤 위치 복귀, 목록을 키보드까지 끌어내려 닫기, 키보드가 있을 때 목록 양 끝까지 스크롤, 여러 줄 입력에 바가 커지고 보낸 뒤 원래 높이, 보낸 메시지가 입력창 위에 보임
+  - `SidebarFoldUITests`(6개): iPhone에서 사이드바 설정(`None`, `Adaptable`, `Preferred`)을 바꿔도 탭 바와 선택한 탭 유지, iPad 가로의 탭 사이드바(탭 선택, `hidesTabBar` 화면, 편집 모드에서 끌어도 탭 매핑 유지, `None`·`Adaptable` 전환), iPhone Duo(27.1 이상)의 펼침·반쯤 접힘·닫힘에 따른 접힌 곳 정보와 사이드바, 사이드바가 없을 때 접힌 곳 기준 분할. 앱 사이드바(`NativeSidebar`): 일반 iPhone(사이드바와 사이드바 버튼 없음, 내비게이션 바 메뉴(`UIMenu`)로 보관함 선택, 첫 화면 가장자리 스와이프로도 열리지 않음, push와 가장자리 스와이프 뒤로 가기 유지), iPhone 회전(넓은 iPhone은 가로에서만 옆 열이고 메뉴 버튼은 없음, 가로에서 숨긴 상태가 세로를 거쳐도 유지, 좁은 iPhone은 가로에서도 없음), iPad 옆 열(앱 버튼·UIKit 버튼으로 숨김, 회전 유지, 탭 바와 미니 플레이어가 사이드바 밖, 끄면 탭 사이드바 복귀). 기기 종류에 맞지 않는 테스트는 건너뛴다.
+  - iPad에서는 사이드바에도 내비게이션 바(Edit 버튼)가 있다. `tapBack()`(첫 내비게이션 바 버튼)은 Edit을 누를 수 있으므로 화면의 내비게이션 바를 이름으로 찾는다. 사이드바 항목은 `cell`, 탭 바 항목은 `button`으로 드러나고 둘이 함께 있을 수 있다.
+  - iPhone Duo 시뮬레이터는 디스플레이가 둘이라 `run.sh`의 `simctl io screenshot`이 `--display` 없이 실패한다(`shots/`가 빈다). 테스트의 `XCTAttachment` 스크린샷은 xcresult에 남는다(`xcrun xcresulttool export attachments`).
   - Compose 텍스트 필드는 XCUITest의 `textFields`로 드러나지 않고, 입력한 값도 식별자로 찾을 수 없다. 좌표로 눌러 `app.typeText`로 입력하고 결과는 화면의 다른 반응으로 확인한다.
   - XCUITest의 키보드 요소(`app.keyboards`) 영역에는 위쪽 추천 단어 줄이 빠져 있다(27.3에서 44pt, 18.5에서 약 45pt). 키보드 위에 붙은 요소는 이 영역의 위쪽 끝보다 그만큼 위에 있다.
   - `run.sh`는 시뮬레이터의 `AutomaticMinimizationEnabled`를 끈다. 켜져 있으면 `typeText`가 하드웨어 키보드 입력으로 취급돼 소프트웨어 키보드가 최소화된다.
@@ -258,6 +261,86 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
     - `BottomBarTest`에 반지름 테스트를 추가했다(선언값, 높이 절반 제한, 기본값). 라이브러리 `iosSimulatorArm64Test` 189개가 18.5(iPhone 16)에서 모두 통과했고, `BottomBarTest` 3개가 27.3(iPhone 18 Pro)에서 통과했다.
     - XCUITest `ChatUITests` 5개가 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 통과했다. 스크린샷에서 27.3의 유리와 18.5의 블러 모두 16pt 모서리로 그려졌다.
     - 예제 Android `assembleDebug`, Desktop `jar`가 통과했다. `run-sample.sh ios`로 iPhone 18 Pro(27.3)에 다시 띄웠다.
+- 2026-12-18 탭 사이드바(`NativeTabs(sidebar)`)와 접힌 곳 정보(`currentNativeFold`, `currentNativeOcclusions`)를 추가했다(architecture 6.4장, 6.13장, 7장 2026-12-18). 예제 MY 탭 첫 화면(`Profile.kt`)에 사이드바 설정과 접힌 곳 데모를 넣고, 예제는 `Preferred`로 시작한다. iOS 26 이상 검증은 27.x로만 했다.
+  - `jvmTest`, `testAndroidHostTest`, `jsBrowserTest`, `wasmJsBrowserTest`: 각 91개 통과(새 `NativeFoldTest` 7개, `NativeNavigationScopeTest.sidebarReachesTheScope` 포함). 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 라이브러리 `iosSimulatorArm64Test` 201개: iOS 27.3(임시 iPhone 17)과 18.5(iPhone 16)에서 모두 통과했다. 새 `TabsLayoutTest.sidebarFollowsTheDeclaration`, `ReservedRegionsTest`를 포함한다. 두 테스트는 임시 iPhone Duo(27.3)에서도 통과했다.
+  - 예제 바이너리(`NaviteExample.debug.dylib`)의 `nm -u`에 `UIViewReservedRegion`, `UIHinge`, `UITabAccessory`, `UIGlassEffect` 기호가 없다.
+  - XCUITest 전체 36개
+    - iOS 27.3(임시 iPhone 17): 30개 통과, 4개(다른 기기·18.5 전용) 건너뜀, 2개 실패. 실패한 둘은 이전 기록과 같은 Home 탭 폭 검사(100.67pt)다.
+    - iOS 18.5(임시 iPhone 16): 28개 통과, 8개(iOS 26·27·기기 전용) 건너뜀. 앱이 실행되고 MY 화면에 "접힌 곳 정보 없음"이 보였다.
+    - `SidebarFoldUITests`: iPhone Duo(27.3, 임시)에서 `testFoldingTheInnerDisplay`, iPad Pro 11(M5, 27.3, 임시)에서 `testOnIPadTheTabsMoveToASidebarInLandscape`가 통과했다. 위치 값과 스크린샷은 architecture 6.13장에 적었다.
+  - iPad 첫 실행에서 탭마다 "App animations complete notification not received"로 60초씩 기다렸다. 같은 구간에 `kAXErrorServerNotFound`가 찍혔고, 다시 실행하자 탭이 약 2초로 돌아왔다. probe가 원인인지 보려고 임시 로그로 세었더니 가로 iPad 30초 동안 probe 레이아웃은 6번이었다. 가로 iPad의 앱 CPU는 사이드바가 있든 없든 약 1%였다.
+  - 임시 테스트로 iPhone 17 Pro Max(27.3) 가로를 확인했다. `Preferred`는 사이드바를, `Adaptable`은 하단 탭 바를 보였다. 테스트 파일에는 남기지 않았다.
+  - 2026-12-19 임시 테스트로 일반 iPhone 가로를 확인했다(임시 시뮬레이터, 27.3, 테스트 파일에는 남기지 않음).
+    - iPhone Air(912×420pt): `Preferred`는 사이드바(항목 폭 180pt)를, `Adaptable`과 `None`은 하단 탭 바를 보였다. 세로로 돌리면 `Preferred`도 탭 바였다.
+    - iPhone 17(874×402pt): `Preferred`도 하단 탭 바였다. 가로 MY 화면에서 설정 칩이 화면 밖이라 `None`·`Adaptable`은 누르지 못했다. 둘은 `Preferred`보다 사이드바를 덜 쓰는 값이라 측정하지 않았다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다.
+  - 확인하지 않은 것: 실제 기기, iOS 26.x, Stage Manager 창 크기 변화, 시트 안 화면의 접힌 곳, VoiceOver로 사이드바 사용, Android·Desktop·Web 예제 실행.
+- 2026-12-19 탭과 상관없는 앱 사이드바(`NativeStack`/`NativeTabs`의 `sidebar: NativeSidebar?`)를 추가하고, 탭 사이드바 인자를 `tabSidebar`로 바꿨다(architecture 6.14장, 7장 2026-12-19). 예제 MY 화면에 앱 사이드바 켜기와 보기·숨기기 버튼, 바 버튼(`sidebar.left`)을 넣었다. 다른 플랫폼 예제는 `ModalNavigationDrawer`로 그린다. iOS 26 이상 검증은 27.x로만 했다.
+  - 고친 문제: iOS 26 이상에서 split의 오른쪽 열이 사이드바 밑까지 이어져, 탭 바와 미니 플레이어가 사이드바에 가렸다. iPhone Air 가로에서는 하단 탭 바와 미니 플레이어 제목이, iPad 가로에서는 미니 플레이어 왼쪽이 사이드바 밑에 깔렸다. 프로브에서 오른쪽 열은 x=0부터 화면 폭 전체였고, 사이드바 폭(140pt)은 왼쪽 안전 영역 여백으로만 빠졌다. 계층을 사이드바 옆에만 두게 고쳤다. 고친 뒤 위치는 다음과 같다.
+    - iPhone Air 가로: 사이드바 항목 끝 308pt, Home 탭 430pt, 미니 플레이어 제목 442pt
+    - iPad 가로: Home 탭 624pt, 미니 플레이어 제목 356pt
+    - iPad 세로: Home 탭 436pt
+  - `jvmTest`, `testAndroidHostTest`, `jsBrowserTest`, `wasmJsBrowserTest`: 각 95개 통과(`NativeSidebarStateTest` 3개, `NativeNavigationScopeTest.sidebarReachesTheScope` 추가). 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 라이브러리 `iosSimulatorArm64Test` 211개: iOS 27.3(임시 iPhone 17)과 18.5(임시 iPhone 16)에서 모두 통과했다. `SidebarTest` 6개가 포함된다. 고치기 전 코드에서는 `theTabsStayBesideTheSidebar`의 위치 값이 맞지 않는다(프로브: 탭 x=0, 폭 402).
+    - 18.5 첫 실행에서는 `aRegularRootShowsTheSidebarBesideTheHierarchy`가 실패했다. 18.5는 오른쪽 열을 내비게이션 컨트롤러로 감싸지 않는다(왼쪽 열만 감쌈). 단정을 "감싼 컨트롤러가 없거나 바가 숨겨짐"으로 고쳤다.
+  - 예제 바이너리(`NaviteExample.debug.dylib`)의 `nm -u`에 iOS 18.2 이후에 나온 UIKit 클래스 기호가 없다. `UISplitViewController`는 iOS 14 클래스다.
+  - XCUITest `SidebarFoldUITests` 6개: 임시 iPhone 17, iPhone Air, iPad Pro 11(M5)(모두 27.3)에서 기기에 맞는 테스트가 모두 통과했다. iPad 탭 사이드바 테스트는 한 번 381초 걸렸다(위 기록의 "App animations complete notification not received" 대기와 같은 현상). 처음 넣은 위치 검사는 iPad 상단 탭 바 버튼을 `app.tabBars`에서 찾지 못해 실패했고, `app.buttons`로 찾게 고쳤다.
+  - XCUITest 전체 39개
+    - iOS 27.3(임시 iPhone 17): 30개 통과, 5개(다른 기기·18.5 전용) 건너뜀, 4개 실패.
+      - 2개는 이전 기록과 같은 Home 탭 폭 검사(100.67pt)다.
+      - `ScrollUITests.testTabSwitchKeepsScroll`은 2026-12-17 기록과 같은 857.7pt와 859.3pt로 실패했다.
+      - `ChatUITests.testSendingAMessageShowsItAboveTheComposer`는 `typeText` 뒤 소프트웨어 키보드가 내려가 키보드 요소를 찾지 못했다.
+      - 마지막 두 테스트는 같은 시뮬레이터에서 다시 실행하자 통과했다.
+    - iOS 18.5(임시 iPhone 16): 30개 통과, 9개(iPad·폴더블·iOS 26 이상 전용) 건너뜀. 앱 사이드바 iPhone 테스트 2개가 18.5에서도 통과했다.
+  - 화면 확인(테스트 스크린샷)
+    - iPhone 17: 손잡이가 있는 중간 높이 시트에 보관함 목록이 보였다.
+    - iPhone Air 가로와 iPad 가로: 왼쪽 열에 사이드바와 UIKit 숨기기 버튼이 보였다. 오른쪽에는 앱의 사이드바 버튼, 탭 바, 미니 플레이어가 사이드바 옆에 온전히 보였다.
+    - iPad: 큰 제목이 오른쪽 열 왼쪽에 놓였다. 고치기 전에는 안전 영역 때문에 가운데쯤에 있었다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다.
+  - 확인하지 않은 것: 실제 기기, iOS 26.x, 사이드바를 보이고 숨기는 애니메이션 도중의 탭 바 위치, RTL, iPad Stage Manager·Slide Over 창 크기 변화, 시트로 연 사이드바 위의 다른 모달, VoiceOver, Android·Desktop·Web 예제의 서랍 실행.
+- 2026-12-20 (커밋 a8996f3, 같은 날 아래 기록에서 뺐다) 좁은 창(일반 iPhone, 넓은 iPhone 세로, iPad Slide Over)의 앱 사이드바를 시트에서 라이브러리가 UIKit 뷰로 만든 서랍으로 바꿨다(architecture 6.14장, 7장 2026-12-20). 사이드바가 앞쪽 가장자리에서 들어오고 내비게이션 전체가 밀리며 어두워진다. `NativeSidebarState.showsAsSheet`를 `showsAsDrawer`로 바꿨다(배포 전 API). 예제 MY 화면의 상태 문구는 "서랍"과 "옆 열"이다. iOS 26 이상 검증은 27.x로만 했다.
+  - 고친 문제
+    - 처음에는 모델 레이어의 `sublayerTransform`으로 밀었다. 18.5에서 연 사이드바 항목의 접근성 위치가 닫힌 위치(x=-309)에 남아 XCUITest가 누르지 못했다. 프레젠테이션 레이어에서만 움직이게 바꿨다(architecture 6.14장의 서랍 실험).
+    - 컨테이너(서랍, split)를 화면에 먼저 붙이고 계층을 나중에 옮기게 바꿨을 때, iPad에서 앱 사이드바를 켜면 Settings 탭이 빈 화면으로 남았다(`testOnIPadTheAppSidebarSitsBesideTheTabs` 실패). 계층을 먼저 옮기는 순서로 되돌렸다.
+    - 사이드바 선언을 없애면 계층이 서랍과 함께 떨어져 루트가 비었다(`SidebarTest.removingTheSidebarTakesTheHierarchyOutOfTheDrawer` 실패). 서랍의 `content`(Kotlin에서 만든 `UIViewController`)와 UIKit이 돌려준 `parentViewController`를 `===`로 비교하면 같은 객체여도 false였다. `==`(`isEqual:`)로 바꿨다.
+    - 스프링이 끝날 때 위치가 329.9pt로 330pt에 조금 못 미쳤다. 스프링 길이를 0.6초에서 자르고(남은 거리 1pt 미만) 테스트는 0.5pt 차이를 허용한다.
+  - `jvmTest`, `testAndroidHostTest`, `jsBrowserTest`, `wasmJsBrowserTest`: 각 95개 통과. 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 라이브러리 `iosSimulatorArm64Test` 214개(`--rerun`): iOS 27.3(임시 iPhone 17)과 18.5(임시 iPhone 16)에서 모두 통과했다. `SidebarTest` 9개가 포함된다. 안전 영역 테스트는 계층을 `transform`으로 옮기도록 바꾸면 실패한다(왼쪽 여백 62pt → 0).
+  - 예제 바이너리(`NaviteExample.debug.dylib`)의 `nm -u`에 iOS 18.2 이후에 나온 UIKit·QuartzCore 클래스 기호가 없다. 서랍이 쓰는 `CASpringAnimation`, `UIScreenEdgePanGestureRecognizer`, `UIPanGestureRecognizer`, `UITapGestureRecognizer`는 iOS 18.2 이전 클래스다.
+  - XCUITest 전체 39개
+    - iOS 27.3(임시 iPhone 17): 31개 통과, 5개(다른 기기·18.5 전용) 건너뜀, 3개 실패.
+      - 2개는 이전 기록과 같은 Home 탭 폭 검사(100.67pt)다.
+      - `ChatUITests.testSendingAMessageShowsItAboveTheComposer`는 보낸 메시지 'hello'를 찾지 못했다. 같은 시뮬레이터에서 단독으로 다시 실행하자 통과했다.
+    - iOS 18.5(임시 iPhone 16): 30개 통과, 9개(iPad·폴더블·iOS 26 이상 전용) 건너뜀.
+    - 위 두 수정 전의 18.5 실행에서 서랍 테스트가 한 번 실패했다. push한 화면에서 가장자리 스와이프 뒤에 Detail 3가 남았고 서랍도 열리지 않았다. 수정 뒤 18.5 단독 실행, 18.5 전체 실행, 27.3 iPhone 17과 iPhone Air 실행에서는 통과했다. 원인은 확인하지 못했다.
+  - XCUITest `SidebarFoldUITests`
+    - 임시 iPhone Air(27.3): iPhone 테스트 3개 통과(회전 테스트 151초).
+    - 임시 iPad Pro 11(M5)(27.3): iPad 테스트 2개 통과. 앱 사이드바 테스트가 1443초 걸렸다. "App animations complete notification not received" 대기가 23번 있었다(위 기록과 같은 현상). 같은 테스트가 앞선 실행에서는 65초였다.
+  - XCUITest가 읽은 위치
+    - iPhone 17 세로(402pt): 사이드바 제목 x=28, 어두운 영역 x=330부터 72pt.
+    - iPhone 17 가로(874pt): 사이드바 제목 x=90(가로 안전 영역 여백 안), 어두운 영역 x=360부터 514pt.
+    - iPhone 16 세로(393pt, 18.5): 어두운 영역 x=321부터 72pt.
+  - 화면 확인(테스트 스크린샷): 18.5 iPhone 16에서 왼쪽에 사이드바가, 오른쪽에 밀리고 어두워진 내비게이션 바, 큰 제목, 탭 바가 보였다. 27.3 iPhone 17 가로에서는 서랍이 열려도 화면의 가로 여백이 그대로였다.
+  - 수동 확인: `run-sample.sh ios`로 iPhone 18 Pro(27.3, UI 테스트와 다른 시뮬레이터)에 최신 예제를 띄웠다.
+  - 확인하지 않은 것: 실제 기기, iOS 26.x, VoiceOver로 서랍 열고 닫기, RTL, iPad Slide Over의 서랍, 서랍이 열린 동안 띄우는 모달, 키보드가 떠 있을 때 서랍 열기, Android·Desktop·Web 예제의 서랍 실행.
+- 2026-12-20 좁은 창의 앱 사이드바(서랍)를 뺐다(architecture 6.14장, 7장 2026-12-20). 사용자가 서랍은 시스템 구성 요소가 아니고 iPhone에서 시스템이 쓰지 않는 사이드바는 하지 말자고 했다. 좁은 창(가로 크기 등급 compact)에서는 split을 떼고 계층을 루트에 두며, `NativeSidebarState.isAvailable`(false)로 알린다. `showsAsDrawer`는 `isAvailable`로 바꿨다(배포 전 API). `SidebarDrawer.kt`를 지웠다. 예제 MY 화면은 좁은 화면에서 사이드바 버튼을 빼고 "사이드바: 좁은 화면이라 없음"을 보인다. 커밋 a8996f3 위의 작업 트리 변경이다.
+  - `jvmTest`, `testAndroidHostTest`, `jsBrowserTest`, `wasmJsBrowserTest`: 각 96개 통과(`NativeSidebarStateTest`에 좁은 창 테스트 1개 추가). 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 라이브러리 `iosSimulatorArm64Test` 212개(`--rerun`): iOS 27.3(임시 iPhone 17)과 18.5(임시 iPhone 16)에서 모두 통과했다. `SidebarTest`는 서랍 테스트 4개를 빼고 compact 테스트 1개를 더해 6개다.
+  - 예제 바이너리(`NaviteExample.debug.dylib`)의 `nm -u`: UIKit·QuartzCore 클래스 기호가 77개에서 74개로 줄었다(`CABasicAnimation`, `CASpringAnimation`, `UITapGestureRecognizer`가 빠짐). iOS 18.2 이후에 나온 클래스는 없다.
+  - XCUITest 전체 39개, iOS 27.3(임시 iPhone 17): 31개 통과, 5개(다른 기기·18.5 전용) 건너뜀, 3개 실패.
+    - 2개는 이전 기록과 같은 Home 탭 폭 검사(100.67pt)다.
+    - `SidebarFoldUITests.testRotatingAnIPhoneShowsTheAppSidebarOnlyWhereItFits`는 테스트 코드 문제였다. 사이드바가 없을 때 로그에서 없는 요소의 위치를 읽다가 멈췄다. 있는지 확인하고 읽게 고친 뒤 통과했다.
+  - XCUITest 전체 39개, iOS 18.5(임시 iPhone 16): 끝까지 돌리지 못했다. 기기 부하(load average 최대 922, 다른 가상 머신과 시스템 프로세스)로 테스트 하나가 최대 1509초 걸렸고, 2시간 실행 한도에서 멈췄다. 멈추기 전에 끝난 12개 중 10개가 통과하고 1개(iPad 전용)는 건너뛰었다. `ChatUITests.testTheComposerRidesOnTheKeyboard`는 XCUITest가 스크린샷을 받다 시간 초과로 실패했고, 단독으로 다시 실행하자 통과했다.
+  - XCUITest `SidebarFoldUITests`(테스트 코드 수정 후)
+    - 임시 iPhone 17(27.3), iPhone 16(18.5), iPhone Air(27.3): iPhone 테스트 3개가 모두 통과했다.
+    - iPhone Air 가로(912pt): 사이드바 제목 x=96, 사이드바 항목 끝 308pt, Home 탭 430pt, 미니 플레이어 제목 442pt. 앱 버튼으로 숨기고 세로를 거쳐 가로로 돌아와도 숨김이 유지됐다(Home 탭 140pt).
+    - 임시 iPad Pro 11(M5)(27.3): iPad 테스트 2개(탭 사이드바, 앱 사이드바 옆 열)가 통과했다(79초, 74초). 앱 사이드바를 켜도 Settings 탭이 비지 않았다. 가로 Home 탭 624pt, 세로 436pt, 미니 플레이어 제목 356pt로 2026-12-19 기록과 같다.
+  - 이어서 예제 MY 화면이 좁은 창에서 같은 보관함 목록을 내비게이션 바 메뉴(`NativeBarButton(menu)`, iOS `UIMenu`)로 고르게 했고, README에 좁은 창에서 사이드바 내용을 옮기는 안내를 더했다. `SidebarFoldUITests`에 메뉴로 보관함을 고르는 단계와, 옆 열이 있으면 메뉴 버튼이 없는지 확인하는 단계를 더했다.
+    - 임시 iPhone 17(27.3), iPhone 16(18.5), iPhone Air(27.3): iPhone 테스트 3개가 모두 통과했다. 임시 iPad Pro 11(M5)(27.3): iPad 테스트 2개가 통과했다.
+    - 스크린샷(iPhone 17): 메뉴가 왼쪽 위 버튼에서 펼쳐지고, 고른 항목("모든 항목")에 체크 표시가 있었다. 고른 뒤 "보관함: 즐겨찾기"로 바뀌었다.
+    - 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다. 라이브러리 코드는 바뀌지 않아 라이브러리 테스트는 다시 돌리지 않았다.
+  - 확인하지 않은 것: 실제 기기, iOS 26.x, iOS 18.5 XCUITest 전체 실행(위 부하), iPad Slide Over와 Stage Manager의 좁은 창, VoiceOver, Android·Desktop·Web 예제 실행.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

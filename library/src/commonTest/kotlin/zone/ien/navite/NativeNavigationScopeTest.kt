@@ -96,6 +96,39 @@ class NativeNavigationScopeTest {
     }
 
     @Test
+    fun tabSidebarReachesTheScope() {
+        assertEquals(NativeTabSidebar.None, scope(listOf(entry("home")), tabs).tabSidebar)
+        val scope = OtherPlatformScope(
+            tabEntries = listOf(entry("home")),
+            sharedEntries = emptyList(),
+            onBack = {},
+            tabs = tabs,
+            selectedTab = 0,
+            onTabSelected = {},
+            bar = NativeBarState(),
+            tabSidebar = NativeTabSidebar.Preferred,
+        )
+        assertEquals(NativeTabSidebar.Preferred, scope.tabSidebar)
+    }
+
+    @Test
+    fun sidebarReachesTheScope() {
+        assertNull(scope(listOf(entry("home")), tabs).sidebar)
+        val sidebar = NativeSidebar(NativeSidebarState()) {}
+        val scope = OtherPlatformScope(
+            tabEntries = listOf(entry("home")),
+            sharedEntries = emptyList(),
+            onBack = {},
+            tabs = tabs,
+            selectedTab = 0,
+            onTabSelected = {},
+            bar = NativeBarState(),
+            sidebar = sidebar,
+        )
+        assertSame(sidebar, scope.sidebar)
+    }
+
+    @Test
     fun theLastEntryCanHideTheBottomAccessory() {
         val accessory: @Composable (NativeAccessoryPlacement) -> Unit = {}
         val toolbar = NavEntry("toolbar", metadata = nativeScreen(title = "Toolbar", hidesTabBar = true, hidesBottomAccessory = true)) {}
@@ -136,6 +169,8 @@ class NativeNavigationScopeTest {
         assertNull(scope.prominentTab)
         assertEquals(NativeTabBarMinimizeBehavior.Automatic, scope.tabBarMinimizeBehavior)
         assertNull(scope.bottomAccessory)
+        assertEquals(NativeTabSidebar.None, scope.tabSidebar)
+        assertNull(scope.sidebar)
     }
 
     /** Implements only the members of 1.0.0, as an app's preview fake may. */

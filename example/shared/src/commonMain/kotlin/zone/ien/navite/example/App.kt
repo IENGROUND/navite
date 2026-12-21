@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -49,15 +48,18 @@ import zone.ien.navite.NativePresentation
 import zone.ien.navite.NativeScrollContent
 import zone.ien.navite.NativeSearchTab
 import zone.ien.navite.NativeSheetDetent
+import zone.ien.navite.NativeSidebar
 import zone.ien.navite.NativeTab
 import zone.ien.navite.NativeTabBarMinimizeBehavior
 import zone.ien.navite.NativeTabIconAnimation
+import zone.ien.navite.NativeTabSidebar
 import zone.ien.navite.NativeTabs
 import zone.ien.navite.nativeBarTransitionPlaceholder
 import zone.ien.navite.nativeFullScreenCover
 import zone.ien.navite.nativePresentation
 import zone.ien.navite.nativeScreen
 import zone.ien.navite.nativeSheet
+import zone.ien.navite.rememberNativeSidebarState
 import zone.ien.navite.nativeTitle
 
 /** Material 3 + Navigation 3 앱에서 네이티브 바, 스크롤, 화면 전환을 보여주는 예제. */
@@ -97,6 +99,12 @@ fun App() {
     var showsMiniPlayer by rememberSaveable { mutableStateOf(true) }
     // Home 내비게이션 바 오른쪽 버튼으로 검색 탭을 원형 버튼으로 떼거나 다른 탭과 한 묶음으로 잇는다.
     var separatesSearchTab by rememberSaveable { mutableStateOf(true) }
+    // MY 화면에서 고른다. iOS 27 이상의 가로 Pro Max와 폴더블 iPhone 안쪽 화면에도 사이드바를 띄우는 Preferred로 시작한다.
+    var tabSidebar by rememberSaveable { mutableIntStateOf(NativeTabSidebar.Preferred.ordinal) }
+    // MY 화면에서 켜는 앱 사이드바(탭과 상관없는 보관함 목록). 켜면 탭 사이드바 대신 쓴다.
+    var usesAppSidebar by rememberSaveable { mutableStateOf(false) }
+    val appSidebar = rememberNativeSidebarState()
+    var folder by rememberSaveable { mutableIntStateOf(0) }
     val miniPlayer: @Composable (NativeAccessoryPlacement) -> Unit = { placement ->
         MiniPlayer(
             placement = placement,
@@ -141,6 +149,14 @@ fun App() {
             tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
             // null이면 액세서리를 뗀다. 끄면 탭 바가 탭 내용 폭으로 줄어든다(검색 탭과 떨어진 모양).
             bottomAccessory = miniPlayer.takeIf { showsMiniPlayer },
+            // iOS: 넓은 화면(iPad 가로, iOS 27 이상의 가로 Pro Max와 폴더블 iPhone 안쪽 화면)에서 탭을 사이드바로 보여준다.
+            tabSidebar = NativeTabSidebar.entries[tabSidebar],
+            // iOS: 넓은 화면에서만 내비게이션 옆 열로 보이는 앱 사이드바(좁은 화면에는 없음). 있으면 tabSidebar는 무시된다.
+            sidebar = if (usesAppSidebar) {
+                NativeSidebar(appSidebar) { ExampleSidebar(appSidebar, folder, onFolderChange = { folder = it }) }
+            } else {
+                null
+            },
             entryProvider = entryProvider {
                 // 추가: UIKit이 push 전에 제목을 알 수 있도록 엔트리에 metadata를 선언한다.
                 entry<HomeRoute>(metadata = nativeScreen(title = "Home", largeTitle = true)) {
@@ -199,14 +215,19 @@ fun App() {
                     ChatScreen()
                 }
                 entry<MyRoute>(metadata = nativeScreen(title = "MY", largeTitle = true)) {
-                    Row(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Image(profileImage, contentDescription = null, modifier = Modifier.size(48.dp))
-                        Text(text = "예제 프로필", style = MaterialTheme.typography.titleMedium)
-                    }
+                    ProfileScreen(
+                        profileImage = profileImage,
+                        tabSidebar = NativeTabSidebar.entries[tabSidebar],
+                        onTabSidebarChange = {
+                            tabSidebar = it.ordinal
+                            usesAppSidebar = false
+                        },
+                        appSidebar = appSidebar,
+                        usesAppSidebar = usesAppSidebar,
+                        onUsesAppSidebarChange = { usesAppSidebar = it },
+                        folder = folder,
+                        onFolderChange = { folder = it },
+                    )
                 }
                 entry<SearchRoute>(metadata = nativeScreen(title = "Search", largeTitle = true)) {
                     SearchScreen(onOpenDetail = openDetail)
@@ -240,7 +261,8 @@ fun App() {
             },
         ) {
             // 기존 Material 3 + NavDisplay 구성. iOS에서는 이 블록을 실행하지 않는다.
-            Scaffold(
+            // 앱 사이드바는 라이브러리가 그리지 않으므로 Material 3 서랍으로 그린다.
+            SidebarDrawer(sidebar) { Scaffold(
                 topBar = {
                     // 시트가 떠 있으면 상단 바는 시트 아래 화면을 나타낸다. 시트 머리글은 NativeSheetSceneStrategy가 그린다.
                     val sheetOnTop = entries.last().nativePresentation is NativePresentation.Sheet && entries.size > 1
@@ -321,7 +343,7 @@ fun App() {
                     // 추가: nativeSheet로 선언한 엔트리를 Material 3 바텀시트로 띄운다.
                     sceneStrategies = remember { listOf(NativeSheetSceneStrategy(), SinglePaneSceneStrategy()) },
                 )
-            }
+            } }
         }
     }
 }

@@ -7,13 +7,20 @@ import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.interpretCPointer
 import kotlinx.cinterop.interpretObjCPointer
+import kotlinx.cinterop.interpretObjCPointerOrNull
 import kotlinx.cinterop.invoke
 import kotlinx.cinterop.objcPtr
 import kotlinx.cinterop.rawValue
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.useContents
+import platform.Foundation.NSArray
 import platform.Foundation.NSClassFromString
+import platform.Foundation.NSNumber
 import platform.Foundation.NSProcessInfo
+import platform.Foundation.NSValue
+import platform.Foundation.valueForKey
+import platform.UIKit.CGRectValue
+import platform.UIKit.UIEdgeInsetsValue
 import platform.UIKit.UIBarButtonItem
 import platform.UIKit.UIButtonConfiguration
 import platform.UIKit.UIImage
@@ -24,6 +31,10 @@ import platform.UIKit.UITab
 import platform.UIKit.UITabAccessory
 import platform.UIKit.UITabAccessoryEnvironment
 import platform.UIKit.UITabBarController
+import platform.UIKit.UITabBarControllerModeAutomatic
+import platform.UIKit.UITabBarControllerModeTabSidebar
+import platform.UIKit.UITabBarControllerSidebarPlacementAutomatic
+import platform.UIKit.UITabBarControllerSidebarPlacementSidebar
 import platform.UIKit.UITabBarMinimizeBehaviorAutomatic
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
 import platform.UIKit.UITraitCollection
@@ -31,6 +42,7 @@ import platform.UIKit.UIView
 import platform.UIKit.UIViewController
 import platform.UIKit.UIVisualEffect
 import platform.UIKit.tabBarItem
+import platform.darwin.NSObject
 import platform.objc.sel_registerName
 import platform.posix.RTLD_DEFAULT
 import platform.posix.dlsym
@@ -40,9 +52,10 @@ import platform.posix.dlsym
  * file (docs/architecture.md 6.4).
  *
  * Kotlin/Native has no compile-time check like Swift's `#available`. The bindings come from the
- * iOS 26.4 SDK, so these APIs compile, but calling their selectors on an older iOS crashes with
- * `unrecognized selector`. The OS version checks and the calls live here; other files call the
- * functions below and never compare OS versions themselves.
+ * iOS 27.0 SDK (Kotlin 2.5.0), so these APIs compile, but calling their selectors on an older iOS
+ * crashes with `unrecognized selector`. The OS version checks and the calls live here; other files
+ * call the functions below and never compare OS versions themselves. API of a later SDK (the
+ * reserved regions of iOS 27.1) has no binding and is called through the Objective-C runtime.
  *
  * Classes introduced after iOS 18.2 are never referenced as classes from Kotlin: no constructor
  * call, `is`/`as` check, companion or class literal. Kotlin/Native links the class symbol of such
@@ -65,6 +78,8 @@ private fun isIosAtLeast(major: Long, minor: Long = 0): Boolean =
 internal val isIos26_1: Boolean by lazy { isIosAtLeast(26, 1) }
 
 internal val isIos27: Boolean by lazy { isIosAtLeast(27) }
+
+private val isIos27_1: Boolean by lazy { isIosAtLeast(27, 1) }
 
 /**
  * iOS 27 and later (ignored below): the tab bar emphasizes [tab]; `null` leaves it to UIKit, which
@@ -125,6 +140,28 @@ internal fun UIBarButtonItem.hideSharedBackgroundIfAvailable() {
 /** Connects the toolbar's glass background across this flexible space (iOS 26+). */
 internal fun UIBarButtonItem.showSharedBackgroundIfAvailable() {
     if (isIos26) hidesSharedBackground = false
+}
+
+/**
+ * Lets UIKit show the tabs in a sidebar ([NativeTabSidebar]). `mode` is iOS 18 API. The sidebar's
+ * `preferredPlacement` arrived in iOS 27; below, [NativeTabSidebar.Preferred] is the `.tabSidebar`
+ * mode alone.
+ *
+ * The inner display of the iPhone Duo (27.3) shows a vertical tab bar at its edge. The
+ * `.tabSidebar` mode alone keeps it there (the sidebar is unavailable); with the `.sidebar`
+ * placement UIKit shows the sidebar, and while the device is half open it puts the sidebar on one
+ * half of the fold and the screens on the other.
+ */
+internal fun UITabBarController.setSidebar(sidebar: NativeTabSidebar) {
+    val mode = if (sidebar == NativeTabSidebar.None) UITabBarControllerModeAutomatic else UITabBarControllerModeTabSidebar
+    if (this.mode != mode) this.mode = mode
+    if (!isIos27) return
+    val placement = if (sidebar == NativeTabSidebar.Preferred) {
+        UITabBarControllerSidebarPlacementSidebar
+    } else {
+        UITabBarControllerSidebarPlacementAutomatic
+    }
+    if (this.sidebar.preferredPlacement != placement) this.sidebar.preferredPlacement = placement
 }
 
 /** iOS 26 and later (ignored below): when the tab bar minimizes as the content scrolls. */
@@ -226,3 +263,75 @@ internal val UITraitCollection.accessoryPlacement: NativeAccessoryPlacement?
             else -> null
         }
     }
+
+/** Whether UIKit reports the reserved regions of a view: iOS 27.1 and later. */
+internal val reservedRegionsAvailable: Boolean get() = isIos27_1
+
+/**
+ * The division and occlusion regions UIKit reserves on this view, inactive ones included, in the
+ * view's coordinates (iOS 27.1+), or `null` below. `reservedRegions(ofKind:options:)` and its
+ * classes arrived with the iOS 27.1 SDK, which the bindings predate, so the calls go through the
+ * Objective-C runtime. UIKit fills them only for apps built with that SDK or later.
+ *
+ * Measured on the iPhone Duo (27.3): the inner display has one division region, 40 points wide
+ * with 20-point margins on either side of the fold, inactive while the device is flat and active
+ * while it is half open. The outer display has none. Both report occlusion regions around the
+ * cameras, some of them inactive.
+ */
+internal fun UIView.reservedRegionsIfAvailable(): ReservedRegions? {
+    if (!isIos27_1) return null
+    return ReservedRegions(
+        divisions = reservedRegions("divisionRegionKind"),
+        occlusions = reservedRegions("occlusionRegionKind"),
+    )
+}
+
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private fun UIView.reservedRegions(kind: String): List<ReservedRegion> {
+    val kindClass = NSClassFromString("UIViewReservedRegionKind") ?: return emptyList()
+    val send = dlsym(RTLD_DEFAULT, "objc_msgSend") ?: return emptyList()
+    // +[UIViewReservedRegionKind divisionRegionKind] and the like.
+    val kindObject = send.reinterpret<CFunction<(COpaquePointer?, COpaquePointer?) -> COpaquePointer?>>()
+        .invoke(interpretCPointer<COpaque>(kindClass.objcPtr()), sel_registerName(kind))
+        ?: return emptyList()
+    val array = send.reinterpret<CFunction<(COpaquePointer?, COpaquePointer?, COpaquePointer?, ULong) -> COpaquePointer?>>()
+        .invoke(
+            interpretCPointer<COpaque>(objcPtr()),
+            sel_registerName("reservedRegionsOfKind:options:"),
+            kindObject,
+            RESERVED_REGION_INCLUDE_INACTIVE,
+        )
+    val regions = interpretObjCPointerOrNull<NSArray>(array.rawValue) ?: return emptyList()
+    return List(regions.count.toInt()) { regions.objectAtIndex(it.toULong()) }
+        .mapNotNull { (it as? NSObject)?.toReservedRegion() }
+}
+
+/** `UIViewReservedRegionQueryOptionsIncludeInactive`. */
+private const val RESERVED_REGION_INCLUDE_INACTIVE: ULong = 1u
+
+/** A `UIViewReservedRegion`, read through key-value coding (see [reservedRegionsIfAvailable]). */
+@OptIn(ExperimentalForeignApi::class)
+private fun NSObject.toReservedRegion(): ReservedRegion? {
+    val frame = (valueForKey("frame") as? NSValue)?.CGRectValue() ?: return null
+    val margins = (valueForKey("margins") as? NSValue)?.UIEdgeInsetsValue()
+    val active = when (val value = valueForKey("active")) {
+        is Boolean -> value
+        is NSNumber -> value.boolValue
+        else -> false
+    }
+    return frame.useContents {
+        margins.let { insets ->
+            ReservedRegion(
+                left = origin.x,
+                top = origin.y,
+                right = origin.x + size.width,
+                bottom = origin.y + size.height,
+                marginLeft = insets?.useContents { left } ?: 0.0,
+                marginTop = insets?.useContents { top } ?: 0.0,
+                marginRight = insets?.useContents { right } ?: 0.0,
+                marginBottom = insets?.useContents { bottom } ?: 0.0,
+                isActive = active,
+            )
+        }
+    }
+}

@@ -25,9 +25,11 @@ import androidx.navigation3.runtime.NavEntry
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.ref.WeakReference
 import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import platform.CoreGraphics.CGRect
 import platform.Foundation.NSData
 import platform.Foundation.NSLog
 import platform.Foundation.NSRunLoop
@@ -48,16 +50,11 @@ import platform.UIKit.UISearchTab
 import platform.UIKit.UITab
 import platform.UIKit.UITabPlacementPinned
 import platform.UIKit.UIView
-import platform.UIKit.UIViewAutoresizingFlexibleHeight
-import platform.UIKit.UIViewAutoresizingFlexibleWidth
+import platform.UIKit.UIViewControllerTransitionCoordinatorProtocol
 import platform.UIKit.UIViewController
 import platform.UIKit.UIUserInterfaceStyle
-import platform.UIKit.addChildViewController
-import platform.UIKit.didMoveToParentViewController
-import platform.UIKit.removeFromParentViewController
 import platform.UIKit.systemBackgroundColor
 import platform.UIKit.tabBarItem
-import platform.UIKit.willMoveToParentViewController
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -175,14 +172,16 @@ internal fun ByteArray.toNSData(): NSData =
  */
 private class RootNavigationHost(private val root: NativeNavigationRootController) : NativeNavigationHost {
     @Composable
-    override fun Stack(entries: List<NavEntry<*>>, onBack: () -> Unit) {
+    override fun Stack(entries: List<NavEntry<*>>, onBack: () -> Unit, sidebar: NativeSidebar?) {
         val declaration = rememberRootDeclaration(root)
         val currentOnBack by rememberUpdatedState(onBack)
         val titleImages = rememberTitleImages(entries)
         val tint = LocalNativeNavigationTint.current
+        val sidebarContent = rememberSidebarContent(sidebar)
         SideEffect {
             root.titleImages.update(titleImages)
             root.updateStack(declaration, entries) { currentOnBack() }
+            root.updateSidebar(sidebarContent)
             root.updateTint(tint)
         }
     }
@@ -198,6 +197,8 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         prominentTab: Int?,
         tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior,
         bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?,
+        tabSidebar: NativeTabSidebar,
+        sidebar: NativeSidebar?,
     ) {
         val declaration = rememberRootDeclaration(root)
         val currentOnTabSelected by rememberUpdatedState(onTabSelected)
@@ -210,6 +211,7 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         // composition comes and goes with its view.
         val accessoryStates = rememberSaveableStateHolder()
         val accessory = bottomAccessory?.let { BottomAccessoryContent(it, screenFrame, accessoryStates) }
+        val sidebarContent = rememberSidebarContent(sidebar)
         val states = tabs.mapIndexed { index, tab ->
             key(index) {
                 TabState(
@@ -234,10 +236,25 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
                 prominentTab = prominentTab,
                 minimizeBehavior = tabBarMinimizeBehavior,
                 bottomAccessory = accessory,
+                // One sidebar at a time: the app's replaces the tab sidebar.
+                tabSidebar = if (sidebar != null) NativeTabSidebar.None else tabSidebar,
             )
+            root.updateSidebar(sidebarContent)
             root.updateTint(navigationTint)
         }
     }
+}
+
+/**
+ * [sidebar] with what its composition needs from the host composition: the app's frame providers
+ * and a holder for its saveable state, which outlives the composition (it goes when the split's
+ * column leaves the screen).
+ */
+@Composable
+private fun rememberSidebarContent(sidebar: NativeSidebar?): SidebarContent? {
+    val screenFrame = LocalNativeScreenFrame.current
+    val states = rememberSaveableStateHolder()
+    return sidebar?.let { SidebarContent(it.state, it.content, screenFrame, states) }
 }
 
 /**
@@ -321,6 +338,9 @@ internal class NativeNavigationRootController(
 
     /** The hierarchy on screen; it belongs to [RootLayout.declaration]. */
     private var layout: RootLayout? = null
+
+    /** Where the hierarchy shows: in this root, or beside the app's sidebar. */
+    val rootContent = RootContent(this)
     private var clearScheduled = false
 
     private val defaultTint by lazy { view.tintColor }
@@ -412,7 +432,19 @@ internal class NativeNavigationRootController(
     override fun traitCollectionDidChange(previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         updateSystemTheme()
+        rootContent.update()
     }
+
+    override fun willTransitionToTraitCollection(
+        newCollection: UITraitCollection,
+        withTransitionCoordinator: UIViewControllerTransitionCoordinatorProtocol,
+    ) {
+        // Before UIKit hands the compact traits to the split, which would collapse it.
+        if (becomesCompact(newCollection)) rootContent.willBecomeCompact()
+        super.willTransitionToTraitCollection(newCollection, withTransitionCoordinator)
+    }
+
+    fun updateSidebar(sidebar: SidebarContent?) = rootContent.setSidebar(sidebar)
 
     private fun updateSystemTheme() {
         val theme = when (traitCollection.userInterfaceStyle) {
@@ -463,7 +495,10 @@ internal class NativeNavigationRootController(
         clearScheduled = true
         dispatch_async(dispatch_get_main_queue()) {
             clearScheduled = false
-            if (declared == null) show(null)
+            if (declared == null) {
+                show(null)
+                rootContent.setSidebar(null)
+            }
         }
     }
 
@@ -486,10 +521,13 @@ internal class NativeNavigationRootController(
         prominentTab: Int? = null,
         minimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
         bottomAccessory: BottomAccessoryContent? = null,
+        tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     ) {
         val current = layout as? TabsLayout
         val update = { tabsLayout: TabsLayout ->
-            tabsLayout.update(tabs, selectedTab, onTabSelected, shared, tint, prominentTab, minimizeBehavior, bottomAccessory)
+            tabsLayout.update(
+                tabs, selectedTab, onTabSelected, shared, tint, prominentTab, minimizeBehavior, bottomAccessory, tabSidebar,
+            )
         }
         if (current != null && current.declaration === declaration) {
             update(current)
@@ -503,18 +541,22 @@ internal class NativeNavigationRootController(
      * cross-dissolve: a snapshot of the previous hierarchy fades out over the new one, which is
      * live (and touchable) right away. The previous screens are removed immediately.
      */
+    @OptIn(ExperimentalForeignApi::class)
     private fun show(next: RootLayout?) {
         val previous = layout
         if (previous === next) return
         layout = next
-        val snapshot = previous?.takeIf { view.window != null }?.controller?.view
-            ?.snapshotViewAfterScreenUpdates(false)
-        previous?.let {
-            uninstall(it.controller)
-            it.dispose()
+        val previousView = previous?.takeIf { view.window != null }?.controller?.view
+        val snapshot = previousView?.snapshotViewAfterScreenUpdates(false)
+        // The snapshot goes where the hierarchy was: in this view, or the split's secondary column
+        // beside a sidebar.
+        val snapshotParent = previousView?.superview
+        val snapshotFrame = previousView?.frame
+        rootContent.setHierarchy(next?.controller)
+        previous?.dispose()
+        if (snapshot != null && snapshotParent != null && snapshotFrame != null) {
+            fadeOut(snapshot, snapshotFrame, snapshotParent)
         }
-        next?.let { install(it.controller) }
-        snapshot?.let(::fadeOut)
         // Its modals need the new hierarchy on screen to be presented.
         if (next != null && view.window != null) {
             dispatch_async(dispatch_get_main_queue()) { if (layout === next) next.reapply() }
@@ -522,10 +564,10 @@ internal class NativeNavigationRootController(
     }
 
     @OptIn(ExperimentalForeignApi::class)
-    private fun fadeOut(snapshot: UIView) {
+    private fun fadeOut(snapshot: UIView, frame: CValue<CGRect>, parent: UIView) {
         snapshot.userInteractionEnabled = false
-        snapshot.setFrame(view.bounds)
-        view.addSubview(snapshot)
+        snapshot.setFrame(frame)
+        parent.addSubview(snapshot)
         UIView.animateWithDuration(
             duration = ROOT_TRANSITION_DURATION,
             animations = { snapshot.alpha = 0.0 },
@@ -533,20 +575,6 @@ internal class NativeNavigationRootController(
         )
     }
 
-    @OptIn(ExperimentalForeignApi::class)
-    private fun install(child: UIViewController) {
-        addChildViewController(child)
-        child.view.setFrame(view.bounds)
-        child.view.autoresizingMask = UIViewAutoresizingFlexibleWidth or UIViewAutoresizingFlexibleHeight
-        view.addSubview(child.view)
-        child.didMoveToParentViewController(this)
-    }
-
-    private fun uninstall(child: UIViewController) {
-        child.willMoveToParentViewController(null)
-        child.view.removeFromSuperview()
-        child.removeFromParentViewController()
-    }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -659,6 +687,7 @@ private class TabsLayout(
         prominentTab: Int? = null,
         minimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
         accessory: BottomAccessoryContent? = null,
+        tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     ) {
         tabBarController.tabBar.tintColor = if (tint == Color.Unspecified) defaultTint else tint.toUIColor()
         this.onTabSelected = onTabSelected
@@ -709,6 +738,7 @@ private class TabsLayout(
         }
         tabBarController.setProminentTabIfAvailable(prominentTab?.let(uiTabs::getOrNull))
         tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior)
+        tabBarController.setSidebar(tabSidebar)
         if (accessory != null && tabBarController.accessory == null && isNativeBottomAccessoryAvailable) {
             tabBarController.accessory = BottomAccessory()
         }
