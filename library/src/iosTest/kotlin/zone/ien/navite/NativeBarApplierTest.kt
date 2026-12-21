@@ -8,14 +8,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import platform.Foundation.NSDate
 import platform.Foundation.NSProcessInfo
+import platform.Foundation.NSRunLoop
+import platform.Foundation.dateWithTimeIntervalSinceNow
+import platform.Foundation.runUntilDate
 import platform.UIKit.UIBarButtonItem
 import platform.UIKit.UIAction
 import platform.UIKit.UIImageRenderingMode
 import platform.UIKit.UILabel
 import platform.UIKit.navigationItem
+import platform.UIKit.toolbarItems
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.autoreleasepool
 import kotlin.experimental.ExperimentalNativeApi
@@ -30,6 +38,30 @@ import platform.UIKit.UIViewController
 
 @OptIn(ExperimentalNativeApi::class, NativeRuntimeApi::class, BetaInteropApi::class, ExperimentalForeignApi::class)
 class NativeBarApplierTest {
+    @Test
+    fun toolbarUpdatesSpacingWhenOnlyBackgroundSharingChanges() {
+        val controller = UIViewController()
+        val applier = NativeBarApplier(controller)
+        val buttons = listOf(NativeBarButton("메모 빼기"), NativeBarButton("메모 비우기"))
+        applier.apply(NativeBarContent(null, emptyList(), emptyList(), buttons))
+        val separateSpace = controller.toolbarItems.orEmpty()[1]
+
+        val sharedToolbar = NativeBarContent(null, emptyList(), emptyList(), buttons, toolbarSharesBackground = true)
+        applier.apply(sharedToolbar)
+        val sharedItems = controller.toolbarItems.orEmpty()
+        assertEquals(3, sharedItems.size)
+        val sharedSpace = sharedItems[1] as UIBarButtonItem
+        assertNotSame(separateSpace, sharedSpace)
+        if (NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion >= 26 }) {
+            assertFalse(sharedSpace.hidesSharedBackground)
+        }
+
+        applier.apply(sharedToolbar)
+        assertSame(sharedSpace, controller.toolbarItems.orEmpty()[1])
+        applier.apply(NativeBarContent(null, emptyList(), emptyList(), buttons))
+        assertNotSame(sharedSpace, controller.toolbarItems.orEmpty()[1])
+    }
+
     @Test
     fun mixedLeadingItemsReuseTextByKeyAndKeepButtonsOnTextUpdates() {
         val controller = UIViewController()
@@ -124,7 +156,12 @@ class NativeBarApplierTest {
 
     private fun assertReleased(content: NativeBarContent) {
         val reference = controller(content)
-        repeat(5) { autoreleasepool { GC.collect() } }
+        repeat(5) {
+            autoreleasepool { GC.collect() }
+            // Once a test processed the main queue, Kotlin/Native releases main-thread Objective-C
+            // objects there: let it run.
+            NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.01))
+        }
         assertNull(reference.get(), "바 아이템이 화면 컨트롤러를 유지하지 않아야 한다")
     }
 

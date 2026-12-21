@@ -54,6 +54,8 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
 
             implementation(libs.navigation3.ui)
+            // 메모 시트의 NavigationBackHandler
+            implementation(libs.androidx.navigationevent.compose)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

@@ -145,6 +145,7 @@ public class NativeBarContent internal constructor(
     public val leadingComponents: List<NativeBarComponent>,
     public val trailing: List<NativeBarButton>,
     public val toolbar: List<NativeBarButton>,
+    internal val toolbarSharesBackground: Boolean = false,
 ) {
     public val leading: List<NativeBarButton> get() = leadingComponents.filterIsInstance<NativeBarButton>()
 
@@ -165,6 +166,12 @@ public class NativeBarContent internal constructor(
  * back button stays), [toolbar] is the `UINavigationController` bottom toolbar (shown while this
  * screen is on top, hidden otherwise), and [title] overrides the `nativeScreen` title.
  *
+ * In [NativeTabs] on iOS 26 and later, UIKit floats the toolbar at the bottom of the screen, where
+ * the visible tab bar covers it, and on a screen that hides the tab bar the bottom accessory does.
+ * Hide the tab bar and the accessory on a screen with a toolbar
+ * (`nativeScreen(hidesTabBar = true, hidesBottomAccessory = true)`). iOS 18 shows the toolbar
+ * above the tab bar.
+ *
  * The items exist only once the screen's content has composed, which starts when a push is
  * already under way, and later still when the call sits inside a subcomposition (e.g. the content
  * of a `Scaffold`, which composes during the first layout). UIKit animates the bar with the title
@@ -184,9 +191,27 @@ public fun NativeBarItems(
     trailing: List<NativeBarButton> = emptyList(),
     toolbar: List<NativeBarButton> = emptyList(),
 ) {
+    NativeBarItems(title, leading, trailing, toolbar, toolbarSharesBackground = false)
+}
+
+/**
+ * [NativeBarItems]와 같은 화면 바 항목을 선언하고 하단 툴바의 배경 공유 여부를 지정합니다.
+ *
+ * @param toolbarSharesBackground true면 iOS 26 이상에서 툴바 버튼 사이의 간격을 유지하면서
+ * 일반 버튼의 Liquid Glass 배경을 하나로 연결합니다. 강조 버튼은 UIKit의 스타일을 따릅니다.
+ * 이전 iOS 버전과 다른 플랫폼에서는 이 옵션을 무시합니다.
+ */
+@Composable
+public fun NativeBarItems(
+    title: String? = null,
+    leading: List<NativeBarComponent> = emptyList(),
+    trailing: List<NativeBarButton> = emptyList(),
+    toolbar: List<NativeBarButton> = emptyList(),
+    toolbarSharesBackground: Boolean,
+) {
     val state = LocalNativeBarState.current ?: return
     val owner = remember { Any() }
-    val content = NativeBarContent(title, leading, trailing, toolbar)
+    val content = NativeBarContent(title, leading, trailing, toolbar, toolbarSharesBackground)
     SideEffect { state.register(owner, content) }
     DisposableEffect(state, owner) {
         onDispose { state.unregister(owner) }
@@ -351,9 +376,11 @@ internal val LocalNativeBarState = staticCompositionLocalOf<NativeBarState?> { n
 internal data class BarShape(
     val leading: List<ComponentShape>,
     val trailing: List<ButtonShape>,
-    val toolbar: List<ButtonShape>,
+    val toolbar: ToolbarShape,
 ) {
     sealed interface ComponentShape
+
+    data class ToolbarShape(val buttons: List<ButtonShape>, val sharesBackground: Boolean)
 
     data class TextShape(val key: String) : ComponentShape
 
@@ -378,7 +405,7 @@ internal data class BarShape(
     )
 
     companion object {
-        val Empty = BarShape(emptyList(), emptyList(), emptyList())
+        val Empty = BarShape(emptyList(), emptyList(), ToolbarShape(emptyList(), sharesBackground = false))
     }
 }
 
@@ -401,5 +428,9 @@ internal fun NativeBarContent?.shape(): BarShape {
             is NativeBarText -> BarShape.TextShape(item.key)
         }
     }
-    return BarShape(leadingShapes, trailing.map { it.shape() }, toolbar.map { it.shape() })
+    return BarShape(
+        leadingShapes,
+        trailing.map { it.shape() },
+        BarShape.ToolbarShape(toolbar.map { it.shape() }, toolbarSharesBackground && toolbar.size > 1),
+    )
 }

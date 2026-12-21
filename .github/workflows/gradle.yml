@@ -68,9 +68,10 @@ jobs:
           ]
           if not candidates:
               raise SystemExit("사용 가능한 iPhone 시뮬레이터가 없습니다.")
-          _, device = max(candidates, key=lambda item: item[0])
+          runtime, device = max(candidates, key=lambda item: item[0])
           udid = device["udid"]
-          print(f"테스트 기기: {device['name']} ({udid})", flush=True)
+          version = ".".join(map(str, runtime))
+          print(f"테스트 기기: {device['name']} (iOS {version}, {udid})", flush=True)
           if device["state"] != "Booted":
               subprocess.run(["xcrun", "simctl", "boot", udid], check=True)
           subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], check=True)

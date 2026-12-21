@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.InternalComposeUiApi
@@ -21,14 +22,23 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.unit.Density
 import androidx.navigation3.runtime.NavEntry
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.ref.WeakReference
 import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import platform.CoreGraphics.CGRect
 import platform.Foundation.NSData
 import platform.Foundation.NSLog
+import platform.Foundation.NSRunLoop
+import platform.Foundation.NSRunLoopCommonModes
+import platform.Foundation.NSTimer
 import platform.Foundation.create
+import platform.QuartzCore.CACurrentMediaTime
 import platform.posix.memcpy
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIColor
 import platform.UIKit.UIImage
 import platform.UIKit.UITraitCollection
@@ -36,18 +46,15 @@ import platform.UIKit.UIScreen
 import platform.UIKit.UINavigationController
 import platform.UIKit.UITabBarController
 import platform.UIKit.UITabBarControllerDelegateProtocol
-import platform.UIKit.UITabBarItem
+import platform.UIKit.UISearchTab
+import platform.UIKit.UITab
+import platform.UIKit.UITabPlacementPinned
 import platform.UIKit.UIView
-import platform.UIKit.UIViewAutoresizingFlexibleHeight
-import platform.UIKit.UIViewAutoresizingFlexibleWidth
+import platform.UIKit.UIViewControllerTransitionCoordinatorProtocol
 import platform.UIKit.UIViewController
 import platform.UIKit.UIUserInterfaceStyle
-import platform.UIKit.addChildViewController
-import platform.UIKit.didMoveToParentViewController
-import platform.UIKit.removeFromParentViewController
 import platform.UIKit.systemBackgroundColor
 import platform.UIKit.tabBarItem
-import platform.UIKit.willMoveToParentViewController
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -165,14 +172,16 @@ internal fun ByteArray.toNSData(): NSData =
  */
 private class RootNavigationHost(private val root: NativeNavigationRootController) : NativeNavigationHost {
     @Composable
-    override fun Stack(entries: List<NavEntry<*>>, onBack: () -> Unit) {
+    override fun Stack(entries: List<NavEntry<*>>, onBack: () -> Unit, sidebar: NativeSidebar?) {
         val declaration = rememberRootDeclaration(root)
         val currentOnBack by rememberUpdatedState(onBack)
         val titleImages = rememberTitleImages(entries)
         val tint = LocalNativeNavigationTint.current
+        val sidebarContent = rememberSidebarContent(sidebar)
         SideEffect {
             root.titleImages.update(titleImages)
             root.updateStack(declaration, entries) { currentOnBack() }
+            root.updateSidebar(sidebarContent)
             root.updateTint(tint)
         }
     }
@@ -185,6 +194,11 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         onTabSelected: (Int) -> Unit,
         sharedEntries: List<NavEntry<*>>,
         onSharedBack: () -> Unit,
+        prominentTab: Int?,
+        tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior,
+        bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?,
+        tabSidebar: NativeTabSidebar,
+        sidebar: NativeSidebar?,
     ) {
         val declaration = rememberRootDeclaration(root)
         val currentOnTabSelected by rememberUpdatedState(onTabSelected)
@@ -192,11 +206,21 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         val titleImages = rememberTitleImages(entriesPerTab.flatten() + sharedEntries)
         val tint = LocalNativeTabBarTint.current
         val navigationTint = LocalNativeNavigationTint.current
+        val screenFrame = LocalNativeScreenFrame.current
+        // In the host composition, which saves and restores its state: the accessory's own
+        // composition comes and goes with its view.
+        val accessoryStates = rememberSaveableStateHolder()
+        val accessory = bottomAccessory?.let { BottomAccessoryContent(it, screenFrame, accessoryStates) }
+        val sidebarContent = rememberSidebarContent(sidebar)
         val states = tabs.mapIndexed { index, tab ->
             key(index) {
                 TabState(
                     tab.title, tab.systemImage, entriesPerTab[index], tab.onBack,
-                    rememberNativeTabImage(tab.image), rememberNativeTabImage(tab.selectedImage), tab.badgeCount,
+                    rememberNativeTabImage(tab.image, tab.preservesImageColors),
+                    rememberNativeTabImage(tab.selectedImage, tab.preservesImageColors),
+                    tab.badgeCount,
+                    tab.role, tab.automaticallyActivatesSearch,
+                    rememberNativeTabAnimation(tab.selectionAnimation, tab.preservesImageColors),
                 )
             }
         }
@@ -209,10 +233,28 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
                 onTabSelected = { currentOnTabSelected(it) },
                 shared = SharedState(sharedEntries) { currentOnSharedBack() },
                 tint = tint,
+                prominentTab = prominentTab,
+                minimizeBehavior = tabBarMinimizeBehavior,
+                bottomAccessory = accessory,
+                // One sidebar at a time: the app's replaces the tab sidebar.
+                tabSidebar = if (sidebar != null) NativeTabSidebar.None else tabSidebar,
             )
+            root.updateSidebar(sidebarContent)
             root.updateTint(navigationTint)
         }
     }
+}
+
+/**
+ * [sidebar] with what its composition needs from the host composition: the app's frame providers
+ * and a holder for its saveable state, which outlives the composition (it goes when the split's
+ * column leaves the screen).
+ */
+@Composable
+private fun rememberSidebarContent(sidebar: NativeSidebar?): SidebarContent? {
+    val screenFrame = LocalNativeScreenFrame.current
+    val states = rememberSaveableStateHolder()
+    return sidebar?.let { SidebarContent(it.state, it.content, screenFrame, states) }
 }
 
 /**
@@ -240,6 +282,14 @@ internal class TabState(
     val image: UIImage? = null,
     val selectedImage: UIImage? = null,
     val badgeCount: Int? = null,
+    val role: NativeTabRole = NativeTabRole.Default,
+    val automaticallyActivatesSearch: Boolean = false,
+    val selectionAnimation: TabIconAnimation? = null,
+)
+
+internal data class TabIconAnimation(
+    val frames: List<UIImage>,
+    val frameDuration: Double,
 )
 
 private data class TabAppearance(
@@ -247,6 +297,7 @@ private data class TabAppearance(
     val systemImage: String,
     val image: UIImage?,
     val selectedImage: UIImage?,
+    val selectionAnimation: TabIconAnimation?,
 )
 
 /** [NativeTabs]' shared screens: pushed on the selected tab, above its own screens. */
@@ -260,6 +311,8 @@ internal class NativeNavigationRootController(
     content: @Composable () -> Unit,
     restoredState: Map<String, Any?>?,
     private val stateVersion: Int,
+    /** How the layouts present modals (a fake in tests). */
+    private val modalPresenter: ModalPresenter = UIKitModalPresenter,
 ) : UIViewController(nibName = null, bundle = null) {
 
     private val leases = ContentLeases()
@@ -285,25 +338,41 @@ internal class NativeNavigationRootController(
 
     /** The hierarchy on screen; it belongs to [RootLayout.declaration]. */
     private var layout: RootLayout? = null
+
+    /** Where the hierarchy shows: in this root, or beside the app's sidebar. */
+    val rootContent = RootContent(this)
     private var clearScheduled = false
 
     private val defaultTint by lazy { view.tintColor }
+
+    /** The navigation tint last applied; modals presented later take it too. */
+    private var navigationTint: UIColor? = null
 
     /** 호스트 루트의 강조색을 바꾸면 현재 화면과 이후 화면의 UIKit 컨트롤이 함께 상속한다. */
     fun updateTint(color: Color) {
         val platformDefault = defaultTint
         val tint = if (color == Color.Unspecified) platformDefault else color.toUIColor()
+        navigationTint = tint
         if (view.tintColor != tint) view.tintColor = tint
-        val navigationControllers = when (val current = layout?.controller) {
-            is UINavigationController -> listOf(current)
-            is UITabBarController -> current.viewControllers.orEmpty().filterIsInstance<UINavigationController>()
-            else -> emptyList()
+        layout?.navigationControllers.orEmpty().forEach(::tintNavigation)
+    }
+
+    /** Called for every modal navigation controller when it is created. */
+    val tintModal: (ModalNavigationController) -> Unit = { tintNavigation(it) }
+
+    private fun tintNavigation(navigation: UINavigationController) {
+        val tint = navigationTint ?: return
+        // A presented controller does not inherit this root's tint: it carries its own.
+        if (navigation is ModalNavigationController) {
+            navigation.navigationTint = tint
+            return
         }
-        navigationControllers.forEach { navigation ->
-            if (navigation.view.tintColor != tint) navigation.view.tintColor = tint
-            if (navigation.navigationBar.tintColor != tint) navigation.navigationBar.tintColor = tint
-            if (navigation.toolbar.tintColor != tint) navigation.toolbar.tintColor = tint
-        }
+        // Only a loaded view: loading an unselected tab's view before it is on screen makes
+        // iOS 18 lay its navigation bar out inline, so its large title starts collapsed. The
+        // view inherits this root's tint once the tab shows it. The bars load no view.
+        navigation.viewIfLoaded?.let { if (it.tintColor != tint) it.tintColor = tint }
+        if (navigation.navigationBar.tintColor != tint) navigation.navigationBar.tintColor = tint
+        if (navigation.toolbar.tintColor != tint) navigation.toolbar.tintColor = tint
     }
 
     fun saveState(): NSData? {
@@ -332,10 +401,50 @@ internal class NativeNavigationRootController(
         updateSystemTheme()
     }
 
+    override fun viewDidAppear(animated: Boolean) {
+        super.viewDidAppear(animated)
+        // Modals in the back stacks (e.g. restored ones) are presented once on screen.
+        layout?.reapply()
+    }
+
+    /**
+     * Presents over the topmost presented controller: the host composition presents from this
+     * root (`LocalUIViewController`, e.g. an alert), which cannot present while a modal is shown.
+     */
+    override fun presentViewController(
+        viewControllerToPresent: UIViewController,
+        animated: Boolean,
+        completion: (() -> Unit)?,
+    ) {
+        var top: UIViewController? = null
+        var next = presentedViewController
+        while (next != null && !next.isBeingDismissed()) {
+            top = next
+            next = next.presentedViewController
+        }
+        if (top == null) {
+            super.presentViewController(viewControllerToPresent, animated, completion)
+        } else {
+            top.presentViewController(viewControllerToPresent, animated, completion)
+        }
+    }
+
     override fun traitCollectionDidChange(previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         updateSystemTheme()
+        rootContent.update()
     }
+
+    override fun willTransitionToTraitCollection(
+        newCollection: UITraitCollection,
+        withTransitionCoordinator: UIViewControllerTransitionCoordinatorProtocol,
+    ) {
+        // Before UIKit hands the compact traits to the split, which would collapse it.
+        if (becomesCompact(newCollection)) rootContent.willBecomeCompact()
+        super.willTransitionToTraitCollection(newCollection, withTransitionCoordinator)
+    }
+
+    fun updateSidebar(sidebar: SidebarContent?) = rootContent.setSidebar(sidebar)
 
     private fun updateSystemTheme() {
         val theme = when (traitCollection.userInterfaceStyle) {
@@ -386,7 +495,10 @@ internal class NativeNavigationRootController(
         clearScheduled = true
         dispatch_async(dispatch_get_main_queue()) {
             clearScheduled = false
-            if (declared == null) show(null)
+            if (declared == null) {
+                show(null)
+                rootContent.setSidebar(null)
+            }
         }
     }
 
@@ -395,7 +507,7 @@ internal class NativeNavigationRootController(
         if (current != null && current.declaration === declaration) {
             current.update(entries, onBack)
         } else {
-            show(StackLayout(declaration, leases, titleImages, systemTheme).also { it.update(entries, onBack) })
+            show(StackLayout(declaration, leases, titleImages, systemTheme, tintModal, modalPresenter).also { it.update(entries, onBack) })
         }
     }
 
@@ -406,12 +518,21 @@ internal class NativeNavigationRootController(
         onTabSelected: (Int) -> Unit,
         shared: SharedState,
         tint: Color = Color.Unspecified,
+        prominentTab: Int? = null,
+        minimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
+        bottomAccessory: BottomAccessoryContent? = null,
+        tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     ) {
         val current = layout as? TabsLayout
+        val update = { tabsLayout: TabsLayout ->
+            tabsLayout.update(
+                tabs, selectedTab, onTabSelected, shared, tint, prominentTab, minimizeBehavior, bottomAccessory, tabSidebar,
+            )
+        }
         if (current != null && current.declaration === declaration) {
-            current.update(tabs, selectedTab, onTabSelected, shared, tint)
+            update(current)
         } else {
-            show(TabsLayout(declaration, leases, titleImages, systemTheme).also { it.update(tabs, selectedTab, onTabSelected, shared, tint) })
+            show(TabsLayout(declaration, leases, titleImages, systemTheme, tintModal, modalPresenter).also(update))
         }
     }
 
@@ -420,25 +541,33 @@ internal class NativeNavigationRootController(
      * cross-dissolve: a snapshot of the previous hierarchy fades out over the new one, which is
      * live (and touchable) right away. The previous screens are removed immediately.
      */
+    @OptIn(ExperimentalForeignApi::class)
     private fun show(next: RootLayout?) {
         val previous = layout
         if (previous === next) return
         layout = next
-        val snapshot = previous?.takeIf { view.window != null }?.controller?.view
-            ?.snapshotViewAfterScreenUpdates(false)
-        previous?.let {
-            uninstall(it.controller)
-            it.dispose()
+        val previousView = previous?.takeIf { view.window != null }?.controller?.view
+        val snapshot = previousView?.snapshotViewAfterScreenUpdates(false)
+        // The snapshot goes where the hierarchy was: in this view, or the split's secondary column
+        // beside a sidebar.
+        val snapshotParent = previousView?.superview
+        val snapshotFrame = previousView?.frame
+        rootContent.setHierarchy(next?.controller)
+        previous?.dispose()
+        if (snapshot != null && snapshotParent != null && snapshotFrame != null) {
+            fadeOut(snapshot, snapshotFrame, snapshotParent)
         }
-        next?.let { install(it.controller) }
-        snapshot?.let(::fadeOut)
+        // Its modals need the new hierarchy on screen to be presented.
+        if (next != null && view.window != null) {
+            dispatch_async(dispatch_get_main_queue()) { if (layout === next) next.reapply() }
+        }
     }
 
     @OptIn(ExperimentalForeignApi::class)
-    private fun fadeOut(snapshot: UIView) {
+    private fun fadeOut(snapshot: UIView, frame: CValue<CGRect>, parent: UIView) {
         snapshot.userInteractionEnabled = false
-        snapshot.setFrame(view.bounds)
-        view.addSubview(snapshot)
+        snapshot.setFrame(frame)
+        parent.addSubview(snapshot)
         UIView.animateWithDuration(
             duration = ROOT_TRANSITION_DURATION,
             animations = { snapshot.alpha = 0.0 },
@@ -446,20 +575,6 @@ internal class NativeNavigationRootController(
         )
     }
 
-    @OptIn(ExperimentalForeignApi::class)
-    private fun install(child: UIViewController) {
-        addChildViewController(child)
-        child.view.setFrame(view.bounds)
-        child.view.autoresizingMask = UIViewAutoresizingFlexibleWidth or UIViewAutoresizingFlexibleHeight
-        view.addSubview(child.view)
-        child.didMoveToParentViewController(this)
-    }
-
-    private fun uninstall(child: UIViewController) {
-        child.willMoveToParentViewController(null)
-        child.view.removeFromSuperview()
-        child.removeFromParentViewController()
-    }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -473,8 +588,14 @@ private sealed interface RootLayout {
     val declaration: Any
     val controller: UIViewController
 
+    /** The stacks of this hierarchy (one per tab). */
+    val navigationControllers: List<UINavigationController>
+
     /** Off screen for good: removes every screen, so its entry content leaves composition. */
     fun dispose()
+
+    /** Applies the back stacks again, e.g. to present modals once on screen. */
+    fun reapply()
 }
 
 private class StackLayout(
@@ -482,13 +603,18 @@ private class StackLayout(
     leases: ContentLeases,
     titleImages: TitleImages,
     systemTheme: State<SystemTheme>,
+    onModalCreated: (ModalNavigationController) -> Unit,
+    presenter: ModalPresenter,
 ) : RootLayout {
-    private val stack = StackCoordinator(UINavigationController(), leases, titleImages, systemTheme = systemTheme)
-    override val controller: UIViewController get() = stack.navigationController
+    private val stack = ModalCoordinator(UINavigationController(), leases, titleImages, systemTheme, onModalCreated, presenter = presenter)
+    override val controller: UIViewController get() = stack.base.navigationController
+    override val navigationControllers: List<UINavigationController> get() = stack.navigationControllers
 
     fun update(entries: List<NavEntry<*>>, onBack: () -> Unit) = stack.update(entries, onBack)
 
     override fun dispose() = stack.dispose()
+
+    override fun reapply() = stack.reapply()
 }
 
 private class TabsLayout(
@@ -496,21 +622,53 @@ private class TabsLayout(
     private val leases: ContentLeases,
     private val titleImages: TitleImages,
     private val systemTheme: State<SystemTheme>,
+    private val onModalCreated: (ModalNavigationController) -> Unit,
+    private val presenter: ModalPresenter,
 ) : RootLayout {
-    private val tabBarController = UITabBarController()
+    private val tabBarController = NativeTabBarController()
     private val defaultTint = tabBarController.tabBar.tintColor
     override val controller: UIViewController get() = tabBarController
+    override val navigationControllers: List<UINavigationController> get() = stacks.flatMap { it.navigationControllers }
 
-    private var stacks: List<StackCoordinator> = emptyList()
-    private var items: List<TabAppearance> = emptyList()
+    /** One per tab: the tab's stack and the modals its back stack presents. */
+    private var stacks: List<ModalCoordinator> = emptyList()
+
+    /** One `UITab` per stack (`UISearchTab` for [NativeTabRole.Search]), in the app's order. */
+    private var uiTabs: List<UITab> = emptyList()
+    private var roles: List<NativeTabRole> = emptyList()
+    private var items: List<TabAppearance?> = emptyList()
     private var onTabSelected: (Int) -> Unit = {}
 
+    /** The app's selected tab, as of the last [update]. */
+    private var appSelectedTab = -1
+    private var tabIconTimer: NSTimer? = null
+    private var animatedTabIndex: Int? = null
+
+    private var updated = false
+
     private val delegate = object : NSObject(), UITabBarControllerDelegateProtocol {
+        override fun tabBarController(tabBarController: UITabBarController, shouldSelectTab: UITab): Boolean {
+            val index = uiTabs.indexOf(shouldSelectTab)
+            if (index != appSelectedTab && !UIAccessibilityIsReduceMotionEnabled()) {
+                items.getOrNull(index)?.selectionAnimation?.let { animation ->
+                    shouldSelectTab.setSelectedImage(animation.frames.first(), stacks[index].base.navigationController)
+                }
+            }
+            return true
+        }
+
         override fun tabBarController(
             tabBarController: UITabBarController,
-            didSelectViewController: UIViewController,
+            didSelectTab: UITab,
+            previousTab: UITab?,
         ) {
-            onTabSelected(tabBarController.selectedIndex.toInt())
+            val index = uiTabs.indexOfFirst { it == didSelectTab }
+            // UIKit also reports the tab it shows at launch and, on iOS 18, the tab the app
+            // selects: the app already has that one.
+            if (index < 0 || index == appSelectedTab) return
+            stopTabIconAnimation()
+            startTabIconAnimation(index)
+            onTabSelected(index)
             Snapshot.sendApplyNotifications()
         }
     }
@@ -520,58 +678,167 @@ private class TabsLayout(
         tabBarController.delegate = delegate
     }
 
-    fun update(tabs: List<TabState>, selectedTab: Int, onTabSelected: (Int) -> Unit, shared: SharedState, tint: Color) {
+    fun update(
+        tabs: List<TabState>,
+        selectedTab: Int,
+        onTabSelected: (Int) -> Unit,
+        shared: SharedState,
+        tint: Color,
+        prominentTab: Int? = null,
+        minimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
+        accessory: BottomAccessoryContent? = null,
+        tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
+    ) {
         tabBarController.tabBar.tintColor = if (tint == Color.Unspecified) defaultTint else tint.toUIColor()
         this.onTabSelected = onTabSelected
-        if (stacks.size != tabs.size) {
-            stacks.forEach { it.dispose() }
-            stacks = tabs.map { StackCoordinator(UINavigationController(), leases, titleImages, systemTheme = systemTheme) }
-            tabBarController.setViewControllers(stacks.map { it.navigationController }, animated = false)
-            items = emptyList()
-        }
-        val newItems = tabs.map { TabAppearance(it.title, it.systemImage, it.image, it.selectedImage) }
-        if (newItems != items) {
+        val selectionChanged = appSelectedTab != selectedTab
+        val newRoles = tabs.map { it.role }
+        val rebuilt = roles != newRoles
+        if (rebuilt || (selectionChanged && animatedTabIndex != selectedTab)) stopTabIconAnimation()
+        appSelectedTab = selectedTab
+        if (rebuilt) {
+            val retained = newRoles.indices.map { roles.getOrNull(it) == newRoles[it] }
             stacks.forEachIndexed { index, stack ->
-                val appearance = newItems[index]
-                if (appearance == items.getOrNull(index)) return@forEachIndexed
-                val navigation = stack.navigationController
-                val badge = navigation.tabBarItem.badgeValue
-                navigation.tabBarItem = UITabBarItem(
-                    title = appearance.title,
-                    image = appearance.image ?: UIImage.systemImageNamed(appearance.systemImage),
-                    selectedImage = appearance.selectedImage,
-                ).apply { badgeValue = badge }
+                if (retained.getOrNull(index) != true) stack.dispose()
             }
-            items = newItems
+            stacks = newRoles.indices.map { index ->
+                if (retained[index]) stacks[index]
+                else ModalCoordinator(UINavigationController(), leases, titleImages, systemTheme, onModalCreated, presenter = presenter)
+            }
+            uiTabs = stacks.mapIndexed { index, stack ->
+                if (retained[index]) uiTabs[index] else createTab(index, newRoles[index], stack.base.navigationController)
+            }
+            items = newRoles.indices.map { index -> if (retained[index]) items[index] else null }
+            roles = newRoles
+            tabBarController.setTabs(uiTabs, animated = false)
         }
+        tabs.forEachIndexed { index, tab ->
+            val uiTab = uiTabs[index]
+            if (uiTab is UISearchTab) {
+                // The system's localized title and icon.
+                uiTab.setAutomaticallyActivatesSearchIfAvailable(tab.automaticallyActivatesSearch)
+            } else {
+                val appearance = TabAppearance(tab.title, tab.systemImage, tab.image, tab.selectedImage, tab.selectionAnimation)
+                val previous = items[index]
+                if (appearance != previous) {
+                    val imageChanged = appearance.image != previous?.image ||
+                        appearance.systemImage != previous?.systemImage
+                    val selectedImageChanged = appearance.selectedImage != previous?.selectedImage
+                    val animationChanged = appearance.selectionAnimation != previous?.selectionAnimation
+                    if (index == animatedTabIndex && (imageChanged || selectedImageChanged || animationChanged)) {
+                        stopTabIconAnimation()
+                    }
+                    if (appearance.title != previous?.title) uiTab.title = appearance.title
+                    if (imageChanged) uiTab.image = appearance.image ?: UIImage.systemImageNamed(appearance.systemImage)
+                    // Without one, UIKit derives the selected image (e.g. the .fill variant of an SF Symbol).
+                    if (selectedImageChanged) {
+                        uiTab.setSelectedImage(appearance.selectedImage, stacks[index].base.navigationController)
+                    }
+                    items = items.toMutableList().also { it[index] = appearance }
+                }
+            }
+            tab.badgeCount?.let { count ->
+                val badge = count.takeIf { it > 0 }?.toString()
+                if (uiTab.badgeValue != badge) uiTab.badgeValue = badge
+            }
+        }
+        tabBarController.setProminentTabIfAvailable(prominentTab?.let(uiTabs::getOrNull))
+        tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior)
+        tabBarController.setSidebar(tabSidebar)
+        if (accessory != null && tabBarController.accessory == null && isNativeBottomAccessoryAvailable) {
+            tabBarController.accessory = BottomAccessory()
+        }
+        // The first accessory is in place when the tabs appear; later changes animate.
+        tabBarController.accessory?.update(tabBarController, accessory, animated = updated)
+        updated = true
         // The shared screens sit on the selected tab. Only a tab that stays on screen animates:
         // when the app selects another tab while shared screens are shown, they leave the
-        // previous tab and appear on the new one without a push or pop animation.
-        val showing = tabBarController.selectedIndex.toInt()
+        // previous tab and appear on the new one without a push or pop animation. Likewise only
+        // the selected tab presents its modals: the previous tab's leave without animation, and
+        // the new tab's are presented once it is on screen.
+        val showing = uiTabs.indexOfFirst { it == tabBarController.selectedTab }
         val selected = if (selectedTab in tabs.indices) selectedTab else showing
         tabs.forEachIndexed { index, tab ->
-            val stack = stacks[index]
-            tab.badgeCount?.let { count ->
-                val item = stack.navigationController.tabBarItem
-                val badge = count.takeIf { it > 0 }?.toString()
-                if (item.badgeValue != badge) item.badgeValue = badge
-            }
-            stack.update(
+            stacks[index].update(
                 entries = tab.entries,
                 onBack = tab.onBack,
                 shared = if (index == selected) shared.entries else emptyList(),
                 onSharedBack = shared.onBack,
                 animated = index == selected && index == showing,
+                visible = index == selected,
             )
         }
         if (selectedTab in tabs.indices && showing != selectedTab) {
-            tabBarController.selectedIndex = selectedTab.toULong()
+            if (selectionChanged && !rebuilt) startTabIconAnimation(selectedTab)
+            tabBarController.selectedTab = uiTabs[selectedTab]
+            val stack = stacks[selectedTab]
+            dispatch_async(dispatch_get_main_queue()) { stack.reapply() }
         }
     }
 
+    @OptIn(ExperimentalNativeApi::class)
+    private fun startTabIconAnimation(index: Int) {
+        val animation = items.getOrNull(index)?.selectionAnimation ?: return
+        val tab = uiTabs[index]
+        val navigation = stacks[index].base.navigationController
+        if (UIAccessibilityIsReduceMotionEnabled()) {
+            tab.setSelectedImage(items[index]?.selectedImage, navigation)
+            return
+        }
+        val startedAt = CACurrentMediaTime()
+        var frameIndex = 0
+        tab.setSelectedImage(animation.frames.first(), navigation)
+
+        val layout = WeakReference(this)
+        val timer = NSTimer.timerWithTimeInterval(animation.frameDuration, repeats = true) { timer ->
+            val owner = layout.get()
+            val nextFrame = ((CACurrentMediaTime() - startedAt) / animation.frameDuration).toInt()
+            when {
+                owner == null -> timer?.invalidate()
+                nextFrame >= animation.frames.size || UIAccessibilityIsReduceMotionEnabled() -> owner.stopTabIconAnimation()
+                frameIndex != nextFrame -> {
+                    frameIndex = nextFrame
+                    tab.setSelectedImage(animation.frames[frameIndex], navigation)
+                }
+            }
+        }
+        animatedTabIndex = index
+        tabIconTimer = timer
+        NSRunLoop.mainRunLoop.addTimer(timer, forMode = NSRunLoopCommonModes)
+    }
+
+    private fun stopTabIconAnimation() {
+        val index = animatedTabIndex ?: return
+        animatedTabIndex = null
+        tabIconTimer?.invalidate()
+        tabIconTimer = null
+        uiTabs[index].setSelectedImage(items[index]?.selectedImage, stacks[index].base.navigationController)
+    }
+
     override fun dispose() {
+        stopTabIconAnimation()
         tabBarController.delegate = null
+        tabBarController.accessory?.remove(tabBarController)
         stacks.forEach { it.dispose() }
         stacks = emptyList()
     }
+
+    override fun reapply() = stacks.forEach { it.reapply() }
+}
+
+/**
+ * The tab of one stack. The provider only captures the navigation controller (`UIViewController.tab`
+ * is weak), so the tab does not keep this layout alive.
+ */
+private fun createTab(index: Int, role: NativeTabRole, navigation: UINavigationController): UITab = when (role) {
+    // Kept in the tab bar (pinned) rather than in a group or the sidebar.
+    NativeTabRole.Search -> UISearchTab(viewControllerProvider = { navigation }).apply {
+        preferredPlacement = UITabPlacementPinned
+    }
+    NativeTabRole.Default -> UITab(
+        title = "",
+        image = null,
+        identifier = "zone.ien.navite.tab.$index",
+        viewControllerProvider = { navigation },
+    )
 }

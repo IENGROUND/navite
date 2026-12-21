@@ -22,6 +22,7 @@ import platform.CoreGraphics.CGSizeMake
 import platform.UIKit.UIAction
 import platform.UIKit.UIColor
 import platform.UIKit.UIControlEventValueChanged
+import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UIRefreshControl
 import platform.UIKit.UIGestureRecognizer
 import platform.UIKit.UIPanGestureRecognizer
@@ -97,6 +98,12 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
     /** The Compose view, kept on the viewport. */
     var pinnedView: UIView? = null
 
+    /**
+     * A view over the Compose view, kept on the viewport with it ([NativeBottomBar]). Set with the
+     * Compose view's frame, so an offset UIKit animates (the keyboard's inset) moves both alike.
+     */
+    var pinnedOverlay: UIView? = null
+
     override var overscrollOffset by mutableDoubleStateOf(0.0)
         private set
 
@@ -119,6 +126,23 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
 
     /** Set while we change the offset/size ourselves, so the change is not fed back to Compose. */
     private var adjusting = false
+
+    /** Runs [change] with [adjusting] set, restoring the previous value (calls nest). */
+    private inline fun whileAdjusting(change: () -> Unit) {
+        val previous = adjusting
+        adjusting = true
+        try {
+            change()
+        } finally {
+            adjusting = previous
+        }
+    }
+
+    /** Set while [layoutTopBarAtTop] holds the content size: inset changes do not resize it. */
+    private var holdingContentSize = false
+
+    /** A reversed list's distance from the bottom, kept while [setBottomContentInset] changes the inset. */
+    private var heldDistanceFromBottom: Double? = null
 
     /** A UIKit-driven animation (status bar scroll-to-top) is running. */
     private var nativeAnimating = false
@@ -243,6 +267,30 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         }
     }
 
+    /**
+     * Sets the scroll view's own bottom content inset (the keyboard's part, [KeyboardInset]).
+     *
+     * When the inset shrinks, UIKit moves an offset that is now past the end back into range from
+     * inside the setter, before it reports the new adjusted inset. A list follows that move as
+     * UIKit's content does. A reversed list keeps its distance from the bottom instead (its newest
+     * item stays above the bar or keyboard below it), so the move is not sent to Compose and the
+     * offset is set again from the distance held before the change.
+     */
+    fun setBottomContentInset(bottom: Double) {
+        if (scrollView.contentInset.useContents { this.bottom } == bottom) return
+        val reversed = attachment?.reverseLayout == true
+        heldDistanceFromBottom = reverseMaxOffsetY?.takeIf { reversed }?.let { it - nativeOffsetY }
+        try {
+            val change = {
+                scrollView.contentInset = UIEdgeInsetsMake(0.0, 0.0, bottom, 0.0)
+                updateInsets()
+            }
+            if (reversed) whileAdjusting(change) else change()
+        } finally {
+            heldDistanceFromBottom = null
+        }
+    }
+
     /** Called on layout and when UIKit changes the adjusted content inset. */
     fun updateInsets() {
         scrollView.adjustedContentInset.useContents {
@@ -252,6 +300,33 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
             insetRight = right
         }
         updateContentSize()
+        pinToViewport()
+    }
+
+    /** Nothing is scrolled under the top bar. */
+    val isAtTop: Boolean
+        get() = nativeOffsetY <= -scrollView.adjustedContentInset.useContents { top } + OFFSET_TOLERANCE
+
+    /**
+     * Lays the top bar out ([layout]) as for content that does not scroll, then restores the content
+     * size at the new top. UIKit then shows a search bar just added below the title, instead of
+     * leaving it scrolled away as it does for scrollable content (iOS 18). Call it while [isAtTop];
+     * Compose does not follow these offset changes.
+     */
+    fun layoutTopBarAtTop(layout: () -> Unit) {
+        val size = scrollView.contentSize
+        holdingContentSize = true
+        whileAdjusting {
+            try {
+                scrollView.setContentSize(CGSizeMake(size.useContents { width }, 0.0))
+                layout()
+                scrollView.setContentSize(size)
+            } finally {
+                holdingContentSize = false
+            }
+        }
+        updateInsets()
+        setNativeOffset(-insetTop)
         pinToViewport()
     }
 
@@ -267,15 +342,11 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
 
     private fun setNativeOffset(y: Double) {
         if (abs(y - nativeOffsetY) <= OFFSET_TOLERANCE) return
-        adjusting = true
-        try {
-            scrollView.setContentOffset(CGPointMake(0.0, y), animated = false)
-        } finally {
-            adjusting = false
-        }
+        whileAdjusting { scrollView.setContentOffset(CGPointMake(0.0, y), animated = false) }
     }
 
     private fun updateContentSize(logicalOffset: Double? = null) {
+        if (holdingContentSize) return
         val viewport = viewportHeight
         if (viewport <= 0.0) return
         val reverseLayout = attachment?.reverseLayout == true
@@ -287,16 +358,11 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         }
         // Preserve the distance from the bottom when a reversed list discovers its full height.
         val oldMaxY = reverseMaxOffsetY
-        val distanceFromBottom = logicalOffset ?: oldMaxY?.let { it - nativeOffsetY } ?: 0.0
+        val distanceFromBottom = logicalOffset ?: heldDistanceFromBottom ?: oldMaxY?.let { it - nativeOffsetY } ?: 0.0
         val sizeChanged = abs(height - contentHeight) > OFFSET_TOLERANCE
         if (sizeChanged) {
             val width = scrollView.bounds.useContents { size.width }
-            adjusting = true
-            try {
-                scrollView.setContentSize(CGSizeMake(width, height))
-            } finally {
-                adjusting = false
-            }
+            whileAdjusting { scrollView.setContentSize(CGSizeMake(width, height)) }
         }
         if (reverseLayout) {
             val maxY = ScrollSync.maxOffsetY(contentHeight, viewport, insetTop, insetBottom)
@@ -312,7 +378,9 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         val maxOffsetY = ScrollSync.maxOffsetY(contentHeight, viewportHeight, insetTop, insetBottom)
         overscrollOffset = ScrollSync.overscrollOffsetY(nativeOffsetY, insetTop, maxOffsetY)
         scrollView.bounds.useContents {
-            view.setFrame(CGRectMake(origin.x, origin.y, size.width, size.height))
+            val frame = CGRectMake(origin.x, origin.y, size.width, size.height)
+            view.setFrame(frame)
+            pinnedOverlay?.setFrame(frame)
         }
     }
 

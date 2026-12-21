@@ -30,7 +30,9 @@ import platform.CoreGraphics.CGRectMake
 import platform.UIKit.NSDirectionalRectEdgeAll
 import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UITabBar
+import platform.UIKit.UITabBarController
 import platform.UIKit.UITabBarItem
+import platform.UIKit.UINavigationController
 import platform.UIKit.UINavigationItemLargeTitleDisplayMode
 import platform.UIKit.UITransitionContextFromViewControllerKey
 import platform.UIKit.UITransitionContextToViewControllerKey
@@ -38,6 +40,7 @@ import platform.UIKit.UIUserInterfaceIdiomPad
 import platform.UIKit.UIUserInterfaceSizeClassRegular
 import platform.UIKit.UIView
 import platform.UIKit.UIViewController
+import platform.UIKit.UIViewControllerTransitionCoordinatorProtocol
 import platform.UIKit.accessibilityElementsHidden
 import platform.UIKit.addChildViewController
 import platform.UIKit.additionalSafeAreaInsets
@@ -49,6 +52,8 @@ import platform.UIKit.tabBarController
 import platform.UIKit.transitionCoordinator
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.ref.WeakReference
 
 /**
  * A view controller that shows Compose [content] as one screen of a `UINavigationController`.
@@ -66,7 +71,7 @@ import platform.darwin.dispatch_get_main_queue
 public fun ComposeScreenViewController(content: @Composable () -> Unit): UIViewController =
     ComposeScreenController(content)
 
-@OptIn(ExperimentalForeignApi::class, InternalComposeUiApi::class)
+@OptIn(ExperimentalForeignApi::class, InternalComposeUiApi::class, ExperimentalNativeApi::class)
 internal class ComposeScreenController(
     content: @Composable () -> Unit,
     private val onWillAppear: () -> Unit = {},
@@ -74,16 +79,45 @@ internal class ComposeScreenController(
 
     private val proxy = ScrollProxy(::screenBottomInset)
     private val barState = NativeBarState()
+
+    /** Reads UIKit's reserved regions of the Compose view (iOS 27.1+): [currentNativeFold]. */
+    private val reservedRegions = if (reservedRegionsAvailable) ReservedRegionsProbe() else null
     val bar = NativeBarApplier(this)
     val backHandling = NativeBackHandling(this)
-    private val keyboardInset = KeyboardInset(proxy.scrollView)
+    private val bottomBar = WeakReference(this).let { screen ->
+        ScreenBottomBar(proxy) { screen.get()?.bottomBarHeightChanged() }
+    }
+    private val keyboardInset = WeakReference(this).let { screen ->
+        KeyboardInset(
+            proxy = proxy,
+            isCovered = { screen.get()?.isCoveredByModal == true },
+            bottomBarHeight = { screen.get()?.bottomBar?.height ?: 0.0 },
+            onFollowsChange = { follows -> screen.get()?.bottomBar?.followsKeyboard = follows },
+        )
+    }
+
+    private fun bottomBarHeightChanged() {
+        keyboardInset.applyInset()
+    }
 
     /** 엔트리의 탭 바 숨김 요청. 제목 전환과 독립적으로 반영한다. */
     var hidesTabBar: Boolean = false
+
+    /** The entry hides the tab bar's bottom accessory while this screen is shown (iOS 26+). */
+    var hidesBottomAccessory: Boolean = false
     var hidesNavigationBar by mutableStateOf<Boolean?>(null)
 
-    private var bottomInsetWithoutTabBar by mutableStateOf<Double?>(null)
+    /**
+     * The bottom inset of a screen that hides the tab bar (`null` otherwise): the home indicator,
+     * or (iOS 26+) the space UIKit keeps for the tab bar's bottom accessory, which stays on screen.
+     */
+    internal var bottomInsetWithoutTabBar by mutableStateOf<Double?>(null)
+        private set
     private var visibleTabBarLayout: VisibleTabBarLayout? = null
+
+    /** The tab bar controller of this screen's stack. A modal's screens have none: it covers the tab bar. */
+    private val ownTabBarController: UITabBarController?
+        get() = if (navigationController is ModalNavigationController) null else tabBarController
 
     private fun tabBarHiddenForScreen(controllers: List<*>): Boolean {
         val index = controllers.indexOf(this)
@@ -97,26 +131,54 @@ internal class ComposeScreenController(
         val controllers = navigationController?.viewControllers ?: return
         // UIKit removes the outgoing controller from the stack before an animated pop ends.
         if (this !in controllers) return
-        val tabs = tabBarController
+        val tabs = ownTabBarController
+        val navigation = navigationController
         bottomInsetWithoutTabBar =
-            if (tabs != null && tabBarHiddenForScreen(controllers)) {
-                val window = viewIfLoaded?.window ?: tabs.viewIfLoaded?.window
-                window?.safeAreaInsets?.useContents { bottom }
+            if (tabs != null && navigation != null && tabBarHiddenForScreen(controllers)) {
+                (tabs as? NativeTabBarController)?.bottomInsetWithHiddenTabBar(navigation) ?: run {
+                    val window = viewIfLoaded?.window ?: tabs.viewIfLoaded?.window
+                    window?.safeAreaInsets?.useContents { bottom }
+                }
             } else {
                 null
             }
     }
 
+    /**
+     * The keyboard's overlap with this screen in pt as Compose animates it with the keyboard (the
+     * `ime` inset), read in the same frame as Compose's own focus offset reads it. Set by the
+     * composition.
+     */
+    private var animatedKeyboardOverlap: () -> Double = { 0.0 }
+
+    /**
+     * The content's bottom padding. The scroll view's inset ([adjustedBottom]) takes the keyboard's
+     * final frame at once (scroll range); the padding takes the keyboard as it moves instead, so a
+     * bar at the bottom of the content rides on the keyboard (docs/architecture.md 6.5). A
+     * [NativeBottomBar] on the keyboard adds its height.
+     */
     private fun screenBottomInset(adjustedBottom: Double): Double {
-        val homeIndicator = bottomInsetWithoutTabBar ?: return adjustedBottom
+        val keyboard = if (keyboardInset.usesAnimatedOverlap) animatedKeyboardOverlap() else 0.0
+        return belowBottomBar(adjustedBottom, keyboard) + bottomBar.height
+    }
+
+    /** The bottom inset below a [NativeBottomBar]: the keyboard, or the bars and the home indicator. */
+    private fun belowBottomBar(adjustedBottom: Double, keyboard: Double): Double {
+        val withoutKeyboard = adjustedBottom - proxy.scrollView.contentInset.useContents { bottom }
+        val homeIndicator = bottomInsetWithoutTabBar ?: return maxOf(withoutKeyboard, keyboard)
         val navigation = navigationController
         val toolbar = navigation?.toolbar?.takeIf { !navigation.toolbarHidden && it.window != null }
-        val toolbarInset = if (toolbar == null) 0.0 else {
-            val viewportBottom = view.convertRect(view.bounds, toView = null).useContents { origin.y + size.height }
-            val toolbarTop = toolbar.convertRect(toolbar.bounds, toView = null).useContents { origin.y }
-            viewportBottom - toolbarTop
+        val toolbarInset = when {
+            // The floating toolbar (iOS 26+) is not in the window; this screen's safe area includes it.
+            navigation?.showsFloatingToolbar == true -> withoutKeyboard
+            toolbar == null -> 0.0
+            else -> {
+                val viewportBottom = view.convertRect(view.bounds, toView = null).useContents { origin.y + size.height }
+                val toolbarTop = toolbar.convertRect(toolbar.bounds, toView = null).useContents { origin.y }
+                viewportBottom - toolbarTop
+            }
         }
-        return maxOf(homeIndicator, keyboardInset.overlap, toolbarInset)
+        return maxOf(homeIndicator, keyboard, toolbarInset)
     }
 
     fun updateNavigationBarVisibility(animated: Boolean) {
@@ -127,15 +189,16 @@ internal class ComposeScreenController(
 
     fun updateTabBarVisibility(animated: Boolean, onlyIfSelected: Boolean = false) {
         val navigation = navigationController ?: return
-        val tabs = tabBarController ?: return
+        val tabs = ownTabBarController ?: return
         if (onlyIfSelected && tabs.selectedViewController != navigation) return
         val controllers = navigation.viewControllers
         if (this !in controllers) return
+        // The screen UIKit shows decides whether the accessory is attached, before the tab bar: a pop
+        // back to a screen that shows it starts with it, so the tab bar comes back laid out for it.
+        (tabs as? NativeTabBarController)?.setScreenHidesAccessory(hidesBottomAccessory, animated)
         updateBottomInset()
         val hidden = tabBarHiddenForScreen(controllers)
-        val traits = tabs.traitCollection
-        val usesTopTabBar = traits.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
-            traits.horizontalSizeClass == UIUserInterfaceSizeClassRegular
+        val usesTopTabBar = tabs.usesTopTabBar
         if (tabBarTransitionPending) return
         val transition = navigation.transitionCoordinator
         val outgoing = transition?.viewControllerForKey(UITransitionContextFromViewControllerKey)
@@ -171,78 +234,159 @@ internal class ComposeScreenController(
                 tabs.setTabBarHidden(hidden, animated = true)
                 return
             }
-            val tabBarScreen = if (hidden) {
-                transition.viewControllerForKey(UITransitionContextFromViewControllerKey) as? ComposeScreenController
+            if (tabBarTransitionsInPlace) {
+                transitionTabBarInPlace(tabs, navigation, transition, hidden)
             } else {
-                this
+                transitionTabBarWithScreen(tabs, navigation, transition, hidden)
             }
-            val originalInsets = tabBarScreen?.additionalSafeAreaInsets
-            var transitionTabBar: UITabBar? = null
-            // The preview moves with the destination view. It needs no alongside animation.
-            UIView.performWithoutAnimation {
-                val viewportSize = navigation.view.bounds.useContents { size.width to size.height }
-                if (hidden) {
-                    if (tabBarScreen != null) {
-                        tabBarScreen.visibleTabBarLayout = VisibleTabBarLayout(
-                            viewportSize = viewportSize,
-                            bottom = tabBarScreen.view.safeAreaInsets.useContents { bottom },
-                            frame = tabs.tabBar.convertRect(tabs.tabBar.bounds, toView = navigation.view),
-                        )
-                    }
-                    tabs.setTabBarHidden(true, animated = false)
-                    tabs.view.layoutIfNeeded()
-                }
-                val visibleLayout = tabBarScreen?.visibleTabBarLayout?.takeIf { it.viewportSize == viewportSize }
-                if (!hidden) {
-                    val viewport = tabBarScreen?.proxy?.pinnedView
-                    if (viewport != null) {
-                        val bar = tabs.tabBar
-                        val frame = visibleLayout?.frame ?: bar.bounds.useContents {
-                            val (width, height) = viewportSize
-                            CGRectMake((width - size.width) / 2.0, height - size.height, size.width, size.height)
-                        }
-                        transitionTabBar = bar.transitionCopy(frame)?.also { preview ->
-                            if (!tabs.tabBarHidden) {
-                                tabs.setTabBarHidden(true, animated = false)
-                                tabs.view.layoutIfNeeded()
-                            }
-                            viewport.addSubview(preview)
-                        }
-                    }
-                }
-                if (visibleLayout != null && originalInsets != null) {
-                    val hiddenBottom = tabBarScreen.view.safeAreaInsets.useContents { bottom }
-                    val reserve = (visibleLayout.bottom - hiddenBottom).coerceAtLeast(0.0)
-                    tabBarScreen.additionalSafeAreaInsets = originalInsets.useContents {
-                        UIEdgeInsetsMake(top, left, bottom + reserve, right)
-                    }
-                }
-            }
-            transition.animateAlongsideTransition(
-                animation = null,
-                completion = { context ->
-                    tabBarTransitionPending = false
-                    UIView.performWithoutAnimation {
-                        if (tabs.selectedViewController == navigation) {
-                            val top = navigation.topViewController as? ComposeScreenController
-                            val finalHidden = if (context?.isCancelled() == true) !hidden else
-                                top?.tabBarHiddenForScreen(navigation.viewControllers) ?: hidden
-                            tabs.setTabBarHidden(finalHidden, animated = false)
-                        }
-                        if (tabBarScreen != null && originalInsets != null) {
-                            tabBarScreen.additionalSafeAreaInsets = originalInsets
-                        }
-                        transitionTabBar?.removeFromSuperview()
-                        if (tabs.selectedViewController == navigation && !tabs.tabBarHidden) {
-                            tabBarScreen?.visibleTabBarLayout = null
-                        }
-                    }
-                },
-            )
             return
         }
         if (tabs.tabBarHidden != hidden) tabs.setTabBarHidden(hidden, animated && (usesTopTabBar || !hidden))
     }
+
+    /**
+     * iOS 26 and later: the tab bar stays in place and fades with the transition, and a bottom
+     * accessory moves with it, as UIKit does for `hidesBottomBarWhenPushed` (27.3, plain UIKit
+     * control). Both screens keep their safe areas meanwhile.
+     *
+     * The tab bar changes in the transition's animations, which this screen registers as it
+     * appears ([viewWillAppear]). Registered on a later main queue turn, the tab bar and the
+     * accessory change only once the transition ends (27.3).
+     */
+    private fun transitionTabBarInPlace(
+        tabs: UITabBarController,
+        navigation: UINavigationController,
+        transition: UIViewControllerTransitionCoordinatorProtocol,
+        hidden: Boolean,
+    ) {
+        val change = {
+            if (tabs.tabBarHidden != hidden) tabs.setTabBarHidden(hidden, animated = true)
+            if (hidden) {
+                // With a bottom accessory, the stack's safe area now tells this screen's inset.
+                UIView.performWithoutAnimation {
+                    tabs.view.layoutIfNeeded()
+                    updateBottomInset()
+                }
+            }
+        }
+        val queued = transition.animateAlongsideTransition(
+            animation = { _ -> change() },
+            completion = { context ->
+                tabBarTransitionPending = false
+                if (tabs.selectedViewController == navigation) {
+                    val cancelled = context?.isCancelled() == true
+                    val top = navigation.topViewController as? ComposeScreenController
+                    // A cancelled pop leaves the outgoing screen on top: its choices again.
+                    val finalHidden = top?.tabBarHiddenForScreen(navigation.viewControllers)
+                        ?: if (cancelled) !hidden else hidden
+                    if (cancelled && tabs.tabBarHidden != finalHidden) {
+                        // UIKit ran the change back on screen, but the tab bar keeps it: set the screen's
+                        // state at once, or the tab bar and the accessory flash in it and animate back
+                        // (27.3 plain UIKit control, presentation layers).
+                        UIView.performWithoutAnimation {
+                            tabs.setTabBarHidden(finalHidden, animated = false)
+                            tabs.view.layoutIfNeeded()
+                            top?.updateBottomInset()
+                        }
+                    }
+                    // After the tab bar: an accessory the screen hides leaves from where it is on screen
+                    // (before, it rose over the screen as it left, 27.3 example Row 5).
+                    if (top != null) {
+                        (tabs as? NativeTabBarController)?.setScreenHidesAccessory(top.hidesBottomAccessory, animated = true)
+                    }
+                    if (tabs.tabBarHidden != finalHidden) tabs.setTabBarHidden(finalHidden, animated = true)
+                }
+            },
+        )
+        // The transition already ended: its final state.
+        if (!queued) {
+            tabBarTransitionPending = false
+            change()
+        }
+    }
+
+    /**
+     * Below iOS 26: the tab bar moves with the screen that shows it, as UIKit does for
+     * `hidesBottomBarWhenPushed` (18.5, plain UIKit control). On a push the outgoing screen carries
+     * a copy of the tab bar, on a pop the returning screen does, and the real tab bar stays hidden
+     * until the transition ends. The screen with the copy keeps the tab bar's space in its safe
+     * area meanwhile, so its content does not move.
+     */
+    private fun transitionTabBarWithScreen(
+        tabs: UITabBarController,
+        navigation: UINavigationController,
+        transition: UIViewControllerTransitionCoordinatorProtocol,
+        hidden: Boolean,
+    ) {
+        val tabBarScreen = if (hidden) {
+            transition.viewControllerForKey(UITransitionContextFromViewControllerKey) as? ComposeScreenController
+        } else {
+            this
+        }
+        val originalInsets = tabBarScreen?.additionalSafeAreaInsets
+        var transitionTabBar: UIView? = null
+        // The copy moves with the screen. It needs no alongside animation.
+        UIView.performWithoutAnimation {
+            val viewportSize = navigation.view.bounds.useContents { size.width to size.height }
+            if (hidden && tabBarScreen != null) {
+                tabBarScreen.visibleTabBarLayout = VisibleTabBarLayout(
+                    viewportSize = viewportSize,
+                    bottom = tabBarScreen.view.safeAreaInsets.useContents { bottom },
+                    frame = tabs.tabBar.convertRect(tabs.tabBar.bounds, toView = navigation.view),
+                )
+            }
+            val visibleLayout = tabBarScreen?.visibleTabBarLayout?.takeIf { it.viewportSize == viewportSize }
+            val viewport = tabBarScreen?.proxy?.pinnedView
+            if (viewport != null) {
+                val bar = tabs.tabBar
+                val frame = visibleLayout?.frame ?: bar.bounds.useContents {
+                    val (width, height) = viewportSize
+                    CGRectMake((width - size.width) / 2.0, height - size.height, size.width, size.height)
+                }
+                transitionTabBar = bar.transitionCopy(frame)?.also { copy ->
+                    viewport.addSubview(copy)
+                    copy.layoutIfNeeded()
+                }
+            }
+            if ((hidden || transitionTabBar != null) && !tabs.tabBarHidden) {
+                tabs.setTabBarHidden(true, animated = false)
+                tabs.view.layoutIfNeeded()
+            }
+            if (hidden) updateBottomInset()
+            if (visibleLayout != null && originalInsets != null) {
+                val hiddenBottom = tabBarScreen.view.safeAreaInsets.useContents { bottom }
+                val reserve = (visibleLayout.bottom - hiddenBottom).coerceAtLeast(0.0)
+                tabBarScreen.additionalSafeAreaInsets = originalInsets.useContents {
+                    UIEdgeInsetsMake(top, left, bottom + reserve, right)
+                }
+            }
+        }
+        val finish = { cancelled: Boolean ->
+            tabBarTransitionPending = false
+            val selected = tabs.selectedViewController == navigation
+            val top = navigation.topViewController as? ComposeScreenController
+            val finalHidden = if (cancelled) !hidden else top?.tabBarHiddenForScreen(navigation.viewControllers) ?: hidden
+            UIView.performWithoutAnimation {
+                if (selected) tabs.setTabBarHidden(finalHidden, animated = false)
+                if (tabBarScreen != null && originalInsets != null) {
+                    tabBarScreen.additionalSafeAreaInsets = originalInsets
+                }
+                transitionTabBar?.removeFromSuperview()
+            }
+            if (selected && !tabs.tabBarHidden) tabBarScreen?.visibleTabBarLayout = null
+        }
+        val queued = transition.animateAlongsideTransition(
+            animation = null,
+            completion = { context -> finish(context?.isCancelled() == true) },
+        )
+        // The transition already ended: its final state, at once.
+        if (!queued) finish(false)
+    }
+
+    /** iPad's tab bar at the top (regular width): UIKit's own show and hide animations. */
+    private val UITabBarController.usesTopTabBar: Boolean
+        get() = traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
+            traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular
 
     private var tabBarTransitionPending = false
     private var appearance = 0L
@@ -289,18 +433,24 @@ internal class ComposeScreenController(
             if (bottom == null) platformInsets
             else ScreenWindowInsets(platformInsets, with(density) { bottom.dp.roundToPx() })
         }
+        SideEffect {
+            val ime = platformInsets.ime
+            animatedKeyboardOverlap = { ime.bottom / density.density.toDouble() }
+        }
         CompositionLocalProvider(
             LocalPlatformWindowInsets provides screenInsets,
             LocalNativeScreenProvidable provides true,
             LocalNativeFloatingActionButtonHost provides UIKitFloatingActionButton,
+            LocalNativeBottomBarHost provides bottomBar,
             LocalNativeNavigationBarHiddenProvidable provides (hidesNavigationBar == true),
             LocalNativeScrollHost provides proxy,
             LocalNativeBarState provides barState,
+            LocalNativeReservedRegions provides reservedRegions?.regions,
             // Back handlers of the content register with this screen's dispatcher, which routes
             // native back to them (NativeBackHandling), instead of Compose Multiplatform's.
             LocalNavigationEventDispatcherOwner provides backHandling.dispatcherOwner,
         ) {
-            content()
+            bottomBar.ProvideScreenFocus(content)
             // Recorded after the content's effects, so NativeBarItems below registered first.
             SideEffect { bar.onComposed() }
         }
@@ -311,6 +461,8 @@ internal class ComposeScreenController(
         barState.searchListener = bar::applySearch
         barState.subtitleListener = bar::applySubtitle
         barState.leadingLabelListener = bar::applyLeadingLabel
+        bar.contentAtTop = { proxy.isAtTop }
+        bar.layoutTopBarAtTop = proxy::layoutTopBarAtTop
     }
 
     override fun loadView() {
@@ -323,6 +475,8 @@ internal class ComposeScreenController(
         proxy.scrollView.addSubview(composeController.view)
         composeController.didMoveToParentViewController(this)
         proxy.pinnedView = composeController.view
+        reservedRegions?.install(composeController.view)
+        bottomBar.install(proxy.scrollView)
         setContentScrollView(proxy.scrollView, forEdge = NSDirectionalRectEdgeAll)
     }
 
@@ -330,6 +484,9 @@ internal class ComposeScreenController(
         super.viewDidLayoutSubviews()
         updateBottomInset()
         proxy.updateInsets()
+        proxy.scrollView.adjustedContentInset.useContents {
+            bottomBar.setInsets(bottom = belowBottomBar(bottom, keyboard = 0.0), left = left, right = right)
+        }
     }
 
     override fun viewDidDisappear(animated: Boolean) {
@@ -348,9 +505,16 @@ internal class ComposeScreenController(
         updateBottomInset()
         updateNavigationBarVisibility(animated)
         if (animated) {
-            // UIKit이 전환 코디네이터를 설치한 뒤 표시 상태를 동기화한다.
-            dispatch_async(dispatch_get_main_queue()) {
-                if (appearance == currentAppearance) updateTabBarVisibility(animated = true)
+            val transition = navigationController?.transitionCoordinator
+            val appearsInTransition = transition?.viewControllerForKey(UITransitionContextToViewControllerKey) == this
+            if (tabBarTransitionsInPlace && appearsInTransition && ownTabBarController?.usesTopTabBar == false) {
+                // iOS 26+: in the transition's animations, registered now (transitionTabBarInPlace).
+                updateTabBarVisibility(animated = true)
+            } else {
+                // UIKit이 전환 코디네이터를 설치한 뒤 표시 상태를 동기화한다.
+                dispatch_async(dispatch_get_main_queue()) {
+                    if (appearance == currentAppearance) updateTabBarVisibility(animated = true)
+                }
             }
         } else {
             updateTabBarVisibility(animated = false)
@@ -446,6 +610,7 @@ internal class EntryScreen(
             UINavigationItemLargeTitleDisplayMode.UINavigationItemLargeTitleDisplayModeNever
         }
         controller.hidesTabBar = shared || entry.nativeHidesTabBar
+        controller.hidesBottomAccessory = entry.nativeHidesBottomAccessory
     }
 }
 

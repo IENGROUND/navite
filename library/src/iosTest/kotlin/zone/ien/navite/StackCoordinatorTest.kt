@@ -6,7 +6,9 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIColor
+import platform.UIKit.UIImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import platform.UIKit.UIImageRenderingMode
@@ -19,6 +21,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import androidx.navigation3.runtime.NavEntry
+import platform.UIKit.UITab
 import platform.UIKit.UITabBar
 import platform.UIKit.UITabBarController
 import platform.UIKit.UITabBarItem
@@ -66,15 +69,15 @@ class StackCoordinatorTest {
 
         update("Home", "gearshape", 3)
         val tabs = assertIs<UITabBarController>(controller.childViewControllers.single())
-        val homeTab = assertIs<UINavigationController>(tabs.viewControllers!!.first())
-        assertEquals("3", homeTab.tabBarItem.badgeValue)
+        val homeTab = assertIs<UITab>(tabs.tabs.first())
+        assertEquals("3", homeTab.badgeValue)
 
         update("Today", "gearshape.fill", null)
-        assertEquals("Today", homeTab.tabBarItem.title)
-        assertEquals("3", homeTab.tabBarItem.badgeValue)
+        assertEquals("Today", homeTab.title)
+        assertEquals("3", homeTab.badgeValue)
 
         update("Today", "gearshape.fill", 0)
-        assertNull(homeTab.tabBarItem.badgeValue)
+        assertNull(homeTab.badgeValue)
     }
 
     @Test
@@ -101,7 +104,7 @@ class StackCoordinatorTest {
         controller.loadViewIfNeeded()
         val child = controller.childViewControllers.single()
         val navigation = if (tabs) {
-            assertIs<UINavigationController>(assertIs<UITabBarController>(child).viewControllers!!.single())
+            assertIs<UINavigationController>(assertIs<UITabBarController>(child).selectedViewController)
         } else assertIs<UINavigationController>(child)
         val systemTint = UIViewController().view.tintColor
         for ((color, expected) in listOf(
@@ -132,12 +135,71 @@ class StackCoordinatorTest {
         }
         controller.loadViewIfNeeded()
         val tabs = assertIs<UITabBarController>(controller.childViewControllers.single())
-        val item = assertIs<UINavigationController>(tabs.viewControllers!!.single()).tabBarItem
-        val image = assertNotNull(item.image)
-        val selected = assertNotNull(item.selectedImage)
+        val tab = assertIs<UITab>(tabs.tabs.single())
+        val image = assertNotNull(tab.image)
+        // UITab.selectedImage arrived in iOS 26.1; below, the tab's view controller's bar item carries it.
+        val selected = assertNotNull(
+            if (isIos26_1) tab.selectedImage
+            else assertIs<UINavigationController>(tabs.selectedViewController).tabBarItem.selectedImage,
+        )
         assertNotSame(image, selected)
         assertEquals(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate, image.renderingMode)
         assertEquals(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate, selected.renderingMode)
+    }
+
+    @Test
+    fun `탭 선택 애니메이션은 완료하거나 탭을 떠나면 선택 이미지로 돌아간다`() {
+        val root = NativeNavigationRootController(content = {}, restoredState = null, stateVersion = 1)
+        root.loadViewIfNeeded()
+        val declaration = Any()
+        val firstFrame = assertNotNull(UIImage.systemImageNamed("person"))
+        val restingImage = assertNotNull(UIImage.systemImageNamed("person.fill"))
+        val home = TabState("Home", "house", listOf(entry("home")), onBack = {})
+        val profileEntry = entry("profile")
+        val animation = TabIconAnimation(listOf(firstFrame), frameDuration = 0.1)
+
+        fun select(index: Int, profileTitle: String = "MY") {
+            val profile = TabState(
+                profileTitle, "person", listOf(profileEntry), onBack = {},
+                selectedImage = restingImage,
+                selectionAnimation = animation,
+            )
+            root.updateTabs(
+                declaration = declaration,
+                tabs = listOf(home, profile),
+                selectedTab = index,
+                onTabSelected = {},
+                shared = SharedState(emptyList(), {}),
+            )
+        }
+
+        select(1)
+        val controller = assertIs<UITabBarController>(root.childViewControllers.single())
+        val myTab = assertIs<UITab>(controller.tabs[1])
+        fun selectedIcon() = if (isIos26_1) {
+            myTab.selectedImage
+        } else {
+            myTab.viewController?.tabBarItem?.selectedImage
+        }
+
+        assertEquals(restingImage, selectedIcon())
+        select(0)
+        select(1)
+        val firstSelectedIcon = if (UIAccessibilityIsReduceMotionEnabled()) restingImage else firstFrame
+        assertEquals(firstSelectedIcon, selectedIcon())
+        select(1, profileTitle = "내 프로필")
+        assertEquals("내 프로필", myTab.title)
+        assertEquals(firstSelectedIcon, selectedIcon())
+        NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.25))
+        assertEquals(restingImage, selectedIcon())
+
+        select(0)
+        select(1)
+        assertEquals(firstSelectedIcon, selectedIcon())
+        select(0)
+        assertEquals(restingImage, selectedIcon())
+        NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.25))
+        assertEquals(restingImage, selectedIcon())
     }
 
     @Test
@@ -550,7 +612,8 @@ class StackCoordinatorTest {
             awaitUIKit("push가 끝나기 전에 탭 바가 숨겨져야 합니다.") {
                 navigation.transitionCoordinator != null && tabs.tabBarHidden
             }
-            assertNull(root.tabBarSnapshot())
+            // Below iOS 26 the outgoing screen carries a copy of the tab bar; iOS 26+ keeps it in place.
+            assertEquals(!isIos26, root.tabBarSnapshot() != null)
             assertEquals(bottomBeforePush, root.view.safeAreaInsets.useContents { bottom }, 0.5)
             awaitUIKit("push 완료 후 탭 바가 숨겨지고 스냅샷이 정리되어야 합니다.") {
                 navigation.transitionCoordinator == null && tabs.tabBarHidden && root.tabBarSnapshot() == null
@@ -611,8 +674,10 @@ class StackCoordinatorTest {
             assertNotNull(navigation.transitionCoordinator)
 
             if (visibleBottom != null) {
+                // iOS 26+ shows the real tab bar in place with the pop; below, the returning screen carries a copy.
                 awaitUIKit("pop 중에도 돌아오는 화면의 하단 여백을 유지해야 합니다.") {
-                    navigation.transitionCoordinator != null && tabs.tabBarHidden && root.transitionTabBar() != null &&
+                    navigation.transitionCoordinator != null && tabs.tabBarHidden != isIos26 &&
+                        (root.transitionTabBar() != null) != isIos26 &&
                         kotlin.math.abs(root.view.safeAreaInsets.useContents { bottom } - visibleBottom) <= 0.5
                 }
             } else {
@@ -620,7 +685,7 @@ class StackCoordinatorTest {
                 assertNotNull(navigation.transitionCoordinator)
             }
             val preview = root.transitionTabBar()
-            if (!startsOnDetail) {
+            if (!startsOnDetail && !isIos26) {
                 val items = assertNotNull(preview).items.orEmpty().filterIsInstance<UITabBarItem>()
                 assertEquals(titles, items.map { it.title })
                 assertEquals("Sauces", preview.selectedItem?.title)

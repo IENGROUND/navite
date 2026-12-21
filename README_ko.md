@@ -27,7 +27,11 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
 - [기존 Navigation 3 앱에서 옮기기](#migration)
   - [기본 Material 3 앱에 적용하기](#material3-integration)
 - [API](#api)
+  - [탭 바 최소화와 액세서리](#tab-bar-accessory)
+  - [사이드바와 접힌 곳](#sidebar-fold)
   - [내비게이션과 탭 강조색](#navigation-tint)
+  - [모달: 시트와 전체 화면 커버](#modals)
+  - [키보드 위에 붙는 입력창(채팅)](#bottom-input)
   - [메뉴 아이템과 바 버튼](#bars)
   - [메뉴 항목 속성](#menu-items)
 - [호환성과 한계](#compatibility)
@@ -45,10 +49,13 @@ Kotlin에서 하나의 **Navigation 3** 구조를 유지하면서 각 플랫폼�
 
 - 네이티브 push/pop 전환, 뒤로 버튼, 취소 가능한 가장자리 스와이프, 뒤로 버튼 길게 누르기 메뉴, 선택한 탭 다시 누르기
 - 탭별 독립 백스택과 화면 상태 유지, 선택된 탭 위에 여는 공유 화면
-- 내비게이션 바 제목, 접히는 큰 제목, 이미지 바 버튼, 배지·주요 액션, 활성 상태와 배지를 갖는 메뉴 항목, 하단 툴바, `UISearchController` 검색
+- 내비게이션 바 제목, 접히는 큰 제목, 이미지 바 버튼, 배지·주요 액션, 활성 상태와 배지를 갖는 메뉴 항목, 하단 툴바, `UISearchController` 검색, 탭 바 검색 탭(`UISearchTab`)
+- iOS 26 이상의 탭 바 최소화와 탭 바 위 액세서리(미니 플레이어 등, Compose로 선언)
+- iPad와 폴더블 iPhone의 탭 사이드바, 넓은 화면에서 내비게이션 옆에 붙는 앱 사이드바, iOS 27.1 이상에서 화면이 접힌 곳 정보
 - Compose 이미지 기반 탭 아이콘, 내비게이션 강조색과 선택 탭 색 지정
 - UIKit 스크롤 물리, 바운스, 상태 바 탭으로 맨 위 이동, 키보드 여백
 - Navigation 3 decorator를 통한 저장 가능 상태와 엔트리별 ViewModel 관리, 선택적인 iOS scene 상태 복원
+- 엔트리 메타데이터로 선언하는 시트(medium·large)와 전체 화면 커버, 모달 안 push와 모달 위 모달
 - 로그인·메인 흐름처럼 `NativeStack`과 `NativeTabs` 사이 루트 전환
 - iOS 26 SDK 이상으로 빌드하면 iOS 26 이상에서 시스템 Liquid Glass 적용. 앱이 `UIDesignRequiresCompatibility`로 끄면 예외이며, 이전 지원 버전은 해당 시스템 디자인 사용
 
@@ -83,7 +90,7 @@ kotlin {
 }
 ```
 
-라이브러리는 `androidx.navigation3:navigation3-runtime:1.2.1`을 전이 의존성으로 제공합니다. 예제의 `navigation3-ui`는 iOS 외 플랫폼에서 `NavDisplay`를 그릴 때 사용합니다. 아래 예제를 실행하려면 앱의 Kotlin 버전과 같은 serialization 플러그인을 적용하고 Compose Material 3를 추가합니다. 엔트리별 ViewModel을 쓴다면 `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.0`도 추가합니다. [프로젝트 버전 카탈로그](gradle/libs.versions.toml)
+라이브러리는 `androidx.navigation3:navigation3-runtime:1.2.2`를 전이 의존성으로 제공합니다. 예제의 `navigation3-ui`는 iOS 외 플랫폼에서 `NavDisplay`를 그릴 때 사용합니다. 아래 예제를 실행하려면 앱의 Kotlin 버전과 같은 serialization 플러그인을 적용하고 Compose Material 3를 추가합니다. 엔트리별 ViewModel을 쓴다면 `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.0`도 추가합니다. [프로젝트 버전 카탈로그](gradle/libs.versions.toml)
 
 수정 중인 소스로 검증하려면 저장소 루트에서 `./gradlew :library:publishToMavenLocal`을 실행하고, 앱의 저장소 목록에서 `mavenCentral()` 앞에 `mavenLocal()`을 둡니다. 로컬 빌드의 `<version>`에는 버전 카탈로그의 `lib-version-name` 값을 사용합니다. 같은 빌드에 라이브러리 모듈이 있다면 프로젝트 의존성으로 연결할 수 있습니다. [예제의 의존성 설정](example/shared/build.gradle.kts)
 
@@ -451,12 +458,16 @@ NativeNavigationFrame(
 
 | API | 역할 |
 | --- | --- |
-| `NativeStack`, `NativeTabs`, `NativeTab` | 스택, 탭, 탭별 스택의 공통 선언 |
+| `NativeStack`, `NativeTabs`, `NativeTab`, `NativeSearchTab`, `NativeTabRole` | 스택, 탭, 탭별 스택, 검색 탭의 공통 선언 |
 | `NativeNavigationScope<T>` | `otherPlatforms`에 전달하는 decorated 엔트리와 바 데이터 |
 | `NativeNavigationFrame`, `LocalNativeScreen` | 앱 전역 providers·frame과 네이티브 화면 여부 |
 | `nativeScreen`, `NavEntry.nativeTitle`, `nativeLargeTitle`, `nativeHidesTabBar`, `nativeTitleImage` | 엔트리 메타데이터와 접근자 |
+| `nativeSheet`, `nativeFullScreenCover`, `NativeSheetDetent`, `NativePresentation`, `NavEntry.nativePresentation` | 엔트리를 시트나 전체 화면 커버로 표시 |
 | `rememberNativeScroll`, `NativeScroll`, `NativeScrollContent`, `nativeContentPadding`, `Modifier.nativeScrollExclusion()` | 네이티브 세로 스크롤·콘텐츠 바운스·여백 |
 | `NativeNavigationTint`, `NativeTabBarTint` | 내비게이션 액션과 선택 탭의 강조색 |
+| `NativeTabSidebar` | 탭을 사이드바로 보여줄지 정하는 `NativeTabs` 옵션 |
+| `NativeSidebar`, `NativeSidebarState`, `rememberNativeSidebarState` | 내비게이션 옆 앱 사이드바(iOS: 넓은 화면의 분할 화면 열) |
+| `currentNativeFold`, `NativeFold`, `NativeFoldOrientation`, `currentNativeOcclusions`, `isNativeFoldAvailable` | 화면이 접힌 곳과 하드웨어가 가리는 영역(iOS 27.1 이상) |
 | `NativeBarItems`, `NativeBarButton`, `NativeMenuAction`, `NativeBarContent` | 바 선언과 데이터 |
 | `NativeSearchBar`, `NativeSearch` | 검색 선언과 데이터 |
 | `NativeBarState`, `ProvideNativeBarState` | `NativeStack`·`NativeTabs` 없이 일반 `NavDisplay`의 선언 수집 |
@@ -514,9 +525,185 @@ NativeTabs(
 - 딥링크 해석은 앱이 합니다. 탭을 선택하고 Kotlin 스택을 목적지 목록으로 교체하거나 확장합니다. 맨 위가 아닌 컨트롤러는 실제로 보일 때 처음 만듭니다.
 
 <a id="4-android와-desktop"></a>
-탭 아이콘에도 Compose `Painter`를 사용할 수 있습니다: `NativeTab(title = "Home", backStack = home, image = homePainter, selectedImage = selectedHomePainter)`. 호스트가 탭 표시 전에 두 이미지를 최대 25×25pt로 준비하고 UIKit template tint를 적용합니다. `image`는 `systemImage`보다 우선하며, `selectedImage`를 생략하면 기본 이미지를 사용합니다. 기존 SF Symbols 생성자와 trailing `onBack` 람다도 유지합니다.
+탭 아이콘에도 Compose `Painter`를 사용할 수 있습니다: `NativeTab(title = "Home", backStack = home, image = homePainter, selectedImage = selectedHomePainter)`. 호스트가 탭 표시 전에 두 이미지를 최대 25×25pt로 준비하고 기본으로 UIKit의 탭 색상을 적용합니다. `preservesImageColors = true`를 지정하면 iOS에서 두 이미지의 원본 색상을 유지합니다. `image`는 `systemImage`보다 우선하며, `selectedImage`를 생략하면 기본 이미지를 사용합니다. 기존 SF Symbols 생성자와 trailing `onBack` 람다도 유지합니다. iOS에서는 `selectionAnimation = NativeTabIconAnimation(frames)`을 넘기면 탭을 새로 선택할 때 `Painter` 프레임을 한 번 재생합니다. 재생이 끝나면 선택 이미지를 표시하고, 동작 줄이기가 켜져 있으면 선택 이미지를 바로 표시합니다.
 
 `NativeTabBarTint(color) { NativeTabs(...) { ... } }`로 선택 탭 아이콘·제목 색을 지정할 수 있습니다. 색상이 바뀌면 기존 탭 바에 반영하고, `Color.Unspecified`는 시스템 기본색을 복원합니다. 비선택 탭 색과 바 외형은 UIKit 기본값을 유지합니다.
+
+#### 검색 탭
+
+`NativeSearchTab(backStack)`은 자기 백스택을 가진 검색 탭입니다. 검색 필드는 루트 화면에서 `NativeSearchBar`로 선언합니다.
+
+```kotlin
+val search = rememberNavBackStack(navigationConfiguration, SearchRoute)
+
+NativeTabs(
+    tabs = listOf(
+        NativeTab("Home", systemImage = "house", backStack = home),
+        NativeTab("Settings", systemImage = "gearshape", backStack = settings),
+        NativeSearchTab(search),
+    ),
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    prominentTab = 2,
+    entryProvider = entryProvider,
+) { MaterialChrome() }
+```
+
+- iOS에서는 `UISearchTab`이 됩니다. 탭 제목과 아이콘은 시스템의 지역화된 제목과 돋보기를 사용합니다. `title`과 `systemImage`는 다른 플랫폼에서만 씁니다.
+- `NativeTabs`에는 검색 탭을 하나만 둘 수 있습니다. 마지막 탭으로 선언합니다.
+- `prominentTab`은 탭 바가 강조할 탭의 인덱스입니다. iOS 27 이상에서 검색 탭을 강조하면 탭 묶음 밖의 원형 버튼으로 표시합니다. iOS 27 미만에서는 무시합니다.
+- `NativeSearchTab(search, automaticallyActivatesSearch = true)`는 iOS 26 이상에서 검색 탭을 고르는 즉시 검색 필드를 활성화합니다. 검색을 닫으면 UIKit이 이전 탭으로 돌아가며 `onTabSelected`를 호출합니다. 이때 `prominentTab`이 `null`이면 iOS 27 이상에서 이 검색 탭을 강조합니다. iOS 26 미만에서는 무시합니다.
+- Android·Desktop·Web에서는 `NativeNavigationScope.tabs`의 `role`(`NativeTabRole.Search`)과 `prominentTab`을 사용해 앱이 직접 그립니다.
+
+<a id="tab-bar-accessory"></a>
+
+#### 탭 바 최소화와 액세서리
+
+iOS 26 이상에서 아래로 스크롤하면 탭 바가 줄어들게 하고, 탭 바 위에 미니 플레이어 같은 액세서리를 둘 수 있습니다. 둘 다 iOS 26 미만에서는 무시합니다.
+
+```kotlin
+var playing by rememberSaveable { mutableStateOf(false) }
+
+NativeTabs(
+    tabs = tabs,
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
+    bottomAccessory = { placement ->
+        AppTheme {
+            MiniPlayer(
+                compact = placement == NativeAccessoryPlacement.Inline,
+                playing = playing,
+                onPlayPause = { playing = !playing },
+            )
+        }
+    },
+    entryProvider = entryProvider,
+) { MaterialChrome() }
+```
+
+- `tabBarMinimizeBehavior`는 UIKit의 `tabBarMinimizeBehavior`입니다. `Automatic`(기본값, 시스템 기본 동작)과 `OnScrollDown`(아래로 스크롤하면 줄고 위로 스크롤하면 펼침)을 지원합니다. 탭 바는 `rememberNativeScroll`로 연결한 화면의 스크롤을 따라 줄어듭니다.
+- `bottomAccessory`는 UIKit의 `bottomAccessory`입니다. `null`이면 액세서리를 내리고, 다시 람다를 주면 같은 액세서리를 애니메이션과 함께 올립니다.
+  - 탭 바가 줄었을 때는 `NativeAccessoryPlacement.Inline`, 평소에는 `Expanded`를 받습니다. 한 줄 배치는 폭이 좁으므로 버튼을 줄여 그립니다.
+  - 크기는 UIKit이 정합니다(높이 48pt). 배경은 시스템 glass가 그리므로 액세서리는 배경을 그리지 않습니다.
+  - 액세서리는 화면이 아니라서 `NativeNavigationFrame`의 `frame`(테마, Scaffold)을 거치지 않고 `providers`만 거칩니다. 테마가 필요하면 액세서리 안에서 감쌉니다.
+  - 액세서리의 composition은 액세서리가 다시 화면에 나올 때(전체 화면 커버를 닫거나 `null`에서 돌아올 때) 새로 만들어집니다. `rememberSaveable` 값은 유지되고 `remember` 값은 초기화되므로, 재생 상태 같은 값은 앱에 둡니다.
+  - `hidesTabBar` 화면과 공유 화면에서는 UIKit처럼 액세서리가 화면 아래에 `Inline`으로 남습니다. 네이티브 스크롤 여백과 FAB는 액세서리 위로 올라갑니다. 시트는 액세서리 위에 뜨고, 전체 화면 커버는 액세서리를 가립니다.
+  - 특정 화면에서 액세서리를 빼려면 그 엔트리에 `nativeScreen(hidesBottomAccessory = true)`를 선언합니다. 화면이 맨 위에 있는 동안만 빠집니다. 뒤로 버튼이나 스와이프로 돌아갈 때는 전환을 시작할 때 다시 붙으므로, 탭 바가 처음부터 액세서리에 맞춘 모양으로 돌아옵니다. 스와이프를 취소하면 다시 빠집니다.
+  - `NativeStack`에는 탭 바가 없어 액세서리를 지원하지 않습니다.
+- iOS 26 미만에서 같은 UI를 화면 안에 그리려면 `isNativeBottomAccessoryAvailable`이 `false`인지 확인합니다. 라이브러리는 대체 UI를 그리지 않습니다.
+- Android·Desktop·Web에서는 `NativeNavigationScope.tabBarMinimizeBehavior`와 `bottomAccessory`를 받아 앱이 직접 그립니다. 예를 들어 `NavigationBar` 위에 `bottomAccessory?.invoke(NativeAccessoryPlacement.Expanded)`를 둡니다. 마지막 엔트리가 `hidesBottomAccessory`를 선언하면 `bottomAccessory`는 `null`입니다.
+
+<a id="sidebar-fold"></a>
+
+#### 사이드바와 접힌 곳
+
+iPad와 폴더블 iPhone처럼 넓은 화면에서는 탭을 사이드바로 보여주거나, 앱이 직접 만든 사이드바를 내비게이션 옆에 둘 수 있습니다. iOS 27.1 이상에서는 화면이 접힌 곳도 읽을 수 있습니다.
+
+```kotlin
+NativeTabs(
+    tabs = tabs,
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    tabSidebar = NativeTabSidebar.Preferred,
+    entryProvider = entryProvider,
+) { MaterialChrome() }
+
+@Composable
+fun ProfileScreen() {
+    val fold = currentNativeFold()
+    if (fold != null && fold.isSeparating && fold.orientation == NativeFoldOrientation.Vertical) {
+        // fold.keepClearBounds의 양쪽에 두 영역을 둡니다. 좌표는 화면 Compose 루트의 픽셀입니다.
+        TwoPane(splitAt = fold.keepClearBounds)
+    } else {
+        SinglePane()
+    }
+}
+```
+
+- `tabSidebar`는 UIKit `UITabBarController`의 `mode`와 사이드바 위치입니다. 기본값은 `None`(탭 바만)입니다.
+  - `Adaptable`: iPad의 넓은 창(가로)에서 사이드바를, 그 밖에서는 탭 바와 사이드바 열기 버튼을 보입니다. iPhone은 탭 바를 씁니다.
+  - `Preferred`: `Adaptable`에 더해 iOS 27 이상에서 사이드바를 우선합니다. 가로로 둔 Pro Max·Air 같은 넓은 iPhone과 폴더블 iPhone의 안쪽 화면에서도 사이드바를 보이고(iPhone 17은 가로에서도 탭 바), 반쯤 접으면 UIKit이 사이드바와 화면을 접힌 곳 양쪽에 둡니다. iPad에서는 `Adaptable`과 같게 보입니다. iOS 27 미만에서는 `Adaptable`과 같습니다.
+  - 사이드바는 탭의 제목, 이미지, 배지를 씁니다. UIKit이 사이드바 폭만큼 화면의 안전 영역을 늘리므로 `rememberNativeScroll`과 `nativeContentPadding()`을 쓰는 화면은 바꿀 필요가 없습니다.
+  - 사이드바의 Edit 버튼은 UIKit의 편집 모드를 엽니다. Navite 탭은 숨기거나 순서를 바꿀 수 없습니다.
+- `currentNativeFold()`는 화면이 접힌 곳(`NativeFold`)을, 없으면 `null`을 돌려줍니다. 기기를 접고 펴면 값이 바뀌고 읽은 곳이 다시 구성됩니다.
+  - `bounds`는 접힌 곳 자체, `keepClearBounds`는 콘텐츠를 비워 둘 영역, `orientation`은 방향, `isSeparating`은 반쯤 접힌 상태입니다. 좌표는 `positionInRoot()`와 같은 화면 Compose 루트의 픽셀입니다.
+  - `currentNativeOcclusions()`는 카메라처럼 하드웨어가 가리는 영역입니다. 안전 영역이 이미 이 영역을 피하므로, 안전 영역보다 가까이 그릴 때만 씁니다.
+  - iOS 27.1 이상에서만 값이 있고(`isNativeFoldAvailable`), 앱을 iOS 27.1 SDK 이상으로 빌드해야 합니다. 화면 콘텐츠(엔트리와 `NativeNavigationFrame`의 `frame`) 밖에서는 `null`입니다.
+  - Android·Desktop·Web에서는 `null`입니다. Android 앱은 material3-adaptive의 `currentWindowAdaptiveInfo().windowPosture`로 힌지를 읽습니다.
+- 다른 플랫폼에서는 `NativeNavigationScope.tabSidebar`를 받아 넓은 창에서 `NavigationRail` 등을 고를 수 있습니다. 라이브러리는 그리지 않습니다.
+
+탭과 상관없는 앱 내용(폴더, 보관함, 필터 등)의 사이드바는 `NativeStack`이나 `NativeTabs`의 `sidebar`에 선언합니다.
+
+```kotlin
+val sidebarState = rememberNativeSidebarState()
+NativeTabs(
+    tabs = tabs,
+    selectedTab = selectedTab,
+    onTabSelected = { selectedTab = it },
+    sidebar = NativeSidebar(sidebarState) { LibrarySidebar(sidebarState) },
+    entryProvider = entryProvider,
+) { MaterialChrome() }   // 다른 플랫폼: sidebar를 ModalNavigationDrawer 등으로 직접 그린다
+
+// 보이고 숨기는 버튼. 예: 화면의 내비게이션 바. iOS의 좁은 창에는 사이드바가 없으므로 버튼을 뺀다.
+if (sidebarState.isAvailable) {
+    NativeBarItems(
+        leading = listOf(NativeBarButton("사이드바", systemImage = "sidebar.left", onClick = sidebarState::toggle)),
+    )
+}
+```
+
+- iOS의 넓은 창(가로 크기 등급 regular: iPad, 가로로 둔 Pro Max·Air, 폴더블 iPhone 안쪽 화면)에서는 `UISplitViewController`의 왼쪽 열로 내비게이션 옆에 붙습니다. 열의 내비게이션 바에 있는 UIKit 버튼으로 숨길 수 있습니다.
+  - 내비게이션은 사이드바 밑이 아니라 옆에 놓입니다. iOS 26부터 분할 화면은 콘텐츠를 사이드바 밑까지 잇지만, 탭 바와 바텀 액세서리는 그 여백을 따르지 않아 일부가 사이드바에 가려지기 때문입니다.
+- 좁은 창(그 밖의 iPhone, 넓은 iPhone 세로, iPad Slide Over)에는 앱 사이드바가 없습니다. UIKit에 좁은 창의 옆 사이드바가 없고, 라이브러리는 대체 모양을 그리지 않습니다. `isAvailable`이 `false`가 되므로 사이드바 버튼을 빼고, 필요하면 같은 내용을 시트, 메뉴, 화면 같은 다른 곳에 두세요. 회전이나 창 크기 변화로 넓은 창이 되면 마지막 요청대로 옆 열이 다시 보입니다.
+- `NativeSidebarState`에는 `show()`, `hide()`, `toggle()`, `isVisible`, `isAvailable`이 있습니다. 넓은 창에서 옆 열은 회전해도 마지막 요청을 따르고, UIKit 버튼으로 숨기면 상태도 바뀝니다. 다른 플랫폼에서 `isAvailable`은 항상 `true`입니다.
+- 내용은 `NativeNavigationFrame`의 `frame`이 아닌 `providers` 안의 별도 composition에서 그려지므로 앱 테마를 직접 씌웁니다. 배경은 UIKit이 그리므로 그리지 않고, 여백은 `WindowInsets.safeDrawing`으로 둡니다. 좁은 창이 되어 옆 열이 빠지면 composition은 사라지지만 `rememberSaveable` 값은 유지됩니다.
+- `NativeTabs`에서 `sidebar`를 선언하면 `tabSidebar`는 무시되어 사이드바가 하나만 보입니다.
+- 다른 플랫폼에서는 `NativeNavigationScope.sidebar`를 받아 `isVisible`을 따르는 `ModalNavigationDrawer` 등으로 직접 그립니다. 라이브러리는 그리지 않습니다.
+  - `sidebar`가 `null`인지에 따라 화면을 감싸는 구조를 바꾸지 말고, 서랍을 늘 두고 `gesturesEnabled`와 서랍 내용만 바꿉니다. 사이드바를 켜고 끌 때 `NavDisplay`의 자리가 바뀌면 화면이 새로 만들어지면서, Android에서 같은 엔트리의 저장 상태 키가 두 번 등록되어 앱이 종료됩니다(`Key ... was used multiple times`). 예제의 `SidebarDrawer`를 참고하세요.
+- 좁은 창의 앱 사이드바, 목록·상세 분할 화면, 사이드바를 덮어 보이는 방식, 사이드바 폭 지정, 탭 그룹(`UITabGroup`), 힌지 각도는 지원하지 않습니다.
+
+**좁은 창(iPhone)에서 사이드바 내용 두기**
+
+iPhone에는 시스템 사이드바가 없지만, 사이드바에 있던 기능은 다른 자리로 옮겨 남겨야 합니다. Apple 앱도 같은 방식입니다. 메일과 메모는 iPad 사이드바의 메일상자·폴더 목록을 iPhone에서 첫 화면으로 쓰고, 파일은 위치 목록을 탭의 첫 화면으로 씁니다. 내용에 따라 다음처럼 옮깁니다.
+
+| 사이드바 내용 | 좁은 창에서 둘 곳 | 방법 |
+| --- | --- | --- |
+| 앱의 큰 구역(홈, 검색, 보관함) | 탭 바 | 앱 사이드바 대신 `NativeTabs(tabSidebar = NativeTabSidebar.Adaptable)`. iPad에서는 사이드바, iPhone에서는 탭 바로 바뀝니다. |
+| 폴더·계정처럼 고르면 목록이 바뀌고 항목이 많은 것 | 스택의 첫 화면 | `isAvailable`이 `false`인 동안 백스택 맨 앞에 목록 화면을 둡니다. 회전이나 창 크기 변화로 값이 바뀌면 그 화면을 넣고 뺍니다. |
+| 몇 개 중 하나를 고르는 보기·필터 | 내비게이션 바 메뉴 | `NativeBarButton(menu = ...)`. iOS에서는 `UIMenu`입니다. |
+| 설명이나 입력이 필요한 내용 | 시트 | [모달](#modals) 엔트리 |
+
+사이드바 버튼과 대체 자리는 `isAvailable`로 나눕니다. 예제 MY 화면은 좁은 창에서 같은 보관함 목록을 메뉴로 고릅니다.
+
+```kotlin
+if (sidebarState.isAvailable) {
+    NativeBarItems(
+        leading = listOf(NativeBarButton("사이드바", systemImage = "sidebar.left", onClick = sidebarState::toggle)),
+    )
+} else {
+    // iOS의 좁은 창: 사이드바와 같은 목록을 내비게이션 바 메뉴로 고른다.
+    NativeBarItems(
+        leading = listOf(
+            NativeBarButton(
+                title = "보관함 선택",
+                systemImage = "folder",
+                menu = folders.mapIndexed { index, name ->
+                    NativeMenuAction(
+                        title = name,
+                        systemImage = if (index == selected) "checkmark" else null,
+                        onClick = { selected = index },
+                    )
+                },
+            ),
+        ),
+    )
+}
+```
+
+- 선택한 값(위의 `selected`)은 사이드바와 대체 자리가 함께 쓰도록 둘 바깥에 둡니다. 그래야 회전해서 옆 열과 메뉴가 바뀌어도 선택이 유지됩니다.
+- 좁은 창에서 `show()`를 불러도 아무것도 보이지 않습니다. 요청만 저장했다가 다음 넓은 창에 씁니다.
+- Android·Desktop·Web에서는 `isAvailable`이 항상 `true`이므로 앱이 그리는 사이드바(예: `ModalNavigationDrawer`)를 그대로 씁니다.
 
 <a id="navigation-tint"></a>
 
@@ -564,7 +751,7 @@ NativeNavigationFrame(
 
 탭 바까지 덮는 바깥 스택이 필요하면 엔트리로 `listOf(NavEntry<NavKey>(TabsKey) { TabsChrome(tabEntries) }) + sharedEntries`를 사용합니다. `TabsKey`와 `TabsChrome`은 앱에서 정의합니다.
 
-아직 composition에 남은 화면 중 가장 최근에 등록한 바·검색 선언이 우선합니다. 새 화면이 선언하지 않으면 나가는 화면의 선언이 잠시 남을 수 있습니다. `systemImage`는 iOS SF Symbol 이름이므로 Android 아이콘은 렌더러에서 정합니다. 최소 도입 예제는 [App.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/App.kt)를 참고하세요. 선택 기능인 메뉴·툴바·검색은 샘플에서 생략합니다.
+아직 composition에 남은 화면 중 가장 최근에 등록한 바·검색 선언이 우선합니다. 새 화면이 선언하지 않으면 나가는 화면의 선언이 잠시 남을 수 있습니다. `systemImage`는 iOS SF Symbol 이름이므로 Android 아이콘은 렌더러에서 정합니다. 최소 도입 예제는 [App.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/App.kt)를 참고하세요. 툴바는 Home의 Row 5 상세 화면([Screens.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Screens.kt))과 메모 시트([Modals.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Modals.kt))에서, 검색은 검색 탭에서 확인할 수 있습니다. 선택 기능인 메뉴는 샘플에서 생략합니다.
 
 <a id="1단계-엔트리에-화면-정보를-더합니다"></a>
 <a id="2-엔트리와-화면-메타데이터-공통"></a>
@@ -587,9 +774,46 @@ entry<Detail>(metadata = { key -> nativeScreen(title = "Detail ${key.id}", hides
 | `hidesNavigationBar` | 생략 | `true`로 설정하면 네이티브 상단 바를 숨깁니다. 이 옵션을 사용하는 스택에서는 값을 생략한 화면에 바가 표시됩니다. |
 | `initialTrailing` | 생략 | push 시작 시 표시할 오른쪽 버튼입니다. 비활성 자리표시자는 `nativeBarTransitionPlaceholder`로 만듭니다. 전환이 끝나면 `NativeBarItems`의 버튼으로 교체합니다. |
 | `hidesTabBar` | `false` | `UITabBarController`에서 숨김. 그 위로 push한 화면에서도 숨김 유지 |
+| `hidesBottomAccessory` | 생략 | `true`면 이 화면이 맨 위에 있는 동안 `NativeTabs`의 `bottomAccessory`를 숨깁니다(iOS 26 이상). push를 시작할 때 빠지고, 뒤로 가기를 시작할 때 백스택이 바뀌기 전에 돌아옵니다. 그 위로 push한 화면에서는 다시 보입니다. |
 | `titleImage` | `null` | `@Composable () -> Painter`를 종횡비를 유지한 높이 28pt `titleView`로 표시 |
 
 로고는 기존 Compose 리소스로 `nativeScreen(title = "Home", titleImage = { painterResource(Res.drawable.logo) })`처럼 지정합니다. VoiceOver와 다음 화면의 뒤로 버튼을 위해 `title`을 유지합니다. iOS에서는 push 전에 호스트에서 painter를 실행하므로 화면 테마 색과 다크 모드 리소스가 적용되지 않습니다. 다른 플랫폼은 null 여부를 확인한 뒤 `Image(image(), contentDescription = title, modifier = Modifier.height(28.dp))`처럼 `titleImage`를 직접 그립니다. 제목 이미지는 이 프로젝트에서 시험 중인 기능입니다.
+
+<a id="modals"></a>
+
+### 모달: 시트와 전체 화면 커버
+
+엔트리 메타데이터에 `nativeSheet()`나 `nativeFullScreenCover()`를 더하면 그 엔트리는 push되지 않고 앞 화면 위에 모달로 표시됩니다. 같은 백스택을 쓰므로 모달을 열고 닫는 것도 리스트 변경입니다.
+
+```kotlin
+entry<NewMessage>(
+    metadata = nativeScreen(title = "New Message") +
+        nativeSheet(listOf(NativeSheetDetent.Medium, NativeSheetDetent.Large)),
+) { NewMessageScreen() }
+entry<Welcome>(metadata = nativeScreen(title = "Welcome") + nativeFullScreenCover()) { WelcomeScreen() }
+
+backStack.add(NewMessage) // 시트를 엽니다.
+```
+
+- 모달로 선언한 엔트리에서 새 모달이 시작됩니다. 그 뒤에 오는 모달 선언 없는 엔트리는 같은 모달 안에서 push되고, 다음 모달 엔트리는 그 위에 다시 모달로 열립니다. `[Home, Detail, NewMessage(시트), Recipient]`라면 Home과 Detail은 스택에, NewMessage와 Recipient는 시트 안에 놓입니다. 스택의 첫 엔트리에 선언한 모달은 무시합니다.
+- iOS에서는 모달마다 자기 `UINavigationController`를 가진 page sheet(`nativeSheet`)나 full screen(`nativeFullScreenCover`)으로 표시합니다. 시트는 `NativeSheetDetent.Medium`·`Large` 높이를 지원하며 가장 낮은 높이로 열립니다. 기본값은 `Large`입니다.
+- 사용자가 시트를 아래로 스와이프해 닫으면 시트 안의 엔트리 수만큼 `onBack`(공유 화면이면 `onSharedBack`)을 맨 위부터 호출합니다. 스와이프를 취소하면 백스택은 바뀌지 않습니다. 전체 화면 커버는 스와이프로 닫히지 않으므로 닫기 버튼에서 엔트리를 제거합니다.
+- 앱이 모달 엔트리를 제거하면 모달이 닫히며 콜백은 호출하지 않습니다. 모달 안에서 push한 화면이 있으면 모달 엔트리와 그 위의 엔트리를 함께 제거합니다.
+- 시트의 맨 위 화면에 back이 활성화된 [뒤로가기 핸들러](#back-handlers)가 있으면 시트를 스와이프해도 닫히지 않고 그 핸들러가 뒤로가기를 받습니다. 작성 중인 내용을 버릴지 물을 때 사용합니다.
+- 탭에서는 선택된 탭의 모달만 표시합니다. 다른 탭을 선택하면 애니메이션과 콜백 없이 내리고, 그 탭을 다시 선택하면 다시 표시합니다. 모달 안 화면에는 탭 바가 없으므로 `hidesTabBar`를 무시합니다. 루트를 전환하면 이전 루트의 모달은 콜백 없이 닫힙니다.
+- 바 아이템, 검색, FAB, 네이티브 스크롤, 키보드 여백, 상태 복원은 모달 안에서도 같습니다. 복원한 모달은 루트가 화면에 나타난 뒤 애니메이션 없이 표시합니다.
+
+Android·Desktop·Web에서는 라이브러리가 모달을 그리지 않습니다. `NavEntry.nativePresentation`(`NativePresentation.Sheet`, `NativePresentation.FullScreenCover`)을 읽어 `NavDisplay`의 `SceneStrategy`에서 표시합니다. 예제의 [`NativeSheetSceneStrategy`](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Modals.kt)는 맨 위 시트 엔트리를 Material 3 `ModalBottomSheet`로 띄웁니다. 시트의 바 선언은 별도 `NativeBarState`로 모아 시트 머리글에 그립니다. 이 단순한 전략에서는 시트 뒤에 push한 엔트리가 전체 화면으로 표시됩니다.
+
+```kotlin
+NavDisplay(
+    entries = entries,
+    onBack = onBack,
+    sceneStrategies = remember { listOf(NativeSheetSceneStrategy(), SinglePaneSceneStrategy()) },
+)
+```
+
+처음 버전은 시트 높이 두 가지와 전체 화면 커버만 제공합니다. 사용자 지정 높이, 선택한 높이의 상태, grabber, 모서리 반경, `formSheet`·popover·커스텀 전환, iPad 전용 크기 지정은 아직 없습니다.
 
 <a id="3-화면-작성-공통"></a>
 <a id="스크롤하는-화면"></a>
@@ -644,6 +868,53 @@ Scaffold(bottomBar = { FixedActions() }) { padding ->
 ```
 
 중첩된 `NativeScrollContent`에서는 안쪽 콘텐츠가 바운스를 소유하므로 바깥 프레임이나 고정 버튼까지 함께 움직이지 않습니다. 이 래퍼는 자동으로 삽입되지 않으며 스크롤 state·`userScrollEnabled`·콘텐츠 여백 연결을 대신하지 않습니다. iOS 외 플랫폼에서는 일반 `Box`로 동작합니다.
+
+<a id="bottom-input"></a>
+
+#### 키보드 위에 붙는 입력창(채팅)
+
+메시지 입력창처럼 화면 아래에 붙어 키보드를 따라 움직이는 바는 `NativeBottomBar`로 선언합니다. iOS에서는 UIKit 바에 그려집니다.
+
+- **배경:** iOS 26 이상에서는 Liquid Glass, 그 아래 버전에서는 시스템 바 재질입니다. 콘텐츠는 바 뒤까지 그려져 배경 너머로 비칩니다.
+- **키보드:** UIKit이 바를 키보드와 함께 옮깁니다. 목록을 키보드까지 끌어내리면 키보드가 손가락을 따라 내려가며 닫힙니다.
+
+네이티브 툴바(`NativeBarButton`만 들어감)와 탭 바의 `bottomAccessory`(키보드를 따르지 않음)는 입력창으로 쓸 수 없습니다. 아래 `ChatComposer`와 `MessageBubble`은 앱의 Composable입니다.
+
+```kotlin
+entry<ChatRoute>(metadata = nativeScreen(title = "채팅", hidesTabBar = true, hidesBottomAccessory = true)) {
+    ChatScreen()
+}
+
+@Composable
+fun ChatScreen() {
+    val state = rememberLazyListState()
+    val scroll = rememberNativeScroll(state)
+    val native = isNativeBottomBarAvailable
+    Column(Modifier.fillMaxSize()) {
+        NativeScrollContent(Modifier.weight(1f)) {
+            LazyColumn(
+                state = state,
+                reverseLayout = true, // index 0 = 최신 메시지, 맨 아래
+                userScrollEnabled = scroll.userScrollEnabled,
+                // iOS: 네이티브 여백 아래쪽에 입력창 높이가 들어 있다.
+                contentPadding = if (native) scroll.contentPadding else PaddingValues(),
+            ) { items(messages) { MessageBubble(it) } }
+        }
+        if (!native) ChatComposer(Modifier.navigationBarsPadding().imePadding())
+    }
+    NativeBottomBar { ChatComposer() } // 배경 없이 그린다.
+}
+```
+
+- 입력창에는 배경을 칠하지 않습니다. iOS에서는 바의 배경 위에 그려지기 때문입니다. 텍스트 필드도 컨테이너 색을 투명하게 둡니다.
+- 바 배경의 모서리는 `NativeBottomBar(cornerRadius = 16.dp)`처럼 바꿉니다. 바 높이의 절반을 넘지 않습니다. 생략하면 높이의 절반, 최대 24dp입니다(바 높이가 48dp 이하이면 캡슐 모양). 바 안쪽 버튼의 모서리는 바 반지름에서 바 가장자리까지 거리를 뺀 값으로 맞추면 자연스럽습니다.
+- 바의 내용은 화면과 별도인 composition에서 실행됩니다.
+  - 선언한 곳의 테마와 CompositionLocal, 엔트리의 ViewModel, lifecycle, `rememberSaveable` 상태, 뒤로가기 핸들러는 그대로 이어받습니다.
+  - 포커스는 바가 따로 가집니다. 화면에서 `LocalFocusManager.current.clearFocus()`를 부르면 바의 입력도 끝나고 키보드가 내려갑니다.
+- 화면의 네이티브 여백(`rememberNativeScroll`, `nativeContentPadding()`)에는 바 높이가 들어 있습니다. 그래서 목록의 마지막 항목이 바 위에서 멈춥니다. 역방향 목록은 키보드가 오르내려도 최신 메시지를 바 위에 유지합니다.
+- 이 화면에서는 탭 바와 하단 액세서리를 숨기는 것이 좋습니다. 숨기지 않으면 키보드가 없을 때 바가 그 위에 놓입니다.
+- `NativeBottomBar`는 화면당 하나만 선언합니다. iOS가 아닌 플랫폼(`isNativeBottomBarAvailable == false`)에서는 아무것도 그리지 않으므로 앱이 입력창을 직접 둡니다.
+- 예제의 Settings 탭에서 이 화면을 열 수 있습니다([Chat.kt](example/shared/src/commonMain/kotlin/zone/ien/navite/example/Chat.kt)).
 
 <a id="바-버튼-메뉴-툴바"></a>
 <a id="검색"></a>
@@ -710,7 +981,9 @@ fun EditorBar(
 }
 ```
 
-`leading`과 `trailing`은 왼쪽에서 오른쪽 순서이며 네이티브 뒤로 버튼은 유지됩니다. 위 예제는 Save를 마지막에 두어 오른쪽 끝에 표시합니다. `toolbar`는 해당 화면이 맨 위일 때만 표시됩니다. 동적 제목은 `NativeBarItems(title = ...)`로 덮어쓸 수 있지만, push 전환 시작부터 필요한 고정 제목은 `nativeScreen(title = ...)`에 둡니다.
+`leading`과 `trailing`은 왼쪽에서 오른쪽 순서이며 네이티브 뒤로 버튼은 유지됩니다. 위 예제는 Save를 마지막에 두어 오른쪽 끝에 표시합니다. `toolbar`는 해당 화면이 맨 위일 때만 표시됩니다. iOS 26 이상의 `NativeTabs`에서는 떠 있는 탭 바가 툴바를 가리고, 탭 바를 숨긴 화면에서는 하단 액세서리가 툴바를 가립니다. 그래서 툴바가 있는 화면은 `nativeScreen(hidesTabBar = true, hidesBottomAccessory = true)`로 탭 바와 액세서리를 숨깁니다. 예제의 Row 5 상세가 이렇게 구성되어 있습니다. 동적 제목은 `NativeBarItems(title = ...)`로 덮어쓸 수 있지만, push 전환 시작부터 필요한 고정 제목은 `nativeScreen(title = ...)`에 둡니다.
+
+`NativeBarItems(toolbar = actions, toolbarSharesBackground = true)`로 iOS 26 이상에서 일반 툴바 버튼을 하나의 Liquid Glass 배경에 묶을 수 있습니다. 버튼 간격을 유지하며 기본값은 분리형입니다. Row 5 상세의 **하단 툴바 배경**에서 **붙이기**와 **분리하기**를 바로 바꿀 수 있습니다.
 
 <a id="bar-button-options"></a>
 
@@ -871,22 +1144,25 @@ struct ContentView: View {
 
 | 구성 요소 | 설정 |
 | --- | --- |
-| Kotlin / Compose Multiplatform | 2.4.21 / 1.12.2 |
-| Navigation 3 runtime / UI | 1.2.1 / 1.2.0 |
-| Lifecycle / Material 3(예제) | 2.11.0 / 1.12.0-alpha03 |
-| AGP / Gradle | 9.3.1 / 9.7.0 |
+| Kotlin / Compose Multiplatform | 2.5.0 / 1.13.0 |
+| Navigation 3 runtime / UI | 1.2.2 / 1.2.0 |
+| Lifecycle / Material 3(예제) | 2.11.0 / 1.13.0 |
+| AGP / Gradle | 9.4.1 / 9.7.0 |
 | Gradle 데몬 / 컴파일 | JetBrains Runtime 25 / JDK 17 툴체인 |
 | Android | minSdk 29, compileSdk/targetSdk 37 |
 | iOS | 18.2 이상, `iosArm64`·`iosSimulatorArm64`. Liquid Glass는 iOS 26 이상 SDK 빌드 필요 |
 | 기타 라이브러리 타깃 | `jvm`, 브라우저 전용 `js`·`wasmJs` |
 
-CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Desktop 예제 빌드를 실행합니다. iOS 앱 빌드와 XCUITest는 실행하지 않습니다. [검증 이력](docs/verification.md)에 iOS 18.5·27.2 XCUITest와 Android 수동 검증 기록이 있습니다. 과거 결과이며 현재의 모든 변경을 보증하지 않습니다. 최근 기록된 제목 이미지 검증은 iOS 27.2 UI 테스트 15개 통과이며, 해당 기능은 iOS 18.x에서 재실행하지 않았습니다.
+CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Desktop 예제 빌드를 실행합니다. iOS 앱 빌드와 XCUITest는 실행하지 않습니다. [검증 이력](docs/verification.md)에 iOS 18.5·27.2 XCUITest와 Android 수동 검증 기록이 있습니다. 과거 결과이며 현재의 모든 변경을 보증하지 않습니다. 최근 기록(2026-12-20, 좁은 화면의 앱 사이드바 제거)에서는 iOS 27.3(iPhone 17)에서 UI 테스트 39개를 실행했습니다. 31개가 통과하고 3개가 실패했습니다. 2개는 이전부터 실패하던 탭 폭 검사이고, 1개는 테스트 코드를 고친 뒤 통과했습니다. 나머지는 해당 기기나 OS 버전 전용이라 건너뛰었습니다. 18.5 전체 실행은 기기 부하로 끝내지 못했고, 사이드바 UI 테스트만 통과를 확인했습니다.
 
 알려진 제약은 다음과 같습니다.
 
-- 런타임 OS 버전 분기를 두지 않습니다. 탭 바 최소화, `bottomAccessory`, 직접 만드는 glass 효과, 검색 탭 등 iOS 26 전용 기능은 노출하지 않습니다.
-- 탭은 루트에서만 사용합니다. 로그인·메인 흐름은 루트 선언을 바꾸며, 중첩 탭과 내비게이션 모달 API는 지원하지 않습니다.
-- iOS는 `otherPlatforms`를 실행하지 않으므로 안의 `NavDisplay` 전환 설정과 `sceneStrategy`는 적용되지 않습니다. 모든 엔트리는 push되는 전체 화면입니다. 다이얼로그·바텀시트는 내비게이션 엔트리 대신 화면 내용 안에서 띄웁니다.
+- iOS 26 이상에서만 적용되는 동작은 그보다 낮은 버전에서 무시되거나 기존 모양으로 표시됩니다. 네이티브 FAB는 iOS 26 이상에서 glass 버튼, 그 아래에서 filled 버튼입니다. `NativeBarSubtitle`은 iOS 26 이상에서 내비게이션 바 부제목, 그 아래에서 `prompt`입니다. `NativeSearchTab`의 `automaticallyActivatesSearch`, `NativeTabs`의 `tabBarMinimizeBehavior`와 `bottomAccessory`는 iOS 26 이상, `prominentTab`과 `tabSidebar`의 `Preferred`는 iOS 27 이상에서만 적용됩니다. `currentNativeFold`는 iOS 27.1 이상에서만 값이 있습니다.
+- 직접 만드는 glass 효과(`UIGlassEffect`)는 아직 제공하지 않습니다. 탭 바 최소화와 액세서리는 iPhone에서만 확인했고 iPad에서는 확인하지 않았습니다.
+- 탭은 루트에서만 사용합니다. 로그인·메인 흐름은 루트 선언을 바꾸며, 중첩 탭은 지원하지 않습니다.
+- 탭 사이드바는 iPad Pro 11, iPhone 17 Pro Max, iPhone Air, iPhone 17, iPhone Duo 시뮬레이터(iOS 27.3)에서, 접힌 곳 정보는 iPhone Duo 시뮬레이터에서 확인했습니다. 앱 사이드바는 iPad Pro 11, iPhone Air, iPhone 17 시뮬레이터(iOS 27.3)와 iPhone 16 시뮬레이터(iOS 18.5)에서 확인했습니다. 실기기와 Stage Manager 창 크기 변화는 확인하지 않았습니다. 목록·상세 분할 화면과 탭 그룹은 지원하지 않습니다.
+- iOS는 `otherPlatforms`를 실행하지 않으므로 안의 `NavDisplay` 전환 설정과 `sceneStrategy`는 적용되지 않습니다. [모달](#modals)로 선언하지 않은 엔트리는 push되는 전체 화면입니다. 다이얼로그는 내비게이션 엔트리 대신 화면 내용 안에서 띄웁니다.
+- 시트를 스와이프할 때는 시트 맨 위 화면의 뒤로가기 핸들러만 확인합니다. 시트 안에서 push한 화면이 위에 있으면 아래 화면의 핸들러를 거치지 않고 시트 전체가 닫힙니다. 모달은 iPhone에서만 확인했으며 iPad regular 너비의 시트 높이와 위치는 검증하지 않았습니다.
 - 이전 화면의 큰 제목이 접힌 상태에서 가장자리 스와이프로 돌아가면, push된 화면의 큰 제목이 인라인 제목과 겹칠 수 있습니다. UIKit 동작이며 큰 제목은 스택 루트에서만 사용하는 것을 권장합니다.
 - 같은 content key는 Navigation 3 상태를 공유합니다. 같은 라우트를 두 번 push할 수 있지만 push 횟수만으로 독립 상태가 되지는 않습니다.
 - 화면마다 세로 스크롤 컨테이너 하나만 연결하고 중첩 세로 스크롤은 동기화하지 않습니다. Lazy 레이아웃에는 네이티브 스크롤 인디케이터가 없습니다. 컨테이너는 사용자 스크롤을 끌 수 있어야 합니다.
@@ -898,7 +1174,7 @@ CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Des
 
 ## 예제 앱
 
-[Navite Example](example)은 Android·Desktop·iOS에서 `App()` 하나를 공유합니다. iOS에서 Home의 Row 4를 열면 탭 바가 사라지고, 상세 화면이 닫힌 뒤 다시 나타납니다. Home에서 당겨서 새로고침하면 Settings 탭의 배지가 갱신됩니다. 상세 화면에서는 전환 중 비활성 버튼과 즐겨찾기 액션을, Settings의 미리보기에서는 네이티브 상단 바 숨김을 확인할 수 있습니다.
+[Navite Example](example)은 Android·Desktop·iOS에서 `App()` 하나를 공유합니다. iOS에서 Home의 Row 4를 열면 탭 바가 사라지고, 상세 화면이 닫힌 뒤 다시 나타납니다. Home에서 당겨서 새로고침하면 Settings 탭의 배지가 갱신됩니다. 상세 화면에서는 전환 중 비활성 버튼과 즐겨찾기 액션을, Settings의 미리보기에서는 네이티브 상단 바 숨김을 확인할 수 있습니다. MY 탭에서는 탭 사이드바 설정을 바꾸거나 앱 사이드바(iPad와 가로로 둔 넓은 iPhone에서 옆 열)를 켜고, 폴더블 iPhone을 반쯤 접었을 때 화면이 접힌 곳을 기준으로 나뉘는 것을 볼 수 있습니다.
 
 ```bash
 example/run-sample.sh
