@@ -17,6 +17,7 @@ import platform.Foundation.runUntilDate
 import platform.UIKit.UINavigationController
 import platform.UIKit.UIScreen
 import platform.UIKit.UISplitViewController
+import platform.UIKit.UISplitViewControllerColumn
 import platform.UIKit.UISplitViewControllerDisplayModeOneBesideSecondary
 import platform.UIKit.UISplitViewControllerDisplayModeSecondaryOnly
 import platform.UIKit.UITabBarController
@@ -224,9 +225,12 @@ class SidebarTest {
         val split = assertNotNull(root.rootContent.splitController)
         val tabs = assertIs<UITabBarController>(root.splitContent.childViewControllers.single())
         val width = UIScreen.mainScreen.bounds.useContents { size.width }
-        assertTrue(split.primaryColumnWidth > 0.0)
-        assertEquals(split.primaryColumnWidth, tabs.view.minXInWindow())
-        assertEquals(width - split.primaryColumnWidth, tabs.tabBar.widthInWindow())
+        val primary = assertNotNull(split.viewControllerForColumn(UISplitViewControllerColumn.UISplitViewControllerColumnPrimary))
+        val sidebarView = (primary.navigationController ?: primary).view
+        val sidebarEdge = sidebarView.convertRect(sidebarView.bounds, toView = null).useContents { origin.x + size.width }
+        assertTrue(sidebarEdge > 0.0 && sidebarEdge < width)
+        assertEquals(sidebarEdge, tabs.view.minXInWindow(), 0.5)
+        assertEquals(width - sidebarEdge, tabs.tabBar.widthInWindow(), 0.5)
 
         state.hide()
         apply()
