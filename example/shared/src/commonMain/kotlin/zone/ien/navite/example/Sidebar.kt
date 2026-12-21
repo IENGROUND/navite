@@ -67,19 +67,24 @@ fun ExampleSidebar(state: NativeSidebarState, folder: Int, onFolderChange: (Int)
 /**
  * 다른 플랫폼: 라이브러리는 사이드바를 그리지 않으므로 Material 3 서랍으로 직접 그린다. 서랍은
  * [NativeSidebarState.isVisible]을 따르고, 사용자가 끌어 닫으면 상태에 알린다.
+ *
+ * 사이드바가 없을 때도 서랍을 두어 [content]를 늘 같은 자리에서 그린다. 사이드바를 켜고 끌 때 자리가
+ * 바뀌면 NavDisplay가 새로 만들어지고, 이전 화면이 정리되기 전에 같은 엔트리의 저장 상태 키를 다시
+ * 등록해 Android에서 앱이 종료된다("Key ... was used multiple times").
  */
 @Composable
 fun SidebarDrawer(sidebar: NativeSidebar?, content: @Composable () -> Unit) {
-    if (sidebar == null) {
-        content()
-        return
-    }
-    val state = sidebar.state
-    val drawer = rememberDrawerState(if (state.isVisible) DrawerValue.Open else DrawerValue.Closed)
-    LaunchedEffect(state, state.isVisible) {
-        if (state.isVisible) drawer.open() else drawer.close()
+    val state = sidebar?.state
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    LaunchedEffect(state, state?.isVisible) {
+        when {
+            state == null -> drawer.snapTo(DrawerValue.Closed)
+            state.isVisible -> drawer.open()
+            else -> drawer.close()
+        }
     }
     LaunchedEffect(state, drawer) {
+        state ?: return@LaunchedEffect
         // 처음 값은 건너뛴다: 열리는 애니메이션 중의 Closed를 닫힘으로 알리지 않는다.
         snapshotFlow { drawer.currentValue }.drop(1).collect { value ->
             if (value == DrawerValue.Closed) state.hide() else state.show()
@@ -87,7 +92,8 @@ fun SidebarDrawer(sidebar: NativeSidebar?, content: @Composable () -> Unit) {
     }
     ModalNavigationDrawer(
         drawerState = drawer,
-        drawerContent = { ModalDrawerSheet { sidebar.content() } },
+        gesturesEnabled = sidebar != null,
+        drawerContent = { if (sidebar != null) ModalDrawerSheet { sidebar.content() } },
         content = content,
     )
 }

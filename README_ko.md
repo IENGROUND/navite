@@ -660,6 +660,7 @@ if (sidebarState.isAvailable) {
 - 내용은 `NativeNavigationFrame`의 `frame`이 아닌 `providers` 안의 별도 composition에서 그려지므로 앱 테마를 직접 씌웁니다. 배경은 UIKit이 그리므로 그리지 않고, 여백은 `WindowInsets.safeDrawing`으로 둡니다. 좁은 창이 되어 옆 열이 빠지면 composition은 사라지지만 `rememberSaveable` 값은 유지됩니다.
 - `NativeTabs`에서 `sidebar`를 선언하면 `tabSidebar`는 무시되어 사이드바가 하나만 보입니다.
 - 다른 플랫폼에서는 `NativeNavigationScope.sidebar`를 받아 `isVisible`을 따르는 `ModalNavigationDrawer` 등으로 직접 그립니다. 라이브러리는 그리지 않습니다.
+  - `sidebar`가 `null`인지에 따라 화면을 감싸는 구조를 바꾸지 말고, 서랍을 늘 두고 `gesturesEnabled`와 서랍 내용만 바꿉니다. 사이드바를 켜고 끌 때 `NavDisplay`의 자리가 바뀌면 화면이 새로 만들어지면서, Android에서 같은 엔트리의 저장 상태 키가 두 번 등록되어 앱이 종료됩니다(`Key ... was used multiple times`). 예제의 `SidebarDrawer`를 참고하세요.
 - 좁은 창의 앱 사이드바, 목록·상세 분할 화면, 사이드바를 덮어 보이는 방식, 사이드바 폭 지정, 탭 그룹(`UITabGroup`), 힌지 각도는 지원하지 않습니다.
 
 **좁은 창(iPhone)에서 사이드바 내용 두기**

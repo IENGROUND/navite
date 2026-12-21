@@ -660,6 +660,7 @@ if (sidebarState.isAvailable) {   // no sidebar in a narrow iOS window: leave th
 - The content runs in its own composition inside `NativeNavigationFrame`'s `providers`, not its `frame`: wrap it in your theme. UIKit draws the background, so draw none; pad with `WindowInsets.safeDrawing`. When a narrow window removes the column the composition goes, but `rememberSaveable` values survive.
 - With `NativeTabs`, `tabSidebar` is ignored while `sidebar` is set, so only one sidebar shows.
 - On other platforms the app reads `NativeNavigationScope.sidebar` and draws it, e.g. a `ModalNavigationDrawer` that follows `isVisible`. The library draws nothing.
+  - Keep the drawer whether or not `sidebar` is `null`, and change only `gesturesEnabled` and the drawer content. If turning the sidebar on or off moves `NavDisplay`, its screens are created again, and on Android the saved-state key of the same entry is registered twice and the app crashes (`Key ... was used multiple times`). See the example's `SidebarDrawer`.
 - An app sidebar in narrow windows, list–detail split views, an overlay style, a custom width, tab groups (`UITabGroup`), and hinge angles are not supported.
 
 **Sidebar content in a narrow window (iPhone)**
