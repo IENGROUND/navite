@@ -225,7 +225,8 @@ fun App() {
                         appSidebar = appSidebar,
                         usesAppSidebar = usesAppSidebar,
                         onUsesAppSidebarChange = { usesAppSidebar = it },
-                        folder = sidebarFolders[folder],
+                        folder = folder,
+                        onFolderChange = { folder = it },
                     )
                 }
                 entry<SearchRoute>(metadata = nativeScreen(title = "Search", largeTitle = true)) {

@@ -662,6 +662,48 @@ if (sidebarState.isAvailable) {
 - 다른 플랫폼에서는 `NativeNavigationScope.sidebar`를 받아 `isVisible`을 따르는 `ModalNavigationDrawer` 등으로 직접 그립니다. 라이브러리는 그리지 않습니다.
 - 좁은 창의 앱 사이드바, 목록·상세 분할 화면, 사이드바를 덮어 보이는 방식, 사이드바 폭 지정, 탭 그룹(`UITabGroup`), 힌지 각도는 지원하지 않습니다.
 
+**좁은 창(iPhone)에서 사이드바 내용 두기**
+
+iPhone에는 시스템 사이드바가 없지만, 사이드바에 있던 기능은 다른 자리로 옮겨 남겨야 합니다. Apple 앱도 같은 방식입니다. 메일과 메모는 iPad 사이드바의 메일상자·폴더 목록을 iPhone에서 첫 화면으로 쓰고, 파일은 위치 목록을 탭의 첫 화면으로 씁니다. 내용에 따라 다음처럼 옮깁니다.
+
+| 사이드바 내용 | 좁은 창에서 둘 곳 | 방법 |
+| --- | --- | --- |
+| 앱의 큰 구역(홈, 검색, 보관함) | 탭 바 | 앱 사이드바 대신 `NativeTabs(tabSidebar = NativeTabSidebar.Adaptable)`. iPad에서는 사이드바, iPhone에서는 탭 바로 바뀝니다. |
+| 폴더·계정처럼 고르면 목록이 바뀌고 항목이 많은 것 | 스택의 첫 화면 | `isAvailable`이 `false`인 동안 백스택 맨 앞에 목록 화면을 둡니다. 회전이나 창 크기 변화로 값이 바뀌면 그 화면을 넣고 뺍니다. |
+| 몇 개 중 하나를 고르는 보기·필터 | 내비게이션 바 메뉴 | `NativeBarButton(menu = ...)`. iOS에서는 `UIMenu`입니다. |
+| 설명이나 입력이 필요한 내용 | 시트 | [모달](#modals) 엔트리 |
+
+사이드바 버튼과 대체 자리는 `isAvailable`로 나눕니다. 예제 MY 화면은 좁은 창에서 같은 보관함 목록을 메뉴로 고릅니다.
+
+```kotlin
+if (sidebarState.isAvailable) {
+    NativeBarItems(
+        leading = listOf(NativeBarButton("사이드바", systemImage = "sidebar.left", onClick = sidebarState::toggle)),
+    )
+} else {
+    // iOS의 좁은 창: 사이드바와 같은 목록을 내비게이션 바 메뉴로 고른다.
+    NativeBarItems(
+        leading = listOf(
+            NativeBarButton(
+                title = "보관함 선택",
+                systemImage = "folder",
+                menu = folders.mapIndexed { index, name ->
+                    NativeMenuAction(
+                        title = name,
+                        systemImage = if (index == selected) "checkmark" else null,
+                        onClick = { selected = index },
+                    )
+                },
+            ),
+        ),
+    )
+}
+```
+
+- 선택한 값(위의 `selected`)은 사이드바와 대체 자리가 함께 쓰도록 둘 바깥에 둡니다. 그래야 회전해서 옆 열과 메뉴가 바뀌어도 선택이 유지됩니다.
+- 좁은 창에서 `show()`를 불러도 아무것도 보이지 않습니다. 요청만 저장했다가 다음 넓은 창에 씁니다.
+- Android·Desktop·Web에서는 `isAvailable`이 항상 `true`이므로 앱이 그리는 사이드바(예: `ModalNavigationDrawer`)를 그대로 씁니다.
+
 <a id="navigation-tint"></a>
 
 ### 네이티브 내비게이션과 탭 강조색

@@ -930,7 +930,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - `NativeSidebarState`(`rememberNativeSidebarState(initiallyVisible = true)`로 저장): `show()`, `hide()`, `toggle()`, `isVisible`, `isAvailable`.
   - 저장하는 값은 마지막 요청(`isOpen`) 하나다. 넓은 창의 옆 열은 이 값을 따른다. 좁은 창에서 받은 요청도 남겨 다음 넓은 창에 쓴다.
   - iOS 루트가 붙어 있으면 `isVisible`과 `isAvailable`은 루트가 알린 값(옆 열이 보이는지, 창이 넓은지)이다. 좁은 창에서는 둘 다 false다. 다른 플랫폼은 마지막 요청이 곧 `isVisible`이고 `isAvailable`은 true다(앱이 직접 그림).
-  - 좁은 창에서는 앱이 `isAvailable`을 보고 사이드바 버튼을 빼고, 필요하면 같은 내용을 시트, 메뉴, 화면 같은 다른 곳에 둔다.
+  - 좁은 창에서는 앱이 `isAvailable`을 보고 사이드바 버튼을 빼고, 같은 내용을 탭 바, 스택의 첫 화면, 내비게이션 바 메뉴, 시트 중 맞는 곳에 둔다(README의 "좁은 창(iPhone)에서 사이드바 내용 두기"). 예제 MY 화면은 같은 보관함 목록을 내비게이션 바 메뉴(`NativeBarButton(menu)`)로 고른다.
 - `NativeTabs`에서 `sidebar`를 선언하면 `tabSidebar`를 `None`으로 넘긴다. 둘을 함께 켜면 iPad 가로에서 서로 가렸다(아래 실험).
 - 다른 플랫폼: `NativeNavigationScope.sidebar`로 넘긴다. 기본값은 `null`이다. 예제는 Material 3 `ModalNavigationDrawer`로 그린다.
 
@@ -970,7 +970,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - iosTest: `SidebarTest` 6개.
   - compact: 사이드바 없음(계층이 루트에 있고, 요청은 남고, composition 없음).
   - regular: 옆 열과 감싼 바 숨김, 크기 등급 전환 때 같은 계층 이동(compact에서 루트로, 다시 regular에서 요청대로 옆 열), 사이드바 제거, 탭 사이드바 대체, 탭이 사이드바 옆에 놓임. regular는 trait override로 만든다.
-- XCUITest `SidebarFoldUITests`의 앱 사이드바 3개: 일반 iPhone(사이드바와 버튼 없음, 가장자리 스와이프로 열리지 않음, push와 뒤로 가기 스와이프 유지), iPhone 회전(넓은 iPhone은 가로에서만 옆 열, 가로에서 숨긴 상태가 세로를 거쳐도 유지, 좁은 iPhone은 가로에서도 없음), iPad 옆 열(앱 버튼·UIKit 버튼으로 숨김, 회전 유지, 끄면 탭 사이드바 복귀). 옆 열이 보일 때 탭 바와 미니 플레이어가 사이드바 밖에 있는지 확인한다.
+- XCUITest `SidebarFoldUITests`의 앱 사이드바 3개: 일반 iPhone(사이드바와 버튼 없음, 내비게이션 바 메뉴로 보관함 선택, 가장자리 스와이프로 열리지 않음, push와 뒤로 가기 스와이프 유지), iPhone 회전(넓은 iPhone은 가로에서만 옆 열, 가로에서 숨긴 상태가 세로를 거쳐도 유지, 좁은 iPhone은 가로에서도 없음), iPad 옆 열(앱 버튼·UIKit 버튼으로 숨김, 회전 유지, 끄면 탭 사이드바 복귀). 옆 열이 보일 때 탭 바와 미니 플레이어가 사이드바 밖에 있는지 확인한다.
 
 **한계**
 - 좁은 창(일반 iPhone, 넓은 iPhone 세로, iPad Slide Over)에는 앱 사이드바가 없다. 앱이 `isAvailable`을 보고 내용을 다른 곳에 둔다.

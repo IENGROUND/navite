@@ -194,17 +194,28 @@ final class SidebarFoldUITests: ExampleAppTestCase {
         }
     }
 
-    /// 좁은 화면: 앱 사이드바가 없고, 앱은 사이드바 버튼을 빼고 상태를 알린다.
+    /// 좁은 화면: 앱 사이드바가 없고, 앱은 사이드바 버튼 대신 보관함 메뉴 버튼을 둔다.
     private func assertNoAppSidebar(_ phase: String, file: StaticString = #filePath, line: UInt = #line) {
         expectText("사이드바: 좁은 화면이라 없음", phase, file: file, line: line)
         XCTAssertFalse(element("보관함").exists, "\(phase): 사이드바 없음", file: file, line: line)
         XCTAssertFalse(barButton("사이드바 보기").exists, "\(phase): 사이드바 버튼 없음", file: file, line: line)
         XCTAssertFalse(barButton("사이드바 숨기기").exists, "\(phase): 사이드바 버튼 없음", file: file, line: line)
+        XCTAssertTrue(barButton("보관함 선택").exists, "\(phase): 보관함 메뉴 버튼", file: file, line: line)
         XCTAssertTrue(app.tabBars.buttons["MY"].exists, "\(phase): 탭 바", file: file, line: line)
     }
 
-    /// 일반 iPhone: 좁은 화면에는 UIKit의 옆 사이드바가 없으므로 앱 사이드바를 띄우지 않는다. 사이드바를
-    /// 선언해도 탭 전환, push, 가장자리 스와이프 뒤로 가기는 그대로다.
+    /// 내비게이션 바의 보관함 메뉴(UIMenu)에서 [folder]를 고른다.
+    private func pickFolderFromMenu(_ folder: String, file: StaticString = #filePath, line: UInt = #line) {
+        barButton("보관함 선택").tap()
+        let item = app.buttons.matching(NSPredicate(format: "label == %@", folder)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 3), "메뉴 항목 '\(folder)'", file: file, line: line)
+        report("folder menu")
+        item.tap()
+        pause(1)
+    }
+
+    /// 일반 iPhone: 좁은 화면에는 UIKit의 옆 사이드바가 없으므로 앱 사이드바를 띄우지 않는다. 같은 보관함은
+    /// 내비게이션 바 메뉴로 고른다. 사이드바를 선언해도 탭 전환, push, 가장자리 스와이프 뒤로 가기는 그대로다.
     func testOnANarrowIPhoneTheAppSidebarIsNotShown() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone 전용")
         try XCTSkipIf(XCUIDevice.shared.hinge != nil, "폴더블은 testFoldingTheInnerDisplay")
@@ -212,6 +223,8 @@ final class SidebarFoldUITests: ExampleAppTestCase {
         turnOnAppSidebar()
         report("app sidebar on")
         assertNoAppSidebar("세로")
+        pickFolderFromMenu("즐겨찾기")
+        expectText("보관함: 즐겨찾기", "메뉴로 고른 보관함")
         edgeSwipe(distance: 260, velocity: 600, hold: 0.1)
         pause(1)
         XCTAssertFalse(element("보관함").exists, "첫 화면의 가장자리 스와이프로도 열리지 않음")
@@ -252,6 +265,7 @@ final class SidebarFoldUITests: ExampleAppTestCase {
             return
         }
         expectText("보관함", "가로의 옆 열")
+        XCTAssertFalse(barButton("보관함 선택").exists, "옆 열이 있으면 메뉴 버튼 없음")
         XCTAssertLessThan(element("보관함").frame.minX, 300, "왼쪽 열")
         expectText("사이드바: 보임", "처음부터 보이는 상태(initiallyVisible)")
         assertClearOfAppSidebar("landscape")
@@ -286,6 +300,7 @@ final class SidebarFoldUITests: ExampleAppTestCase {
         expectText("보관함", "옆 열의 앱 사이드바")
         XCTAssertLessThan(element("보관함").frame.minX, 120, "왼쪽 열")
         XCTAssertFalse(showsSidebar, "탭 사이드바 대신 앱 사이드바")
+        XCTAssertFalse(barButton("보관함 선택").exists, "옆 열이 있으면 메뉴 버튼 없음")
         expectText("사이드바: 보임", "보이는 상태")
         assertClearOfAppSidebar("app sidebar")
         tap("즐겨찾기")

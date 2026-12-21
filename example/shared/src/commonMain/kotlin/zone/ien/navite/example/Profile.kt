@@ -34,6 +34,7 @@ import zone.ien.navite.NativeFold
 import zone.ien.navite.NativeBarButton
 import zone.ien.navite.NativeBarItems
 import zone.ien.navite.NativeFoldOrientation
+import zone.ien.navite.NativeMenuAction
 import zone.ien.navite.NativeSidebarState
 import zone.ien.navite.NativeTabSidebar
 import zone.ien.navite.currentNativeFold
@@ -43,7 +44,8 @@ import zone.ien.navite.nativeContentPadding
 
 /**
  * MY 탭 첫 화면. 탭 사이드바 설정을 바꾸거나 앱 사이드바를 켜고, 화면이 접힌 곳 정보를 보여준다.
- * 앱 사이드바를 켜면 사이드바를 둘 수 있는 넓은 화면에서 내비게이션 바 왼쪽 버튼으로 보이고 숨긴다.
+ * 앱 사이드바를 켜면 사이드바를 둘 수 있는 넓은 화면에서 내비게이션 바 왼쪽 버튼으로 보이고 숨긴다. 사이드바가
+ * 없는 좁은 화면(iPhone 세로 등)에서는 그 자리의 메뉴 버튼으로 같은 보관함을 고른다.
  *
  * iOS 27.1 이상의 폴더블 iPhone을 반쯤 접으면 접힌 곳을 기준으로 두 영역으로 나눈다. 내비게이션 바와
  * 사이드바를 뺀 콘텐츠 영역 안에 접힌 곳이 있을 때만 나눈다. 반쯤 접으면 UIKit이 사이드바를 접힌 곳
@@ -57,9 +59,9 @@ fun ProfileScreen(
     appSidebar: NativeSidebarState,
     usesAppSidebar: Boolean,
     onUsesAppSidebarChange: (Boolean) -> Unit,
-    folder: String,
+    folder: Int,
+    onFolderChange: (Int) -> Unit,
 ) {
-    // iOS의 좁은 화면에는 앱 사이드바가 없으므로 버튼도 뺀다.
     if (usesAppSidebar && appSidebar.isAvailable) {
         NativeBarItems(
             leading = listOf(
@@ -67,6 +69,23 @@ fun ProfileScreen(
                     title = if (appSidebar.isVisible) "사이드바 숨기기" else "사이드바 보기",
                     systemImage = "sidebar.left",
                     onClick = appSidebar::toggle,
+                ),
+            ),
+        )
+    } else if (usesAppSidebar) {
+        // iOS의 좁은 화면에는 앱 사이드바가 없다. 같은 보관함 목록을 내비게이션 바 메뉴(UIMenu)로 고른다.
+        NativeBarItems(
+            leading = listOf(
+                NativeBarButton(
+                    title = "보관함 선택",
+                    systemImage = "folder",
+                    menu = sidebarFolders.mapIndexed { index, name ->
+                        NativeMenuAction(
+                            title = name,
+                            systemImage = if (index == folder) "checkmark" else null,
+                            onClick = { onFolderChange(index) },
+                        )
+                    },
                 ),
             ),
         )
@@ -79,7 +98,7 @@ fun ProfileScreen(
     val profile = @Composable { Profile(profileImage) }
     val details = @Composable {
         FoldStatus(fold, occlusions.size)
-        SidebarPicker(tabSidebar, onTabSidebarChange, appSidebar, usesAppSidebar, onUsesAppSidebarChange, folder)
+        SidebarPicker(tabSidebar, onTabSidebarChange, appSidebar, usesAppSidebar, onUsesAppSidebarChange, sidebarFolders[folder])
     }
     Box(
         modifier = Modifier

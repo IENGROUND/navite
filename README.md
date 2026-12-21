@@ -662,6 +662,48 @@ if (sidebarState.isAvailable) {   // no sidebar in a narrow iOS window: leave th
 - On other platforms the app reads `NativeNavigationScope.sidebar` and draws it, e.g. a `ModalNavigationDrawer` that follows `isVisible`. The library draws nothing.
 - An app sidebar in narrow windows, list–detail split views, an overlay style, a custom width, tab groups (`UITabGroup`), and hinge angles are not supported.
 
+**Sidebar content in a narrow window (iPhone)**
+
+iPhone has no system sidebar, but what the sidebar offers still has to be reachable somewhere else. Apple's apps do the same: Mail and Notes show the mailbox or folder list from the iPad sidebar as the first screen on iPhone, and Files shows its locations as the first screen of a tab. Move the content by what it is:
+
+| Sidebar content | Narrow window | How |
+| --- | --- | --- |
+| The app's main sections (home, search, library) | Tab bar | `NativeTabs(tabSidebar = NativeTabSidebar.Adaptable)` instead of an app sidebar: a sidebar on iPad, a tab bar on iPhone. |
+| A long list that changes the content (folders, accounts) | First screen of the stack | While `isAvailable` is `false`, put a list screen at the start of the back stack. Add or remove it when rotation or resizing changes the value. |
+| A choice among a few views or filters | Navigation bar menu | `NativeBarButton(menu = ...)`, a `UIMenu` on iOS. |
+| Content that needs explanation or input | Sheet | A [modal](#modals) entry |
+
+Switch between the sidebar button and the substitute with `isAvailable`. The example's MY screen picks the same folders from a menu in a narrow window.
+
+```kotlin
+if (sidebarState.isAvailable) {
+    NativeBarItems(
+        leading = listOf(NativeBarButton("Sidebar", systemImage = "sidebar.left", onClick = sidebarState::toggle)),
+    )
+} else {
+    // Narrow iOS window: pick from the same list in a navigation bar menu.
+    NativeBarItems(
+        leading = listOf(
+            NativeBarButton(
+                title = "Folders",
+                systemImage = "folder",
+                menu = folders.mapIndexed { index, name ->
+                    NativeMenuAction(
+                        title = name,
+                        systemImage = if (index == selected) "checkmark" else null,
+                        onClick = { selected = index },
+                    )
+                },
+            ),
+        ),
+    )
+}
+```
+
+- Keep the selection (`selected` above) outside both, so the sidebar and the substitute share it and it survives rotation between the column and the menu.
+- `show()` in a narrow window shows nothing. The request is kept for the next wide window.
+- On Android, Desktop, and Web `isAvailable` is always `true`, so the app keeps drawing its own sidebar (e.g. a `ModalNavigationDrawer`).
+
 <a id="navigation-tint"></a>
 
 ### Native navigation and tab tint
