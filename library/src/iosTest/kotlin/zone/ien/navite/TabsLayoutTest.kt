@@ -55,6 +55,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * [NativeTabs] on `UITabBarController.tabs` (UITab, UISearchTab), in a window. UIKit objects are
@@ -605,6 +606,25 @@ class TabsLayoutTest {
         return presented.convertRect(presented.bounds, toLayer = null).useContents { origin.y }
     }
 
+    private fun awaitTransitionStart(navigation: UINavigationController, hasUpdatedTabBar: () -> Boolean) {
+        repeat(100) {
+            if (navigation.transitionCoordinator != null && hasUpdatedTabBar()) return
+            NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.01))
+        }
+        fail("the tab bar must update during the navigation transition")
+    }
+
+    private fun sampleUntilTransitionEnds(view: UIView?, navigation: UINavigationController): List<Double> {
+        val positions = mutableListOf<Double>()
+        repeat(200) {
+            if (navigation.transitionCoordinator == null) return positions
+            view?.let { positions += it.presentedMinY() }
+            NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.01))
+        }
+        assertNull(navigation.transitionCoordinator, "the navigation transition must finish")
+        return positions
+    }
+
     /**
      * iOS 26+: the tab bar stays in place and the accessory moves with the push and the pop, as
      * UIKit's `hidesBottomBarWhenPushed` does. Below iOS 26 the screen that shows the tab bar
@@ -622,35 +642,32 @@ class TabsLayoutTest {
 
         home += "detail"
         Snapshot.sendApplyNotifications()
-        spin(8)
-        assertNotNull(navigation.transitionCoordinator, "the push is still running")
-        assertTrue(tabs.tabBarHidden)
-        assertEquals(!isIos26, homeScreen.view.containsTabBar())
+        awaitTransitionStart(navigation) {
+            tabs.tabBarHidden && homeScreen.view.containsTabBar() == !isIos26
+        }
         assertEquals(homeBottom, homeScreen.view.bottomSafeArea, 0.5)
-        val duringPush = accessory?.presentedMinY()
-        spin(30)
+        val pushPositions = sampleUntilTransitionEnds(accessory, navigation)
         assertNull(navigation.transitionCoordinator)
         assertFalse(homeScreen.view.containsTabBar())
         val atBottom = accessory?.presentedMinY()
 
         home.removeAt(1)
         Snapshot.sendApplyNotifications()
-        spin(8)
-        assertNotNull(navigation.transitionCoordinator, "the pop is still running")
-        assertEquals(!isIos26, tabs.tabBarHidden)
-        assertEquals(!isIos26, homeScreen.view.containsTabBar())
+        awaitTransitionStart(navigation) {
+            tabs.tabBarHidden == !isIos26 && homeScreen.view.containsTabBar() == !isIos26
+        }
         assertEquals(homeBottom, homeScreen.view.bottomSafeArea, 0.5)
-        val duringPop = accessory?.presentedMinY()
-        spin(30)
+        val popPositions = sampleUntilTransitionEnds(accessory, navigation)
         assertFalse(tabs.tabBarHidden)
         assertFalse(homeScreen.view.containsTabBar())
         assertEquals(0.0, homeScreen.additionalSafeAreaInsets.useContents { bottom })
         assertNull(homeScreen.bottomInsetWithoutTabBar)
         if (accessory == null) return
-        val positions = "accessory $aboveTabBar, push $duringPush, bottom $atBottom, pop $duringPop"
-        // Registered too late, UIKit moved the accessory only once the transition ended (27.3).
-        assertTrue(duringPush!! > aboveTabBar!! + 1 && duringPush < atBottom!! - 1, positions)
-        assertTrue(duringPop!! > aboveTabBar + 1 && duringPop < atBottom - 1, positions)
+        val positions = "accessory $aboveTabBar, push $pushPositions, bottom $atBottom, pop $popPositions"
+        val top = assertNotNull(aboveTabBar)
+        val bottom = assertNotNull(atBottom)
+        assertTrue(pushPositions.any { it > top + 1 && it < bottom - 1 }, positions)
+        assertTrue(popPositions.any { it > top + 1 && it < bottom - 1 }, positions)
         assertEquals(aboveTabBar, accessory.presentedMinY(), 0.5)
     }
 }

@@ -230,10 +230,8 @@ private class SidebarColumnController(private val content: UIView) : UIViewContr
  * The split's secondary column, which holds the navigation hierarchy. UIKit wraps a column's
  * controller in a navigation controller; its bar is hidden, since the hierarchy has its own.
  *
- * From iOS 26 the column extends under the sidebar and only its safe area leaves the sidebar out.
- * A tab bar controller ignores that horizontal inset: its tab bar and bottom accessory would lie
- * across the whole width, partly under the sidebar. So the hierarchy is laid out beside the
- * sidebar instead, in the part of the column the sidebar leaves.
+ * UIKit이 오른쪽 열을 사이드바 밑까지 배치할 수 있다. 탭 바와 액세서리가 사이드바에
+ * 가리지 않도록 두 열의 실제 프레임을 기준으로 내비게이션 계층을 배치한다.
  */
 @OptIn(ExperimentalForeignApi::class)
 private class SidebarContentController : UIViewController(nibName = null, bundle = null) {
@@ -249,22 +247,33 @@ private class SidebarContentController : UIViewController(nibName = null, bundle
 
     override fun viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
+        layoutHierarchy()
+    }
+
+    fun layoutHierarchy() {
         val frame = hierarchyFrame()
         childViewControllers.forEach { (it as UIViewController).view.setFrame(frame) }
     }
 
-    /**
-     * The column without the sidebar's part of its safe area: the edge whose inset is larger than
-     * the split's own (the window's) is the sidebar's. On iOS 18, where the column starts beside
-     * the sidebar, the insets are equal and the hierarchy fills the column.
-     */
     private fun hierarchyFrame(): CValue<CGRect> {
-        val outer = splitViewController?.view?.safeAreaInsets?.useContents { left to right } ?: return view.bounds
-        val inner = view.safeAreaInsets.useContents { left to right }
-        val leading = if (inner.first > outer.first) inner.first else 0.0
-        val trailing = if (inner.second > outer.second) inner.second else 0.0
+        val split = splitViewController ?: return view.bounds
+        if (split.displayMode == UISplitViewControllerDisplayModeSecondaryOnly) return view.bounds
+        val primary = split.viewControllerForColumn(UISplitViewControllerColumn.UISplitViewControllerColumnPrimary)
+        val sidebar = (primary?.navigationController ?: primary)?.viewIfLoaded ?: return view.bounds
+        val window = view.window ?: return view.bounds
+        if (sidebar.window != window) return view.bounds
+        val (sidebarLeft, sidebarRight) = view.convertRect(sidebar.bounds, fromView = sidebar).useContents {
+            origin.x to (origin.x + size.width)
+        }
         return view.bounds.useContents {
-            CGRectMake(origin.x + leading, origin.y, size.width - leading - trailing, size.height)
+            val right = origin.x + size.width
+            if ((sidebarLeft + sidebarRight) / 2 < origin.x + size.width / 2) {
+                val left = sidebarRight.coerceIn(origin.x, right)
+                CGRectMake(left, origin.y, right - left, size.height)
+            } else {
+                val end = sidebarLeft.coerceIn(origin.x, right)
+                CGRectMake(origin.x, origin.y, end - origin.x, size.height)
+            }
         }
     }
 
@@ -281,7 +290,7 @@ private class SidebarContentController : UIViewController(nibName = null, bundle
  */
 private class SidebarSplitController(
     column: UIViewController,
-    val content: UIViewController,
+    val content: SidebarContentController,
     private val onColumnShownChange: (Boolean) -> Unit,
 ) : UISplitViewController(style = UISplitViewControllerStyle.UISplitViewControllerStyleDoubleColumn),
     UISplitViewControllerDelegateProtocol {
@@ -295,6 +304,11 @@ private class SidebarSplitController(
         preferredSplitBehavior = UISplitViewControllerSplitBehavior.UISplitViewControllerSplitBehaviorTile
         setViewController(column, forColumn = UISplitViewControllerColumn.UISplitViewControllerColumnPrimary)
         setViewController(content, forColumn = UISplitViewControllerColumn.UISplitViewControllerColumnSecondary)
+    }
+
+    override fun viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        content.layoutHierarchy()
     }
 
     fun applyOpen(open: Boolean, animated: Boolean) {
