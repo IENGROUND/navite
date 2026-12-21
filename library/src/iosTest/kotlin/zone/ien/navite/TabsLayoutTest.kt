@@ -255,6 +255,40 @@ class TabsLayoutTest {
         assertEquals(1, tabs.navigation(1).viewControllers.size)
     }
 
+    @Test
+    fun addingAndRemovingSearchKeepsTheHomeTabScreenAndBadge() {
+        val search = mutableStateOf(false)
+        val badge = mutableStateOf<Int?>(2)
+        val tabs = show {
+            val home = NativeTab("Home", "house", listOf("home", "detail"), image = null, badgeCount = badge.value)
+            NativeTabs(
+                tabs = if (search.value) listOf(home, NativeSearchTab(listOf("search"))) else listOf(home),
+                selectedTab = 0,
+                onTabSelected = {},
+                entryProvider = entryProvider,
+            ) {}
+        }
+        val homeTab = tabs.tab(0)
+        val homeNavigation = tabs.navigation(0)
+        val detail = assertNotNull(homeNavigation.topViewController)
+
+        badge.value = null
+        search.value = true
+        apply()
+        assertIs<UISearchTab>(tabs.tab(1))
+        assertEquals(homeTab, tabs.tab(0))
+        assertEquals(homeNavigation, tabs.navigation(0))
+        assertEquals(detail, tabs.navigation(0).topViewController)
+        assertEquals("2", tabs.tab(0).badgeValue)
+
+        search.value = false
+        apply()
+        assertEquals(1, tabs.tabs.size)
+        assertEquals(homeTab, tabs.tab(0))
+        assertEquals(detail, tabs.navigation(0).topViewController)
+        assertEquals("2", tabs.tab(0).badgeValue)
+    }
+
     private val twoTabs = listOf(NativeTab("Home", "house", listOf("home")), NativeTab("Settings", "gearshape", listOf("settings")))
 
     @Test

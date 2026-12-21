@@ -697,13 +697,19 @@ private class TabsLayout(
         if (rebuilt || (selectionChanged && animatedTabIndex != selectedTab)) stopTabIconAnimation()
         appSelectedTab = selectedTab
         if (rebuilt) {
-            stacks.forEach { it.dispose() }
-            stacks = tabs.map {
-                ModalCoordinator(UINavigationController(), leases, titleImages, systemTheme, onModalCreated, presenter = presenter)
+            val retained = newRoles.indices.map { roles.getOrNull(it) == newRoles[it] }
+            stacks.forEachIndexed { index, stack ->
+                if (retained.getOrNull(index) != true) stack.dispose()
             }
-            uiTabs = stacks.mapIndexed { index, stack -> createTab(index, newRoles[index], stack.base.navigationController) }
+            stacks = newRoles.indices.map { index ->
+                if (retained[index]) stacks[index]
+                else ModalCoordinator(UINavigationController(), leases, titleImages, systemTheme, onModalCreated, presenter = presenter)
+            }
+            uiTabs = stacks.mapIndexed { index, stack ->
+                if (retained[index]) uiTabs[index] else createTab(index, newRoles[index], stack.base.navigationController)
+            }
+            items = newRoles.indices.map { index -> if (retained[index]) items[index] else null }
             roles = newRoles
-            items = List(tabs.size) { null }
             tabBarController.setTabs(uiTabs, animated = false)
         }
         tabs.forEachIndexed { index, tab ->

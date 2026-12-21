@@ -339,6 +339,28 @@ class ModalCoordinatorTest {
     }
 
     @Test
+    fun aCoverReplacingTheSheetDuringTheSwipeKeepsTheSameEntry() {
+        var transitioning = false
+        val chain = chain { transitioning }
+        own += listOf("home", "sheet")
+        chain.show()
+        chain.awaitIdle()
+
+        transitioning = true
+        chain.update(
+            entries = listOf(entry("home"), NavEntry("sheet", metadata = nativeFullScreenCover()) {}),
+            onBack = { calls += "own" },
+        )
+        transitioning = false
+        presenter.swipeDownTop()
+        chain.awaitIdle()
+
+        assertEquals(emptyList(), calls)
+        val cover = assertIs<ModalNavigationController>(presenter.top)
+        assertEquals(UIModalPresentationFullScreen, cover.modalPresentationStyle)
+    }
+
+    @Test
     fun anUpdateDuringAPresentationWaitsForItsEnd() {
         val chain = chain()
         own += "home"
@@ -485,7 +507,7 @@ class ModalCoordinatorTest {
         val root = NativeNavigationRootController(
             content = {
                 NativeNavigationTint(Color.Red) {
-                    NativeStack(backStack, entryProvider = ::entry) {}
+                    NativeStack(backStack, {}, emptyList(), ::entry) {}
                 }
             },
             restoredState = null,

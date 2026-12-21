@@ -217,6 +217,22 @@ public fun <T : Any> NativeSearchTab(
  *
  * @param onBack called once per popped screen (iOS: back button, edge swipe, long-press menu;
  *   elsewhere: [NativeNavigationScope.onBack]). It must remove the last entry of [backStack].
+ * @param otherPlatforms the app's UI on platforms other than iOS.
+ */
+@Composable
+public fun <T : Any> NativeStack(
+    backStack: List<T>,
+    onBack: () -> Unit = { (backStack as? MutableList<T>)?.removeLastOrNull() },
+    entryDecorators: List<NavEntryDecorator<T>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+    entryProvider: (key: T) -> NavEntry<T>,
+    otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,
+) {
+    NativeStack(backStack, onBack, sidebar = null, entryDecorators, entryProvider, otherPlatforms)
+}
+
+/**
+ * A [NativeStack] with an optional app sidebar.
+ *
  * @param sidebar a sidebar of the app's own content beside the stack, or `null`: see
  *   [NativeSidebar]. Other platforms receive it as [NativeNavigationScope.sidebar].
  * @param otherPlatforms the app's UI on platforms other than iOS.
@@ -225,7 +241,7 @@ public fun <T : Any> NativeSearchTab(
 public fun <T : Any> NativeStack(
     backStack: List<T>,
     onBack: () -> Unit = { (backStack as? MutableList<T>)?.removeLastOrNull() },
-    sidebar: NativeSidebar? = null,
+    sidebar: NativeSidebar?,
     entryDecorators: List<NavEntryDecorator<T>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
     entryProvider: (key: T) -> NavEntry<T>,
     otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,

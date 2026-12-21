@@ -69,8 +69,8 @@ internal class ModalCoordinator(
     /** A first pass completed: later presentations animate (the first one, e.g. restored, does not). */
     private var initialized = false
 
-    /** Keys of the last target applied completely; another target is pending until it is. */
-    private var applied: List<ScreenKey>? = null
+    /** The last target applied completely, including how each screen was presented. */
+    private var applied: TargetState? = null
 
     /** A present or dismiss this coordinator started is running. */
     private var presentationInFlight = false
@@ -127,7 +127,7 @@ internal class ModalCoordinator(
     private fun wire(stack: StackCoordinator) {
         // Only the top stack of the target can pop by itself, and only while no newer target waits.
         stack.hasPendingElsewhere = {
-            targetKeys() != applied || stack !== stacks.last() || segments().size != stacks.size
+            targetState() != applied || stack !== stacks.last() || segments().size != stacks.size
         }
         stack.onNativePop = { remaining -> trimAfterNativePop(stack, remaining) }
         stack.onSettled = { apply() }
@@ -220,7 +220,7 @@ internal class ModalCoordinator(
             present(modal, from, animated = animate && modals.size + 1 == wanted.size)
             return
         }
-        applied = targetKeys()
+        applied = targetState()
         initialized = true
     }
 
@@ -284,14 +284,15 @@ internal class ModalCoordinator(
     private fun onNativeDismissal(index: Int) {
         val shown = stacks.flatMap { it.shownKeys }
         val remaining = stacks.take(index + 1).sumOf { it.size }
-        val removals = if (targetKeys() != applied) emptyList() else nativeRemovals(shown, targetKeys(), remaining)
+        val current = targetState()
+        val removals = if (current == applied) nativeRemovals(shown, current.screens, remaining) else emptyList()
         val removed = modals.drop(index)
         modals = modals.take(index)
         removed.forEach { it.stack.dispose() }
         if (removals.isNotEmpty()) {
             target = target.take(remaining)
             sharedFrom = minOf(sharedFrom, remaining)
-            applied = targetKeys()
+            applied = targetState()
             removals.forEach { shared -> if (shared) onSharedBack() else onBack() }
             Snapshot.sendApplyNotifications()
         }
@@ -306,11 +307,15 @@ internal class ModalCoordinator(
         val size = stacks.take(index).sumOf { it.size } + remaining
         target = target.take(size)
         sharedFrom = minOf(sharedFrom, size)
-        applied = targetKeys()
+        applied = targetState()
     }
 
-    private fun targetKeys(): List<ScreenKey> =
-        target.mapIndexed { index, entry -> ScreenKey(entry.contentKey, index >= sharedFrom) }
+    private data class TargetState(val screens: List<ScreenKey>, val presentations: List<NativePresentation?>)
+
+    private fun targetState(): TargetState = TargetState(
+        screens = target.mapIndexed { index, entry -> ScreenKey(entry.contentKey, index >= sharedFrom) },
+        presentations = target.drop(1).map { it.nativePresentation },
+    )
 
     private class Segment(val start: Int, val end: Int, val presentation: NativePresentation?)
 

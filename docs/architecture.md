@@ -715,6 +715,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 **탭 바 검색 탭** (`NativeSearchTab`, 7장 2026-12-16)
 - 자기 백스택을 가진 탭이다. 검색 필드는 검색 탭 루트 화면의 `NativeSearchBar`(위 `UISearchController`)다. `NativeTabs`에 하나만 둘 수 있다.
 - iOS는 `UISearchTab`(`preferredPlacement = pinned`)이다. 제목과 아이콘은 시스템 값을 쓴다.
+- 탭을 추가하거나 제거할 때는 같은 인덱스에 같은 역할로 남은 탭과 내비게이션 컨트롤러를 재사용한다. 검색 탭을 끝에 추가해도 기존 탭의 화면과 배지가 유지된다.
 - iOS 27.3: 검색 탭은 다음 중 하나일 때만 탭 묶음 밖의 원형 버튼으로 따로 표시된다(실측). 둘 다 아니면 다른 탭과 한 묶음에 일반 탭으로 들어간다. `pinned`만으로는 분리되지 않는다.
   - `NativeTabs(prominentTab)`으로 검색 탭을 강조한다(`prominentTabIdentifier`).
   - `automaticallyActivatesSearch`를 켜고 `prominentTab`을 비운다.
@@ -753,7 +754,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 **UIKit → Kotlin**
 - 사용자가 시트를 스와이프로 닫으면 `presentationControllerDidDismiss`에서 그 시트와 위 모달의 엔트리 수만큼 콜백을 맨 위부터 호출한다. 공유 엔트리는 `onSharedBack`, 나머지는 `onBack`이다(`nativeRemovals`).
 - `presentationControllerWillDismiss`부터 전환이 끝날 때까지는 Kotlin 상태를 적용하지 않는다. 스와이프를 취소하면 아무것도 보고하지 않고 그동안 받은 상태를 적용한다.
-- 스와이프 중에 Kotlin 백스택이 바뀌었으면(예: 시트 안 push) 새 상태가 이긴다. 보고하지 않고, 새 상태에 시트가 있으면 다시 띄운다. 모달 안 스택의 네이티브 pop도 같은 이유로 맨 위 스택이고 대기 중인 상태가 없을 때만 보고한다.
+- 스와이프 중에 Kotlin 백스택이나 엔트리의 표시 방식이 바뀌면 새 상태를 적용한다. 같은 키의 시트를 전체 화면 커버로 바꾸는 경우에도 이전 시트의 닫기 콜백을 보고하지 않는다. 모달 안 스택의 네이티브 pop도 같은 이유로 맨 위 스택이고 대기 중인 상태가 없을 때만 보고한다.
 - 시트의 맨 위 화면에 back이 켜진 핸들러가 있으면 `presentationControllerShouldDismiss`가 `false`를 돌려주고, `presentationControllerDidAttemptToDismiss`에서 그 핸들러에 back을 보낸다(6.9장의 probe를 쓴다, `NativeBackHandling.takesDismissal`). forward 전용 핸들러는 시트를 막지 않는다.
 
 **탭, 공유 화면, 루트 전환**
@@ -927,6 +928,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 
 **API** (commonMain `NativeSidebar.kt`)
 - `NativeStack(sidebar = ...)`, `NativeTabs(sidebar = ...)`: `NativeSidebar(state, content)` 또는 `null`.
+- `NativeStack`은 1.0.0 시그니처를 유지하고, `sidebar`를 명시하는 오버로드를 제공한다.
 - `NativeSidebarState`(`rememberNativeSidebarState(initiallyVisible = true)`로 저장): `show()`, `hide()`, `toggle()`, `isVisible`, `isAvailable`.
   - 저장하는 값은 마지막 요청(`isOpen`) 하나다. 넓은 창의 옆 열은 이 값을 따른다. 좁은 창에서 받은 요청도 남겨 다음 넓은 창에 쓴다.
   - iOS 루트가 붙어 있으면 `isVisible`과 `isAvailable`은 루트가 알린 값(옆 열이 보이는지, 창이 넓은지)이다. 좁은 창에서는 둘 다 false다. 다른 플랫폼은 마지막 요청이 곧 `isVisible`이고 `isAvailable`은 true다(앱이 직접 그림).

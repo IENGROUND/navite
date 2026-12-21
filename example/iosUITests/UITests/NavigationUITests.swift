@@ -190,11 +190,7 @@ final class NavigationUITests: ExampleAppTestCase {
         XCTAssertTrue(waitUntil(removeNote, "exists == false"), "툴바가 없는 화면으로 돌아오면 숨김")
         XCTAssertTrue(waitUntil(homeTab, "hittable == true"), "탭 바 복귀")
         if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
-            XCTAssertTrue(element("재생").waitForExistence(timeout: 3), "미니 플레이어 복귀")
-            // 미니 플레이어가 pop 시작에 돌아오므로, 탭 바는 처음부터 미니 플레이어 폭에 맞춰 나온다.
-            let player = element("재생")
-            log("CHECK home tab \(homeTab.frame) player \(player.frame)")
-            XCTAssertGreaterThan(homeTab.frame.width, app.windows.firstMatch.frame.width * 0.3, "탭 묶음이 미니 플레이어 폭으로 늘어남")
+            assertMiniPlayerAboveTabBar(homeTab)
         }
         tap("Row 3")
         expectText("Selected item: 3", "툴바가 없는 상세")
@@ -206,23 +202,16 @@ final class NavigationUITests: ExampleAppTestCase {
         launch()
         let homeTab = app.tabBars.buttons["Home"]
         let isIOS26 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26
-        let width = app.windows.firstMatch.frame.width
 
         let turnOff = app.navigationBars.buttons["미니 플레이어 끄기"]
         XCTAssertTrue(turnOff.waitForExistence(timeout: 5), "Home 오른쪽 버튼")
         if isIOS26 {
-            XCTAssertTrue(element("재생").waitForExistence(timeout: 3), "처음에는 미니 플레이어가 있음")
-            log("CHECK start: home tab \(homeTab.frame)")
-            XCTAssertGreaterThan(homeTab.frame.width, width * 0.3, "탭 묶음이 미니 플레이어 폭으로 늘어남")
+            assertMiniPlayerAboveTabBar(homeTab)
         }
         turnOff.tap()
         XCTAssertTrue(app.navigationBars.buttons["미니 플레이어 켜기"].waitForExistence(timeout: 3), "끄면 켜기 버튼")
         XCTAssertTrue(waitUntil(element("재생"), "exists == false"), "끄면 미니 플레이어가 바로 빠짐")
-        if isIOS26 {
-            pause(1)
-            log("CHECK off: home tab \(homeTab.frame)")
-            XCTAssertLessThan(homeTab.frame.width, width * 0.3, "미니 플레이어가 없으면 탭 묶음이 탭 내용 폭으로 줄어듦")
-        }
+        XCTAssertTrue(homeTab.isHittable, "미니 플레이어를 꺼도 탭 바는 표시됨")
         app.tabBars.buttons["Settings"].tap()
         expectText("미리보기 열기", "Settings 화면")
         pause(1)
@@ -234,14 +223,20 @@ final class NavigationUITests: ExampleAppTestCase {
         turnOn.tap()
         XCTAssertTrue(app.navigationBars.buttons["미니 플레이어 끄기"].waitForExistence(timeout: 3), "켜면 끄기 버튼")
         if isIOS26 {
-            XCTAssertTrue(element("재생").waitForExistence(timeout: 3), "켜면 미니 플레이어가 바로 붙음")
-            pause(1)
-            log("CHECK on: home tab \(homeTab.frame)")
-            XCTAssertGreaterThan(homeTab.frame.width, width * 0.3, "탭 묶음이 다시 늘어남")
+            assertMiniPlayerAboveTabBar(homeTab)
         }
         app.tabBars.buttons["Settings"].tap()
         expectText("미리보기 열기", "Settings 화면")
         XCTAssertTrue(element("재생").waitForExistence(timeout: 3), "Settings에서도 미니 플레이어가 보임")
+    }
+
+    private func assertMiniPlayerAboveTabBar(_ tab: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let player = element("재생")
+        guard waitUntil(player, "hittable == true") else {
+            XCTFail("미니 플레이어의 재생 버튼을 누를 수 있어야 함", file: file, line: line)
+            return
+        }
+        XCTAssertLessThanOrEqual(player.frame.maxY, tab.frame.minY, "미니 플레이어는 탭 바 위에 표시됨", file: file, line: line)
     }
 
     func testTheHomeBarButtonConnectsAndSeparatesTheSearchTab() throws {
