@@ -270,7 +270,7 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
   - Compose 뷰(`ComposeUIViewController.view`)는 proxy의 subview로 두고 viewport에 고정한다. 고무줄 overscroll 중에만 가장자리에 붙여 함께 움직인다.
 - **스크롤 처리**
   - 세로 스크롤 제스처와 물리 동작(감속, 바운스, 상태 바 탭)은 proxy가 처리한다. 화면의 주 리스트는 `userScrollEnabled = false`로 두고, proxy offset을 delta로 받아 `dispatchRawDelta`로 따라간다.
-  - `LazyColumn(reverseLayout = true)`에서는 Compose 목록의 시작점을 UIKit의 아래쪽에 대응시킨다. 전체 높이를 재계산하면 아래쪽 경계까지의 거리를 유지해 현재 항목이 밀리지 않게 한다. 상태 바를 탭하면 Compose가 마지막 항목의 위쪽 끝까지 이동하고 proxy가 그 위치를 따라간다.
+  - `LazyColumn(reverseLayout = true)`에서는 Compose 목록의 시작점을 UIKit의 아래쪽에 대응시킨다. 전체 높이를 재계산하면 아래쪽 경계까지의 거리를 유지해 현재 항목이 밀리지 않게 한다. 이때 위치는 `contentOffset`에 대입한다. `setContentOffset(_:animated: false)`는 진행 중인 관성을 멈추고, 관성이 남은 채 다시 잡은 목록을 보정한 만큼 튀게 한다(순수 UIKit도 같음, 27.3 실측). 상태 바를 탭하면 Compose가 마지막 항목의 위쪽 끝까지 이동하고 proxy가 그 위치를 따라간다.
   - Compose 쪽 사용자 스크롤은 반드시 꺼야 한다(`NativeScroll.userScrollEnabled`).
     - 켜 두면 Compose의 드래그 감지가 터치를 가져가 proxy pan이 시작되지 않는다.
     - 그러면 바는 Compose 스크롤을 따라 접히지만(프로그램 이동), 맨 위로 돌아와도 큰 타이틀이 다시 펼쳐지지 않는다. 2026-11-14 Hotpot의 라이선스 목록과 설정 화면에서 발견했다.
@@ -741,7 +741,8 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
   - iPad와 `tabSidebar`가 `None`이 아닐 때: 상단 탭 바와 사이드바는 탭 바의 방향을 따르지 않아 역순 목록이 그대로 보인다.
   - `NativeSearchTab`이 있을 때: UIKit이 `UISearchTab`을 배열 끝에 고정해 순서가 어긋나고, 다른 탭이 저절로 선택됐다(27.3 실측).
   - iPhone Duo의 세로 막대: 탭 바의 방향을 따르지 않아 순서만 위아래로 뒤집혔다(27.3 실측). trait `verticalBarEdge`(27.1)로 판단하고, trait이 바뀌면 다시 배치한다(`NativeTabBarController.onTraitsChanged`).
-- 액세서리가 있으면 `tabBarMinimizeBehavior`를 `never`로 둔다. 줄어든 탭 바 옆의 한 줄 액세서리를 UIKit이 화면 오른쪽 밖에 놓았다(27.3 실측). 액세서리가 없을 때의 최소화와, 탭 바를 숨긴 화면의 액세서리는 정상이다.
+- 줄어든 탭 바 옆의 한 줄 액세서리: UIKit은 탭 바와 액세서리를 함께 담은 뷰(`tabBar.superview`)의 방향으로 자리를 계산한다. 탭 바만 뒤집으면 양쪽 원형 버튼의 앞뒤가 바뀌어 폭이 음수가 되고, 액세서리가 화면 오른쪽 밖(x 388pt, 폭 374pt)에 놓였다(27.3 실측). 그래서 레이아웃마다 그 뷰의 `semanticContentAttribute`를 탭 바와 맞춘다(`NativeTabBarController.viewDidLayoutSubviews`). 맞추면 `Trailing`과 같은 폭(222pt)으로 두 버튼 사이에 놓인다.
+  - 방향은 하위 뷰로 전해지지 않으므로 액세서리 내용의 방향은 그대로다. 컨트롤러 뷰나 액세서리 뷰의 방향을 바꾸는 것은 효과가 없었다.
 - 한계: UIKit의 탭 목록이 역순이라 접근성 순서도 역순일 수 있다.
 
 ### 6.11 모달: 시트와 전체 화면 커버 (iOS)
@@ -798,7 +799,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 ### 6.12 탭 바 최소화와 액세서리 (iOS 26 이상)
 
 **API** (commonMain `NativeTabBarAccessory.kt`, `NativeNavigation.kt`)
-- `NativeTabs(tabBarMinimizeBehavior = ...)`: `Automatic`(기본값)과 `OnScrollDown`만 있다. UIKit의 `onScrollUp`과 `never`는 요청이 없어 넣지 않았다.
+- `NativeTabs(tabBarMinimizeBehavior = ...)`: `Automatic`(기본값), `OnScrollDown`, `OnScrollUp`(2026-12-29, 채팅처럼 맨 아래에서 시작하는 콘텐츠용)이 있다. UIKit의 `never`는 요청이 없어 넣지 않았다.
 - `NativeTabs(bottomAccessory = { placement -> ... })`: Compose로 선언하는 액세서리다. 배치는 `NativeAccessoryPlacement`(`Expanded`, `Inline`)로 받는다. `null`이면 액세서리가 없다.
 - `isNativeBottomAccessoryAvailable`: iOS 26 이상에서만 `true`다. 다른 플랫폼은 항상 `false`다.
 - `nativeScreen(hidesBottomAccessory = true)`: 그 화면이 맨 위에 있는 동안 액세서리를 숨긴다(아래 **화면별 숨김**). 1.0.0의 `nativeScreen` 두 오버로드는 그대로 두고, `hidesBottomAccessory`를 필수로 받는 오버로드를 더했다(`hidesNavigationBar`는 `Boolean?`, `null`이면 선언하지 않음). 두 필수 매개변수 오버로드는 JVM 시그니처가 같아질 수 없어 하나로 합쳤다.
@@ -808,6 +809,8 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 **최소화** (`Ios26.kt`의 `setMinimizeBehaviorIfAvailable`)
 - 시스템은 `setContentScrollView`로 등록한 스크롤 뷰를 보고 탭 바를 줄인다. Navite의 스크롤 proxy(6.5장)는 실제 `UIScrollView`라서 순수 UIKit과 결과가 같다(27.3 실측). 빠르게 아래로 끌면 줄고, 위로 끌면 펼쳐진다. 느리고 짧게 끈 뒤 맨 위로 돌아가도 펼쳐지지 않는 것까지 순수 UIKit과 같다.
 - 스크롤하지 않는 화면(`nativeContentPadding`만 쓰는 화면)에서는 줄지 않는다.
+- `OnScrollUp`: 맨 위에서 당기면 UIKit이 그때마다 접힘과 펼침을 번갈아 바꾼다(순수 UIKit도 같음, 27.3 실측). 그래서 맨 위 150pt(짧은 콘텐츠는 절반) 안에서는 `ScrollProxy.updateTabBarScrollView()`가 `setContentScrollView(_:for: .bottom)`에 움직이지 않는 스크롤 뷰를 넣어 탭 바가 지금 상태로 남게 한다. `nil`을 넣으면 UIKit이 화면의 스크롤 뷰를 다시 찾아 막히지 않는다. 바운스를 끄면 러버밴딩이 사라지고, 팬이 시작될 때만 위쪽 여백을 늘리면 되튀는 중에 빠르게 다시 당길 때 막히지 않아 쓰지 않는다. `OnScrollDown`은 맨 아래에서 같은 일이 있지만 시스템 동작 그대로 둔다.
+- `OnScrollUp`: 위로 끌면 줄고, 튕겨서 맨 아래에 닿으면 펼쳐진다. 천천히 끌어 맨 아래에서 멈추면 줄어든 채로 남는다. 순수 UIKit 대조군도 같다(27.3 실측, 2026-12-29).
 - iPhone(27.3)에서 `Automatic`은 빠르게 아래로 스크롤해도 탭 바를 줄이지 않는다(예제를 잠시 `Automatic`으로 바꿔 XCUITest로 확인). iPad에서는 확인하지 않았다.
 
 **액세서리 구조** (`BottomAccessory.kt`)
@@ -874,7 +877,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - 확인하지 않은 것: iPad(사이드바, 상단 탭 바), 가로 모드, 공유 화면의 액세서리(탭 바 숨김 화면과 같은 코드 경로), 상태 복원 뒤 액세서리의 `rememberSaveable`.
 
 **한계**
-- 처음 버전에서 뺀 것: `onScrollUp`·`never` 최소화, 탭별 액세서리 표시(앱이 `null`로 처리한다), iPad 사이드바와 탭 그룹. 화면별 숨김은 `hidesBottomAccessory`로 지원한다.
+- 처음 버전에서 뺀 것: `never` 최소화, 탭별 액세서리 표시(앱이 `null`로 처리한다), iPad 사이드바와 탭 그룹. 화면별 숨김은 `hidesBottomAccessory`로 지원한다.
 
 ### 6.13 탭 사이드바와 접힌 곳 정보 (iOS)
 
@@ -1078,8 +1081,9 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-19 | 오른쪽 열의 계층은 사이드바 밑으로 이어지지 않고 사이드바 옆에만 놓는다(열의 안전 영역 중 사이드바 몫만큼 프레임을 줄임). | iOS 26부터 열이 사이드바 밑까지 이어지는데, `UITabBarController`의 탭 바와 바텀 액세서리는 가로 안전 영역을 따르지 않아 사이드바 밑에 깔렸다(27.3 실측: iPhone Air 가로 탭 바, iPad 미니 플레이어). 검토한 대안: 이어지게 두고 탭 바만 옮기는 방법은 UIKit이 탭 바와 액세서리를 직접 배치해서 공개 API로 할 수 없다. 대가는 유리 사이드바 너머로 콘텐츠가 흐리게 보이는 iOS 26 모양이 없는 것이다. |
 | 2026-12-20 | 좁은 창(가로 크기 등급 compact)에는 앱 사이드바를 두지 않는다. split을 떼고 계층을 루트에 두며, `NativeSidebarState.isAvailable`(false)로 앱에 알린다. 앱은 사이드바 버튼을 빼고 내용을 다른 곳에 둔다. `showsAsSheet`(2026-12-19)와 `showsAsDrawer`(같은 날)는 `isAvailable`로 바꾼다(6.14장). | UIKit에는 좁은 창에서 내비게이션 옆에 두는 사이드바가 없다(split은 접힌다). 시트를 만들었다가 사용자가 사이드바답지 않다고 해서, 라이브러리가 UIKit 뷰로 만든 서랍(화면 전체가 밀림)으로 바꿨다. 서랍은 27.3과 18.5 UI 테스트를 통과했지만 시스템 구성 요소가 아니어서 Liquid Glass와 이후 OS 디자인을 따라가지 않는다. 사용자가 iPhone에서 시스템이 쓰지 않는 사이드바는 하지 말자고 했다. AGENTS.md의 "라이브러리가 대체 모양을 그리지 않는다"와도 맞는다. 검토한 대안: UIKit 접힘 그대로(사이드바가 내비게이션의 첫 페이지가 되고, 탭이 있으면 탭 바 전체가 그 다음 단계로 들어간다), 서랍을 앱이 켜는 선택 사항으로 남기기(대체 모양을 그리는 경로가 남는다). 서랍을 만들며 확인한 안전 영역과 Compose 접근성 위치 문제는 6.14장에 남긴다. 배포 전이라 이름을 바로 바꾼다. |
 | 2026-12-21 | 콘텐츠 열에서 실제 사이드바 프레임과 겹치는 부분을 뺀다(6.14장). | iOS 26.5의 CI에서 안전 영역을 기준으로 둔 탭 바가 사이드바 옆으로 이동하지 않았다. 두 열의 프레임을 같은 좌표계에서 비교하면 UIKit이 콘텐츠 열을 이미 옆으로 옮겼을 때도 여백을 중복 적용하지 않는다. |
-| 2026-12-29 | 강조 탭의 위치는 `NativeTabs(prominentTabPlacement)`로 지정한다. `Leading`은 탭 바의 방향과 UIKit에 넘기는 탭 순서를 뒤집는다(6.10장 **강조 탭 왼쪽 배치**). | 떨어진 탭을 왼쪽에 두려는 앱이 있는데 UIKit은 뒤쪽 끝만 지원한다. 앱이 직접 뒤집으면 탭 인덱스, 선택 알림, OS·기기 예외를 앱마다 다뤄야 한다. 뒤집은 배치가 깨지는 구성(검색 탭, 사이드바, iPad, 세로 막대)에서는 무시하고, 액세서리가 있으면 최소화를 끈다. 비용: 접근성 탭 순서가 역순일 수 있다. |
+| 2026-12-29 | 강조 탭의 위치는 `NativeTabs(prominentTabPlacement)`로 지정한다. `Leading`은 탭 바의 방향과 UIKit에 넘기는 탭 순서를 뒤집는다(6.10장 **강조 탭 왼쪽 배치**). | 떨어진 탭을 왼쪽에 두려는 앱이 있는데 UIKit은 뒤쪽 끝만 지원한다. 앱이 직접 뒤집으면 탭 인덱스, 선택 알림, OS·기기 예외를 앱마다 다뤄야 한다. 뒤집은 배치가 깨지는 구성(검색 탭, 사이드바, iPad, 세로 막대)에서는 무시한다. 비용: 접근성 탭 순서가 역순일 수 있다. |
 | 2026-12-29 | 입력창과 떨어진 막대는 `NativeBottomBar(accessory)`로 받는다(6.5장 화면 아래 입력창). | 바의 배경은 하나라서 내용 안에서 간격을 띄워도 한 덩어리로 보인다. 앱이 화면 콘텐츠에 직접 그리면 유리를 쓸 수 없고 키보드를 내릴 때 입력창과 어긋난다. 비용: 액세서리를 쓰는 화면은 Compose 뷰가 하나 더 생긴다. |
+| 2026-12-29 | 강조 탭을 왼쪽에 둘 때도 액세서리와 함께 탭 바를 최소화한다. 탭 바를 담은 뷰의 방향을 탭 바와 맞춘다(6.10장 **강조 탭 왼쪽 배치**). 처음에는 액세서리가 있으면 최소화를 껐다. | 액세서리가 화면 밖으로 나간 원인이 두 뷰의 방향 차이였다. 공개 API(`semanticContentAttribute`)만으로 바로잡힌다. 비용: `tabBar.superview`가 두 뷰를 함께 담는다는 UIKit 구조에 기댄다. 구조가 바뀌면 `testTheProminentTabMovesToTheLeadingEnd`가 실패한다. |
 
 ## 9. Git과 배포
 

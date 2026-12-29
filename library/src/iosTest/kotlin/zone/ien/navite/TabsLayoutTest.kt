@@ -37,8 +37,8 @@ import platform.UIKit.UITabBarControllerModeTabSidebar
 import platform.UIKit.UITabBarControllerSidebarPlacementAutomatic
 import platform.UIKit.UITabBarControllerSidebarPlacementSidebar
 import platform.UIKit.UITabBarMinimizeBehaviorAutomatic
-import platform.UIKit.UITabBarMinimizeBehaviorNever
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
+import platform.UIKit.UITabBarMinimizeBehaviorOnScrollUp
 import platform.UIKit.UITabPlacementPinned
 import platform.UIKit.UITraitCollection
 import platform.UIKit.UIView
@@ -420,14 +420,16 @@ class TabsLayoutTest {
         // tabBarMinimizeBehavior arrived in iOS 26; below it is ignored.
         if (!isIos26) return
         assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
+        behavior.value = NativeTabBarMinimizeBehavior.OnScrollUp
+        apply()
+        assertEquals(UITabBarMinimizeBehaviorOnScrollUp, tabs.tabBarMinimizeBehavior)
         behavior.value = NativeTabBarMinimizeBehavior.Automatic
         apply()
         assertEquals(UITabBarMinimizeBehaviorAutomatic, tabs.tabBarMinimizeBehavior)
     }
 
     @Test
-    fun aLeadingProminentTabWithAnAccessoryKeepsTheTabBarExpanded() {
-        val accessory = mutableStateOf(true)
+    fun aLeadingProminentTabTurnsTheAccessorysContainerWithTheTabBar() {
         val placement = mutableStateOf(NativeProminentTabPlacement.Leading)
         val tabs = show {
             NativeTabs(
@@ -436,23 +438,26 @@ class TabsLayoutTest {
                 onTabSelected = {},
                 prominentTab = 0,
                 tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
-                bottomAccessory = if (accessory.value) ({ _ -> }) else null,
+                bottomAccessory = { _ -> },
                 prominentTabPlacement = placement.value,
                 entryProvider = entryProvider,
             ) {}
         }
         if (!isIos26) return
-        val expanded = if (isIos27) UITabBarMinimizeBehaviorNever else UITabBarMinimizeBehaviorOnScrollDown
-        assertEquals(expanded, tabs.tabBarMinimizeBehavior)
-        accessory.value = false
-        apply()
-        assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
-        accessory.value = true
-        apply()
-        assertEquals(expanded, tabs.tabBarMinimizeBehavior)
+        fun check(reversed: Boolean) {
+            assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
+            val container = assertNotNull(tabs.tabBar.superview)
+            assertEquals(reversed, tabs.tabBar.semanticContentAttribute != UISemanticContentAttributeUnspecified, "the tab bar")
+            assertEquals(tabs.tabBar.semanticContentAttribute, container.semanticContentAttribute, "the view with both")
+            assertEquals(UISemanticContentAttributeUnspecified, tabs.view.semanticContentAttribute, "the screens")
+        }
+        check(reversed = isIos27)
         placement.value = NativeProminentTabPlacement.Trailing
         apply()
-        assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
+        check(reversed = false)
+        placement.value = NativeProminentTabPlacement.Leading
+        apply()
+        check(reversed = isIos27)
     }
 
     @Test

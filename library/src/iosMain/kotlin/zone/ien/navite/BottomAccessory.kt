@@ -165,6 +165,19 @@ internal class NativeTabBarController : UITabBarController(nibName = null, bundl
         return hiddenTabBarInset?.takeIf { it.first == size }?.second
     }
 
+    /**
+     * UIKit places the accessory between the ends of a minimized tab bar by the direction of the
+     * view that holds both. It has to be the tab bar's, which [showTabs] can reverse: otherwise
+     * the accessory gets a negative width and lands past the edge of the screen (27.3). The
+     * accessory's own content keeps its direction.
+     */
+    override fun viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        val container = tabBar.superview?.takeIf { it != view } ?: return
+        val direction = tabBar.semanticContentAttribute
+        if (container.semanticContentAttribute != direction) container.semanticContentAttribute = direction
+    }
+
     /** Called when the traits change, e.g. as an iPhone Duo's bars become vertical. */
     var onTraitsChanged: (() -> Unit)? = null
 

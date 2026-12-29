@@ -41,8 +41,8 @@ import platform.UIKit.UITabBarControllerModeTabSidebar
 import platform.UIKit.UITabBarControllerSidebarPlacementAutomatic
 import platform.UIKit.UITabBarControllerSidebarPlacementSidebar
 import platform.UIKit.UITabBarMinimizeBehaviorAutomatic
-import platform.UIKit.UITabBarMinimizeBehaviorNever
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
+import platform.UIKit.UITabBarMinimizeBehaviorOnScrollUp
 import platform.UIKit.UITraitCollection
 import platform.UIKit.UIUserInterfaceIdiomPhone
 import platform.UIKit.UIUserInterfaceLayoutDirection
@@ -227,22 +227,20 @@ internal fun UITabBarController.setSidebar(sidebar: NativeTabSidebar) {
     if (this.sidebar.preferredPlacement != placement) this.sidebar.preferredPlacement = placement
 }
 
-/**
- * iOS 26 and later (ignored below): when the tab bar minimizes as the content scrolls, or never
- * while it [staysExpanded].
- */
-internal fun UITabBarController.setMinimizeBehaviorIfAvailable(
-    behavior: NativeTabBarMinimizeBehavior,
-    staysExpanded: Boolean,
-) {
+/** iOS 26 and later (ignored below): when the tab bar minimizes as the content scrolls. */
+internal fun UITabBarController.setMinimizeBehaviorIfAvailable(behavior: NativeTabBarMinimizeBehavior) {
     if (!isIos26) return
-    val value = when {
-        staysExpanded -> UITabBarMinimizeBehaviorNever
-        behavior == NativeTabBarMinimizeBehavior.OnScrollDown -> UITabBarMinimizeBehaviorOnScrollDown
-        else -> UITabBarMinimizeBehaviorAutomatic
+    val value = when (behavior) {
+        NativeTabBarMinimizeBehavior.OnScrollDown -> UITabBarMinimizeBehaviorOnScrollDown
+        NativeTabBarMinimizeBehavior.OnScrollUp -> UITabBarMinimizeBehaviorOnScrollUp
+        NativeTabBarMinimizeBehavior.Automatic -> UITabBarMinimizeBehaviorAutomatic
     }
     if (tabBarMinimizeBehavior != value) tabBarMinimizeBehavior = value
 }
+
+/** Whether the tab bar minimizes when scrolling up. False below iOS 26. */
+internal val UITabBarController.minimizesOnScrollUp: Boolean
+    get() = isIos26 && tabBarMinimizeBehavior == UITabBarMinimizeBehaviorOnScrollUp
 
 /**
  * A `UITabAccessory` showing [contentView] (iOS 26+), or `null` below. Created through the
