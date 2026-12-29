@@ -70,7 +70,7 @@
   - Settings 탭의 채팅 화면(`ChatRoute`, `Chat.kt`)은 역방향 메시지 목록 아래에 입력창을 둔다. 탭 바와 미니 플레이어를 숨긴다. iOS에서는 입력창을 `NativeBottomBar`로 선언한다(6.5장 화면 아래 입력창). 목록을 누르거나 키보드까지 끌어내리면 키보드가 내려간다. Android·Desktop은 목록 아래에 입력창을 직접 두고 `navigationBarsPadding().imePadding()`을 붙인다. `App.kt`의 `NavDisplay`가 Scaffold 여백을 소비한다.
   - Home 탭의 Row 5 상세(`toolbarDetailId`)는 하단 툴바(메모 빼기, 메모 비우기)를 선언하고 탭 바를 숨긴다. 이 화면은 `nativeScreen(hidesBottomAccessory = true)`로 미니 플레이어 액세서리를 빼고(6.7장, 6.12장), Android·Desktop은 `App.kt`의 `Scaffold`가 툴바를 탭 바 위에 그린다.
   - Home 화면의 오른쪽 바 버튼(`NativeBarItems(trailing)`)으로 탭 바 모양을 비교한다. 검색 탭 분리·연결은 `prominentTab`을 2와 `null` 사이에서 바꾼다(iOS 27 이상에서만 모양이 바뀐다). 미니 플레이어 버튼은 미니 플레이어를 끄고 켠다. 앱 상태(`showsMiniPlayer`)로 `bottomAccessory`를 `null`로 넘기거나 되돌리고, iOS 18의 Settings 대체 UI도 함께 따른다. 끄면 탭 묶음이 탭 내용 폭으로 줄어든다(6.12장 **탭 묶음의 폭**). Android·Desktop은 `App.kt`의 `TopAppBar`가 화면의 `trailing`을 텍스트 버튼으로 그린다.
-  - MY 탭 첫 화면(`Profile.kt`)은 탭 사이드바 설정(`None`, `Adaptable`, `Preferred`, 처음 값 `Preferred`)을 바꾸고, 접힌 곳 상태와 가림 영역 수를 보인다. 반쯤 접힌 폴더블 iPhone에서 접힌 곳이 콘텐츠 영역 안에 있으면 두 영역으로 나눈다(6.13장). Android·Desktop은 "접힌 곳 정보 없음"을 보이고 `tabSidebar` 값을 쓰지 않는다. 같은 화면에서 앱 사이드바(보관함 목록, `Sidebar.kt`)를 켜고 끈다. 켜면 내비게이션 바 왼쪽 버튼과 화면의 보기·숨기기 버튼으로 보이고 숨긴다. Android·Desktop은 `SidebarDrawer`가 Material 3 `ModalNavigationDrawer`로 그린다(6.14장).
+  - MY 탭 첫 화면(`Profile.kt`)은 탭 사이드바 설정(`None`, `Adaptable`, `Preferred`, 처음 값 `Preferred`)을 바꾸고, 접힌 곳 상태와 가림 영역 수를 보인다. 반쯤 접힌 폴더블 iPhone에서 접힌 곳이 콘텐츠 영역 안에 있으면 두 영역으로 나눈다(6.13장). Android·Desktop은 "접힌 곳 정보 없음"을 보이고 `tabSidebar` 값을 쓰지 않는다. 같은 화면에서 앱 사이드바(보관함 목록, `Sidebar.kt`)를 켜고 끈다. "Home 탭을 왼쪽에 분리"를 켜면 검색 탭을 빼고 Home을 강조해 `prominentTabPlacement = Leading`으로 둔다(탭 사이드바 `None`에서만 바뀐다). 켜면 내비게이션 바 왼쪽 버튼과 화면의 보기·숨기기 버튼으로 보이고 숨긴다. Android·Desktop은 `SidebarDrawer`가 Material 3 `ModalNavigationDrawer`로 그린다(6.14장).
   - 로그인·공유 화면·메뉴·제목 이미지 등 선택 기능의 데모는 포함하지 않는다. 라이브러리 API는 그대로 제공한다.
 - `example/iosApp`: SwiftUI `App` → `UIViewControllerRepresentable` → `MainViewController()` 구조다. `MainViewController()`는 `NativeNavigationViewController { App() }`를 반환한다. 선택적인 프로세스 간 상태 복원이나 추적 코드는 넣지 않는다.
 - `example/iosUITests`: 예제 앱을 실제 터치로 검증하는 XCUITest 프로젝트다(5장).
@@ -238,7 +238,7 @@ iOS 내비게이션은 **UIKit `UITabBarController`와 탭마다 하나씩 둔 `
   - 바의 텍스트 라벨(`NativeBarLeadingLabel`): iOS 26 이상에서 `hidesSharedBackground`로 공유 glass 배경을 끈다.
   - 탭 선택 이미지: iOS 26.1 이상은 `UITab.selectedImage`, 그 아래는 탭 화면의 `tabBarItem.selectedImage`다. 두 경우 모두 탭 바에 반영된다(18.5, 27.3 확인).
   - 검색 탭의 `automaticallyActivatesSearch`(`NativeSearchTab`): iOS 26 이상에서만 적용한다.
-  - 강조 탭(`NativeTabs`의 `prominentTab`): iOS 27 이상에서 `prominentTabIdentifier`로 적용한다. 화면에 보이는 탭 바는 호출하는 동안 잠깐 숨긴 채 애니메이션 없이 바꾼다(6.10장 **강조 탭 변경**).
+  - 강조 탭(`NativeTabs`의 `prominentTab`): iOS 27 이상에서 `prominentTabIdentifier`로 적용한다. 화면에 보이는 탭 바는 호출하는 동안 잠깐 숨긴 채 애니메이션 없이 바꾼다(6.10장 **강조 탭 변경**). `prominentTabPlacement`가 `Leading`이면 탭 바 앞쪽에 둔다(6.10장 **강조 탭 왼쪽 배치**).
   - 탭 바 최소화(`NativeTabs`의 `tabBarMinimizeBehavior`)와 탭 바 액세서리(`bottomAccessory`): iOS 26 이상에서만 적용한다(6.12장). 앱은 `isNativeBottomAccessoryAvailable`로 대체 UI를 고른다.
   - push·pop 중 하단 탭 바: iOS 26 이상은 제자리에서 전환과 함께 바꾸고, 그 아래는 탭 바를 보이는 화면에 전환용 탭 바를 붙인다(6.1장).
   - 탭 사이드바(`NativeTabs`의 `tabSidebar`): `mode`는 iOS 18 API라 모든 버전에 적용한다. `Preferred`의 `sidebar.preferredPlacement`는 iOS 27 이상에서만 적용한다(6.13장).
@@ -731,6 +731,18 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
   - iPhone 17(27.3)과 iosTest 창(Duo에서도 탭 바가 아래에 놓임)에서는 재현되지 않았다.
 - 그래서 `setProminentTabIfAvailable`은 창에 있고 보이는 탭 바를 잠깐 숨긴 채 애니메이션 없이 바꾸고 다시 보인다. 이미 숨긴 탭 바(`hidesTabBar` 화면)는 그대로 둔다. 어느 기기에서 문제가 나는지 미리 알 수 없어 모든 기기에 적용한다. 그래서 iPhone에서도 강조 탭 변경에 애니메이션이 없다.
 
+**강조 탭 왼쪽 배치** (`NativeTabs(prominentTabPlacement = Leading)`, `Ios26.kt`의 `showTabs`, 7장 2026-12-29)
+- UIKit은 강조 탭을 항상 탭 바의 뒤쪽 끝에 둔다. 위치를 정하는 API가 없다. 그래서 탭 바의 `semanticContentAttribute`를 앱 방향의 반대로 바꾸고, `setTabs`에 탭을 역순으로 넘긴다. 화면에는 강조 탭, 나머지 탭이 앱의 순서로 보인다. 탭 인덱스와 `onTabSelected`는 앱의 순서 그대로다.
+- `setTabs`는 배열의 첫 탭(역순이면 앱의 마지막 탭)을 선택하고 그 화면을 로드한다. 그래서 앱이 선택한 탭만 먼저 넘긴 뒤 전체를 넘긴다. `setTabs` 중에 온 선택 알림은 사용자의 선택이 아니므로 앱에 보고하지 않는다.
+- 방향을 바꿀 때도 **강조 탭 변경**처럼 보이는 탭 바를 잠깐 숨긴다.
+- 적용하지 않는 경우(`Trailing`으로 표시)
+  - iOS 27 미만: 강조 탭이 떨어지지 않는다.
+  - iPad와 `tabSidebar`가 `None`이 아닐 때: 상단 탭 바와 사이드바는 탭 바의 방향을 따르지 않아 역순 목록이 그대로 보인다.
+  - `NativeSearchTab`이 있을 때: UIKit이 `UISearchTab`을 배열 끝에 고정해 순서가 어긋나고, 다른 탭이 저절로 선택됐다(27.3 실측).
+  - iPhone Duo의 세로 막대: 탭 바의 방향을 따르지 않아 순서만 위아래로 뒤집혔다(27.3 실측). trait `verticalBarEdge`(27.1)로 판단하고, trait이 바뀌면 다시 배치한다(`NativeTabBarController.onTraitsChanged`).
+- 액세서리가 있으면 `tabBarMinimizeBehavior`를 `never`로 둔다. 줄어든 탭 바 옆의 한 줄 액세서리를 UIKit이 화면 오른쪽 밖에 놓았다(27.3 실측). 액세서리가 없을 때의 최소화와, 탭 바를 숨긴 화면의 액세서리는 정상이다.
+- 한계: UIKit의 탭 목록이 역순이라 접근성 순서도 역순일 수 있다.
+
 ### 6.11 모달: 시트와 전체 화면 커버 (iOS)
 
 **API** (commonMain `NativePresentation.kt`): 엔트리 메타데이터에 `nativeSheet(detents)`나 `nativeFullScreenCover()`를 더한다. `nativeScreen(...)`과 `+`로 합친다. 다른 플랫폼은 `NavEntry.nativePresentation`으로 읽는다. 별도 모달 백스택은 두지 않는다(7장 2026-12-16).
@@ -1065,6 +1077,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-19 | 오른쪽 열의 계층은 사이드바 밑으로 이어지지 않고 사이드바 옆에만 놓는다(열의 안전 영역 중 사이드바 몫만큼 프레임을 줄임). | iOS 26부터 열이 사이드바 밑까지 이어지는데, `UITabBarController`의 탭 바와 바텀 액세서리는 가로 안전 영역을 따르지 않아 사이드바 밑에 깔렸다(27.3 실측: iPhone Air 가로 탭 바, iPad 미니 플레이어). 검토한 대안: 이어지게 두고 탭 바만 옮기는 방법은 UIKit이 탭 바와 액세서리를 직접 배치해서 공개 API로 할 수 없다. 대가는 유리 사이드바 너머로 콘텐츠가 흐리게 보이는 iOS 26 모양이 없는 것이다. |
 | 2026-12-20 | 좁은 창(가로 크기 등급 compact)에는 앱 사이드바를 두지 않는다. split을 떼고 계층을 루트에 두며, `NativeSidebarState.isAvailable`(false)로 앱에 알린다. 앱은 사이드바 버튼을 빼고 내용을 다른 곳에 둔다. `showsAsSheet`(2026-12-19)와 `showsAsDrawer`(같은 날)는 `isAvailable`로 바꾼다(6.14장). | UIKit에는 좁은 창에서 내비게이션 옆에 두는 사이드바가 없다(split은 접힌다). 시트를 만들었다가 사용자가 사이드바답지 않다고 해서, 라이브러리가 UIKit 뷰로 만든 서랍(화면 전체가 밀림)으로 바꿨다. 서랍은 27.3과 18.5 UI 테스트를 통과했지만 시스템 구성 요소가 아니어서 Liquid Glass와 이후 OS 디자인을 따라가지 않는다. 사용자가 iPhone에서 시스템이 쓰지 않는 사이드바는 하지 말자고 했다. AGENTS.md의 "라이브러리가 대체 모양을 그리지 않는다"와도 맞는다. 검토한 대안: UIKit 접힘 그대로(사이드바가 내비게이션의 첫 페이지가 되고, 탭이 있으면 탭 바 전체가 그 다음 단계로 들어간다), 서랍을 앱이 켜는 선택 사항으로 남기기(대체 모양을 그리는 경로가 남는다). 서랍을 만들며 확인한 안전 영역과 Compose 접근성 위치 문제는 6.14장에 남긴다. 배포 전이라 이름을 바로 바꾼다. |
 | 2026-12-21 | 콘텐츠 열에서 실제 사이드바 프레임과 겹치는 부분을 뺀다(6.14장). | iOS 26.5의 CI에서 안전 영역을 기준으로 둔 탭 바가 사이드바 옆으로 이동하지 않았다. 두 열의 프레임을 같은 좌표계에서 비교하면 UIKit이 콘텐츠 열을 이미 옆으로 옮겼을 때도 여백을 중복 적용하지 않는다. |
+| 2026-12-29 | 강조 탭의 위치는 `NativeTabs(prominentTabPlacement)`로 지정한다. `Leading`은 탭 바의 방향과 UIKit에 넘기는 탭 순서를 뒤집는다(6.10장 **강조 탭 왼쪽 배치**). | 떨어진 탭을 왼쪽에 두려는 앱이 있는데 UIKit은 뒤쪽 끝만 지원한다. 앱이 직접 뒤집으면 탭 인덱스, 선택 알림, OS·기기 예외를 앱마다 다뤄야 한다. 뒤집은 배치가 깨지는 구성(검색 탭, 사이드바, iPad, 세로 막대)에서는 무시하고, 액세서리가 있으면 최소화를 끈다. 비용: 접근성 탭 순서가 역순일 수 있다. |
 
 ## 9. Git과 배포
 

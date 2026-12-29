@@ -46,6 +46,7 @@ import zone.ien.navite.NativeBarButton
 import zone.ien.navite.NativeNavigationFrame
 import zone.ien.navite.NativePresentation
 import zone.ien.navite.NativeScrollContent
+import zone.ien.navite.NativeProminentTabPlacement
 import zone.ien.navite.NativeSearchTab
 import zone.ien.navite.NativeSheetDetent
 import zone.ien.navite.NativeSidebar
@@ -101,6 +102,8 @@ fun App() {
     var separatesSearchTab by rememberSaveable { mutableStateOf(true) }
     // MY 화면에서 고른다. iOS 27 이상의 가로 Pro Max와 폴더블 iPhone 안쪽 화면에도 사이드바를 띄우는 Preferred로 시작한다.
     var tabSidebar by rememberSaveable { mutableIntStateOf(NativeTabSidebar.Preferred.ordinal) }
+    // MY 화면에서 켠다. 검색 탭을 빼고 Home을 탭 바 왼쪽의 원형 버튼으로 떼어 둔다(iOS 27 이상 iPhone, 탭 사이드바 None).
+    var placesProminentTabLeading by rememberSaveable { mutableStateOf(false) }
     // MY 화면에서 켜는 앱 사이드바(탭과 상관없는 보관함 목록). 켜면 탭 사이드바 대신 쓴다.
     var usesAppSidebar by rememberSaveable { mutableStateOf(false) }
     val appSidebar = rememberNativeSidebarState()
@@ -125,7 +128,7 @@ fun App() {
     }) {
         // 추가: iOS는 네이티브 탭·스택을 사용하고, 나머지 플랫폼은 아래 Material UI를 사용한다.
         NativeTabs(
-            tabs = listOf(
+            tabs = listOfNotNull(
                 NativeTab("Home", "house", home),
                 NativeTab("Settings", "gearshape", settings, image = null, badgeCount = pendingUpdates),
                 NativeTab(
@@ -137,13 +140,23 @@ fun App() {
                     preservesImageColors = true,
                 ),
                 // iOS: UISearchTab. 탭 바 끝에 고정된다.
-                NativeSearchTab(searchStack),
+                // 위치를 시스템이 정하므로 강조 탭을 왼쪽에 둘 때는 뺀다.
+                NativeSearchTab(searchStack).takeUnless { placesProminentTabLeading },
             ),
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
             // iOS 27 이상: 검색 탭을 탭 묶음 밖의 원형 버튼으로 강조한다. null이면 다른 탭과 한 묶음에 들어간다.
             // 그 아래에서는 무시된다.
-            prominentTab = if (separatesSearchTab) stacks.lastIndex else null,
+            prominentTab = when {
+                placesProminentTabLeading -> 0
+                separatesSearchTab -> stacks.lastIndex
+                else -> null
+            },
+            prominentTabPlacement = if (placesProminentTabLeading) {
+                NativeProminentTabPlacement.Leading
+            } else {
+                NativeProminentTabPlacement.Trailing
+            },
             // iOS 26 이상: 아래로 스크롤하면 탭 바가 줄어들고, 미니 플레이어가 탭 바 위에 붙는다.
             // 그 아래에서는 무시된다(iOS 18은 Settings 화면에 대체 UI를 그린다).
             tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
@@ -227,6 +240,8 @@ fun App() {
                         onUsesAppSidebarChange = { usesAppSidebar = it },
                         folder = folder,
                         onFolderChange = { folder = it },
+                        placesProminentTabLeading = placesProminentTabLeading,
+                        onPlacesProminentTabLeadingChange = { placesProminentTabLeading = it },
                     )
                 }
                 entry<SearchRoute>(metadata = nativeScreen(title = "Search", largeTitle = true)) {

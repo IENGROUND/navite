@@ -199,6 +199,7 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?,
         tabSidebar: NativeTabSidebar,
         sidebar: NativeSidebar?,
+        prominentTabPlacement: NativeProminentTabPlacement,
     ) {
         val declaration = rememberRootDeclaration(root)
         val currentOnTabSelected by rememberUpdatedState(onTabSelected)
@@ -238,6 +239,7 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
                 bottomAccessory = accessory,
                 // One sidebar at a time: the app's replaces the tab sidebar.
                 tabSidebar = if (sidebar != null) NativeTabSidebar.None else tabSidebar,
+                prominentTabPlacement = prominentTabPlacement,
             )
             root.updateSidebar(sidebarContent)
             root.updateTint(navigationTint)
@@ -522,11 +524,13 @@ internal class NativeNavigationRootController(
         minimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
         bottomAccessory: BottomAccessoryContent? = null,
         tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
+        prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
     ) {
         val current = layout as? TabsLayout
         val update = { tabsLayout: TabsLayout ->
             tabsLayout.update(
                 tabs, selectedTab, onTabSelected, shared, tint, prominentTab, minimizeBehavior, bottomAccessory, tabSidebar,
+                prominentTabPlacement,
             )
         }
         if (current != null && current.declaration === declaration) {
@@ -617,6 +621,7 @@ private class StackLayout(
     override fun reapply() = stack.reapply()
 }
 
+@OptIn(ExperimentalNativeApi::class)
 private class TabsLayout(
     override val declaration: Any,
     private val leases: ContentLeases,
@@ -644,6 +649,16 @@ private class TabsLayout(
     private var tabIconTimer: NSTimer? = null
     private var animatedTabIndex: Int? = null
 
+    /** Whether the tab bar is laid out in reverse for [NativeProminentTabPlacement.Leading]. */
+    private var tabBarReversed = false
+
+    /** UIKit selects tabs of its own while it is handed new ones: not the user's selection. */
+    private var settingTabs = false
+
+    private var placesProminentTabLeading = false
+    private var minimizeBehavior = NativeTabBarMinimizeBehavior.Automatic
+    private var hasAccessory = false
+
     private var updated = false
 
     private val delegate = object : NSObject(), UITabBarControllerDelegateProtocol {
@@ -665,7 +680,7 @@ private class TabsLayout(
             val index = uiTabs.indexOfFirst { it == didSelectTab }
             // UIKit also reports the tab it shows at launch and, on iOS 18, the tab the app
             // selects: the app already has that one.
-            if (index < 0 || index == appSelectedTab) return
+            if (settingTabs || index < 0 || index == appSelectedTab) return
             stopTabIconAnimation()
             startTabIconAnimation(index)
             onTabSelected(index)
@@ -676,6 +691,8 @@ private class TabsLayout(
     init {
         // UITabBarController.delegate is weak: this layout keeps the strong reference.
         tabBarController.delegate = delegate
+        val layout = WeakReference(this)
+        tabBarController.onTraitsChanged = { layout.get()?.arrangeTabBar(rebuilt = false) }
     }
 
     fun update(
@@ -688,6 +705,7 @@ private class TabsLayout(
         minimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
         accessory: BottomAccessoryContent? = null,
         tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
+        prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
     ) {
         tabBarController.tabBar.tintColor = if (tint == Color.Unspecified) defaultTint else tint.toUIColor()
         this.onTabSelected = onTabSelected
@@ -710,8 +728,12 @@ private class TabsLayout(
             }
             items = newRoles.indices.map { index -> if (retained[index]) items[index] else null }
             roles = newRoles
-            tabBarController.setTabs(uiTabs, animated = false)
         }
+        placesProminentTabLeading = prominentTab != null && prominentTabPlacement == NativeProminentTabPlacement.Leading &&
+            tabSidebar == NativeTabSidebar.None && NativeTabRole.Search !in newRoles
+        this.minimizeBehavior = minimizeBehavior
+        hasAccessory = accessory != null
+        arrangeTabBar(rebuilt)
         tabs.forEachIndexed { index, tab ->
             val uiTab = uiTabs[index]
             if (uiTab is UISearchTab) {
@@ -743,7 +765,6 @@ private class TabsLayout(
             }
         }
         tabBarController.setProminentTabIfAvailable(prominentTab?.let(uiTabs::getOrNull))
-        tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior)
         tabBarController.setSidebar(tabSidebar)
         if (accessory != null && tabBarController.accessory == null && isNativeBottomAccessoryAvailable) {
             tabBarController.accessory = BottomAccessory()
@@ -776,7 +797,19 @@ private class TabsLayout(
         }
     }
 
-    @OptIn(ExperimentalNativeApi::class)
+    /** Hands UIKit the tabs if they are [rebuilt] or the tab bar's direction changes, also with the traits. */
+    private fun arrangeTabBar(rebuilt: Boolean) {
+        val reversed = placesProminentTabLeading && tabBarController.canReverseTabBar
+        if (rebuilt || reversed != tabBarReversed) {
+            tabBarReversed = reversed
+            settingTabs = true
+            tabBarController.showTabs(uiTabs, uiTabs.getOrNull(appSelectedTab), reversed)
+            settingTabs = false
+        }
+        // In line with a reversed tab bar, UIKit lays the accessory out past the edge of the screen (27.3).
+        tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior, staysExpanded = reversed && hasAccessory)
+    }
+
     private fun startTabIconAnimation(index: Int) {
         val animation = items.getOrNull(index)?.selectionAnimation ?: return
         val tab = uiTabs[index]
@@ -818,6 +851,7 @@ private class TabsLayout(
     override fun dispose() {
         stopTabIconAnimation()
         tabBarController.delegate = null
+        tabBarController.onTraitsChanged = null
         tabBarController.accessory?.remove(tabBarController)
         stacks.forEach { it.dispose() }
         stacks = emptyList()

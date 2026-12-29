@@ -61,6 +61,8 @@ fun ProfileScreen(
     onUsesAppSidebarChange: (Boolean) -> Unit,
     folder: Int,
     onFolderChange: (Int) -> Unit,
+    placesProminentTabLeading: Boolean,
+    onPlacesProminentTabLeadingChange: (Boolean) -> Unit,
 ) {
     if (usesAppSidebar && appSidebar.isAvailable) {
         NativeBarItems(
@@ -99,6 +101,11 @@ fun ProfileScreen(
     val details = @Composable {
         FoldStatus(fold, occlusions.size)
         SidebarPicker(tabSidebar, onTabSidebarChange, appSidebar, usesAppSidebar, onUsesAppSidebarChange, sidebarFolders[folder])
+        FilterChip(
+            selected = placesProminentTabLeading,
+            onClick = { onPlacesProminentTabLeadingChange(!placesProminentTabLeading) },
+            label = { Text(text = "Home 탭을 왼쪽에 분리") },
+        )
     }
     Box(
         modifier = Modifier

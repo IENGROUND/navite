@@ -134,4 +134,111 @@ final class TabBarUITests: ExampleAppTestCase {
         pause(1.5)
         XCTAssertEqual(app.state, .runningForeground, "연타 뒤")
     }
+
+    /// MY 화면의 "Home 탭을 왼쪽에 분리"(prominentTabPlacement). 검색 탭을 빼고 Home을 강조한다. 탭 사이드바가 None인
+    /// iOS 27 이상 iPhone에서만 바뀐다.
+    func testTheProminentTabMovesToTheLeadingEnd() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone 전용")
+        try XCTSkipUnless(ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27, "prominentTab은 iOS 27 이상")
+        try XCTSkipIf(XCUIDevice.shared.hinge != nil, "세로 막대는 testAVerticalTabBarKeepsTheProminentTabLast")
+        launch()
+        let titles = ["Home", "Settings", "MY"]
+        func tab(_ title: String) -> XCUIElement { app.buttons[title].firstMatch }
+        func report(_ phase: String) {
+            pause(1)
+            log("CHECK \(phase): " + (titles + ["Search"]).filter { tab($0).exists }.map { "\($0)=\(tab($0).frame)" }.joined(separator: " "))
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = phase
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        func assertLeading(_ phase: String) {
+            report(phase)
+            let positions = titles.map { tab($0).frame.midX }
+            XCTAssertEqual(positions, positions.sorted(), "\(phase): Home이 앞, 나머지는 앱의 순서")
+            XCTAssertFalse(tab("Search").exists, phase)
+        }
+        tab("MY").tap()
+        expectText("예제 프로필", "MY 탭")
+        tap("None")
+        report("trailing")
+        for round in 1...3 {
+            tap("Home 탭을 왼쪽에 분리")
+            assertLeading("leading \(round)")
+            XCTAssertTrue(tab("MY").isSelected, "선택한 탭 유지")
+            expectText("예제 프로필", "MY 화면 유지")
+            if round == 3 { break }
+            tap("Home 탭을 왼쪽에 분리")
+            report("trailing \(round)")
+            XCTAssertTrue(tab("Search").exists, "검색 탭이 돌아옴")
+            XCTAssertTrue(tab("MY").isSelected, "선택한 탭 유지")
+        }
+        for title in ["Settings", "Home", "MY", "Home"] {
+            tab(title).tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "\(title) 탭으로 이동")
+        }
+        // 줄어든 탭 바 옆에서는 액세서리가 화면 밖으로 밀리므로, 액세서리가 있는 동안에는 줄지 않는다.
+        drag(fromY: 700, toY: 300)
+        assertLeading("scrolled with the accessory")
+        XCTAssertTrue(isExpanded, "펼친 배치 유지")
+        XCTAssertLessThanOrEqual(element("다음 곡").frame.maxX, app.frame.maxX, "액세서리가 화면 안")
+        drag(fromY: 300, toY: 750)
+        app.navigationBars.buttons["미니 플레이어 끄기"].tap()
+        pause(1)
+        drag(fromY: 700, toY: 300)
+        report("minimized without the accessory")
+        XCTAssertFalse(tab("Settings").exists && tab("Settings").isHittable, "액세서리가 없으면 줄어듦")
+        drag(fromY: 300, toY: 750)
+        app.navigationBars.buttons["미니 플레이어 켜기"].tap()
+        // 탭 바를 숨기는 화면에 다녀와도 배치가 유지된다.
+        tap(hiddenTabBarRow)
+        pause(1.5)
+        tapBack()
+        XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 5))
+        assertLeading("after a hidden tab bar")
+        // 사이드바를 쓰면 무시한다.
+        tab("MY").tap()
+        tap("Adaptable")
+        report("with a tab sidebar")
+        XCTAssertGreaterThan(tab("Home").frame.maxY + tab("Home").frame.maxX, tab("MY").frame.maxX, "끝으로 돌아감")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    /// iPhone Duo의 세로 막대는 탭 바의 방향을 따르지 않는다. 강조 탭은 UIKit처럼 끝에 있고, 나머지는 앱의 순서다.
+    func testAVerticalTabBarKeepsTheProminentTabLast() throws {
+        try XCTSkipIf(XCUIDevice.shared.hinge == nil, "폴더블 전용")
+        func setHinge(_ angle: CGFloat) {
+            XCUIDevice.shared.hinge?.angle = angle
+            pause(3)
+        }
+        func check(_ phase: String, selected: String = "MY") {
+            pause(1)
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = phase
+            shot.lifetime = .keepAlways
+            add(shot)
+            let frames = ["Settings", "MY", "Home"].map { app.buttons[$0].firstMatch }.map { $0.exists ? $0.frame : .zero }
+            log("CHECK \(phase): Settings, MY, Home = \(frames)")
+            XCTAssertEqual(frames.map(\.midY), frames.map(\.midY).sorted(), phase)
+            XCTAssertLessThan(frames[0].midY, frames[1].midY, "\(phase): 세로 막대")
+            XCTAssertTrue(app.buttons[selected].firstMatch.isSelected, "\(phase): 선택한 탭 유지")
+        }
+        defer { setHinge(0) }
+        setHinge(0)
+        launch()
+        app.buttons["MY"].firstMatch.tap()
+        tap("None")
+        for round in 1...2 {
+            tap("Home 탭을 왼쪽에 분리")
+            check("outer \(round)")
+            if round == 1 { tap("Home 탭을 왼쪽에 분리") }
+        }
+        setHinge(.pi)
+        check("inner")
+        setHinge(0)
+        check("outer again")
+        app.buttons["Home"].firstMatch.tap()
+        check("home", selected: "Home")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
 }

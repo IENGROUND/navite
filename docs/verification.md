@@ -341,6 +341,15 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
     - 스크린샷(iPhone 17): 메뉴가 왼쪽 위 버튼에서 펼쳐지고, 고른 항목("모든 항목")에 체크 표시가 있었다. 고른 뒤 "보관함: 즐겨찾기"로 바뀌었다.
     - 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다. 라이브러리 코드는 바뀌지 않아 라이브러리 테스트는 다시 돌리지 않았다.
   - 확인하지 않은 것: 실제 기기, iOS 26.x, iOS 18.5 XCUITest 전체 실행(위 부하), iPad Slide Over와 Stage Manager의 좁은 창, VoiceOver, Android·Desktop·Web 예제 실행.
+- 2026-12-29 강조 탭을 탭 바 앞쪽에 두는 `NativeTabs(prominentTabPlacement)`를 추가했다(architecture 6.10장 **강조 탭 왼쪽 배치**, 7장 2026-12-29).
+  - `jvmTest`, `testAndroidHostTest`, `jsTest`, `wasmJsTest`: 각 96개 통과. 예제 Android `assembleDebug`와 Desktop `jar`가 통과했다.
+  - 라이브러리 `iosSimulatorArm64Test` 217개(`--rerun`): iPhone 18 Pro(27.3), 임시 iPhone 17(26.5), iPhone 16(18.5)에서 모두 통과했다.
+  - XCUITest(27.3 iPhone 18 Pro): `NavigationUITests`, `TabBarUITests`, `SidebarFoldUITests`에서 실행 대상 20개가 모두 통과했다. `testTheProminentTabMovesToTheLeadingEnd`는 켜고 끄기 반복, 선택 유지, 탭 이동, 액세서리 유무별 스크롤, 탭 바를 숨긴 화면 왕복, 사이드바 설정 시 무시를 확인한다.
+  - XCUITest(27.3 iPhone Duo): `testAVerticalTabBarKeepsTheProminentTabLast`와 `testFoldingTheInnerDisplay`가 통과했다. 뒤쪽 테스트는 작업 중 한 번 실패했다(안쪽 화면에서 사이드바가 보이지 않음). 이후 2번 실행에서는 재현되지 않았고 원인은 모른다.
+  - 이 변경 전 코드(`git archive HEAD`)에서도 같은 단계에서 실패한 것
+    - 26.5 `testOnAScreenThatHidesTheTabBarTheAccessoryStaysBelowTheFloatingButton`: 탭 바를 숨긴 화면에서 FAB(아래 끝 789pt)가 액세서리(위 끝 735pt)와 겹친다.
+    - Duo의 `TabBarUITests` 3개(탭 바 숨김, 최소화, 커버). 펼친 상태로 실행됐고, 테스트가 가로 탭 바를 전제로 한다.
+  - 확인하지 않은 것: 실제 기기, RTL, VoiceOver의 탭 순서, iPad에서 `Leading`(iPhone에서만 켜지는 조건), Android·Desktop·Web 예제 실행.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
 
 ## 8. 작업 흐름과 검증

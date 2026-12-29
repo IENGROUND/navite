@@ -21,12 +21,17 @@ import platform.Foundation.NSValue
 import platform.Foundation.valueForKey
 import platform.UIKit.CGRectValue
 import platform.UIKit.UIEdgeInsetsValue
+import platform.UIKit.UIApplication
 import platform.UIKit.UIBarButtonItem
 import platform.UIKit.UIButtonConfiguration
+import platform.UIKit.UIDevice
 import platform.UIKit.UIImage
 import platform.UIKit.UINavigationController
 import platform.UIKit.UINavigationItem
 import platform.UIKit.UISearchTab
+import platform.UIKit.UISemanticContentAttributeForceLeftToRight
+import platform.UIKit.UISemanticContentAttributeForceRightToLeft
+import platform.UIKit.UISemanticContentAttributeUnspecified
 import platform.UIKit.UITab
 import platform.UIKit.UITabAccessory
 import platform.UIKit.UITabAccessoryEnvironment
@@ -36,8 +41,11 @@ import platform.UIKit.UITabBarControllerModeTabSidebar
 import platform.UIKit.UITabBarControllerSidebarPlacementAutomatic
 import platform.UIKit.UITabBarControllerSidebarPlacementSidebar
 import platform.UIKit.UITabBarMinimizeBehaviorAutomatic
+import platform.UIKit.UITabBarMinimizeBehaviorNever
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
 import platform.UIKit.UITraitCollection
+import platform.UIKit.UIUserInterfaceIdiomPhone
+import platform.UIKit.UIUserInterfaceLayoutDirection
 import platform.UIKit.UIView
 import platform.UIKit.UIViewController
 import platform.UIKit.UIVisualEffect
@@ -98,6 +106,61 @@ internal fun UITabBarController.setProminentTabIfAvailable(tab: UITab?) {
     val shown = !tabBarHidden && viewIfLoaded?.window != null
     if (shown) setTabBarHidden(true, animated = false)
     setProminentTabIdentifier(identifier, animated = false)
+    if (shown) setTabBarHidden(false, animated = false)
+}
+
+/**
+ * Whether [showTabs] can lay the tab bar out in reverse: iOS 27 and later, where a prominent tab is
+ * shown apart, on iPhone. iPad's top tab bar and the iPhone Duo's vertical one do not follow the
+ * tab bar's direction.
+ */
+internal val UITabBarController.canReverseTabBar: Boolean
+    get() = isIos27 && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
+        !traitCollection.hasVerticalBar
+
+/**
+ * Whether the system places the bars in a vertical one at the edge of the screen (iOS 27.1+,
+ * `verticalBarEdge`; read through key-value coding, as the bindings predate it).
+ */
+private val UITraitCollection.hasVerticalBar: Boolean
+    get() {
+        if (!isIos27_1) return false
+        val edge = when (val value = valueForKey("verticalBarEdge")) {
+            is Number -> value.toLong()
+            is NSNumber -> value.longLongValue
+            else -> VERTICAL_BAR_EDGE_UNSPECIFIED
+        }
+        return edge != VERTICAL_BAR_EDGE_UNSPECIFIED
+    }
+
+/** `UIVerticalBarEdgeUnspecified`. */
+private const val VERTICAL_BAR_EDGE_UNSPECIFIED = 0L
+
+/**
+ * Shows [uiTabs], given in the app's order. [reversed] lays the tab bar out against the app's
+ * direction, which moves the prominent tab to the leading end, and hands UIKit the tabs in reverse
+ * so that they still read in the app's order. Only the tab bar changes direction: its text, the
+ * accessory and the screens keep theirs.
+ *
+ * UIKit selects the first tab it is handed and loads its screen, which is the app's last one in
+ * reverse: it gets [selected], the app's selected tab, first.
+ *
+ * A tab bar on screen takes the change while it is hidden for the call, as in
+ * [setProminentTabIfAvailable].
+ */
+internal fun UITabBarController.showTabs(uiTabs: List<UITab>, selected: UITab?, reversed: Boolean) {
+    val direction = when {
+        !reversed -> UISemanticContentAttributeUnspecified
+        UIApplication.sharedApplication.userInterfaceLayoutDirection ==
+            UIUserInterfaceLayoutDirection.UIUserInterfaceLayoutDirectionRightToLeft -> UISemanticContentAttributeForceLeftToRight
+        else -> UISemanticContentAttributeForceRightToLeft
+    }
+    val turns = tabBar.semanticContentAttribute != direction
+    val shown = turns && !tabBarHidden && viewIfLoaded?.window != null
+    if (shown) setTabBarHidden(true, animated = false)
+    if (turns) tabBar.semanticContentAttribute = direction
+    if (reversed && selected != null && selectedTab != selected) setTabs(listOf(selected), animated = false)
+    setTabs(if (reversed) uiTabs.reversed() else uiTabs, animated = false)
     if (shown) setTabBarHidden(false, animated = false)
 }
 
@@ -164,12 +227,19 @@ internal fun UITabBarController.setSidebar(sidebar: NativeTabSidebar) {
     if (this.sidebar.preferredPlacement != placement) this.sidebar.preferredPlacement = placement
 }
 
-/** iOS 26 and later (ignored below): when the tab bar minimizes as the content scrolls. */
-internal fun UITabBarController.setMinimizeBehaviorIfAvailable(behavior: NativeTabBarMinimizeBehavior) {
+/**
+ * iOS 26 and later (ignored below): when the tab bar minimizes as the content scrolls, or never
+ * while it [staysExpanded].
+ */
+internal fun UITabBarController.setMinimizeBehaviorIfAvailable(
+    behavior: NativeTabBarMinimizeBehavior,
+    staysExpanded: Boolean,
+) {
     if (!isIos26) return
-    val value = when (behavior) {
-        NativeTabBarMinimizeBehavior.Automatic -> UITabBarMinimizeBehaviorAutomatic
-        NativeTabBarMinimizeBehavior.OnScrollDown -> UITabBarMinimizeBehaviorOnScrollDown
+    val value = when {
+        staysExpanded -> UITabBarMinimizeBehaviorNever
+        behavior == NativeTabBarMinimizeBehavior.OnScrollDown -> UITabBarMinimizeBehaviorOnScrollDown
+        else -> UITabBarMinimizeBehaviorAutomatic
     }
     if (tabBarMinimizeBehavior != value) tabBarMinimizeBehavior = value
 }

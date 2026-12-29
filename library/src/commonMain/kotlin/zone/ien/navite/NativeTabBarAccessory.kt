@@ -18,6 +18,32 @@ public enum class NativeTabBarMinimizeBehavior {
 }
 
 /**
+ * Which end of the tab bar [NativeTabs]' `prominentTab` is shown at, apart from the other tabs.
+ * iOS 27 and later only, on iPhone. Elsewhere on iOS it is ignored, and other platforms receive it
+ * as [NativeNavigationScope.prominentTabPlacement] (the library draws nothing there).
+ */
+public enum class NativeProminentTabPlacement {
+    /** UIKit's place: after the other tabs (the right end in a left-to-right app). */
+    Trailing,
+
+    /**
+     * Before the other tabs (the left end in a left-to-right app). UIKit has no API for this: the
+     * library reverses the tab bar's layout direction and hands UIKit the tabs in reverse, so they
+     * still read in the app's order. Only the tab bar is reversed, not the screens or its text.
+     *
+     * Ignored on iPad and while `tabSidebar` is not [NativeTabSidebar.None]: a sidebar and iPad's
+     * top tab bar do not follow the tab bar's direction and would list the tabs in reverse. Also
+     * ignored with a [NativeSearchTab], whose place in the tab bar UIKit decides, and while the
+     * tab bar is vertical (iPhone Duo).
+     *
+     * With a `bottomAccessory` the tab bar does not minimize: UIKit would lay the accessory out
+     * past the edge of the screen.
+     * UIKit's own list of the tabs is in reverse as well, which assistive technologies may follow.
+     */
+    Leading,
+}
+
+/**
  * Whether [NativeTabs] can show its tabs in a sidebar instead of the tab bar. iOS only: UIKit's
  * `UITabBarController` `mode` and, from iOS 27, its sidebar's `preferredPlacement`. Other platforms
  * receive it as [NativeNavigationScope.tabSidebar] (the library draws nothing there), e.g. for a

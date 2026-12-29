@@ -552,6 +552,10 @@ NativeTabs(
 - iOS에서는 `UISearchTab`이 됩니다. 탭 제목과 아이콘은 시스템의 지역화된 제목과 돋보기를 사용합니다. `title`과 `systemImage`는 다른 플랫폼에서만 씁니다.
 - `NativeTabs`에는 검색 탭을 하나만 둘 수 있습니다. 마지막 탭으로 선언합니다.
 - `prominentTab`은 탭 바가 강조할 탭의 인덱스입니다. iOS 27 이상에서 검색 탭을 강조하면 탭 묶음 밖의 원형 버튼으로 표시합니다. iOS 27 미만에서는 무시합니다.
+- `prominentTabPlacement = NativeProminentTabPlacement.Leading`은 강조 탭을 탭 묶음의 앞쪽(왼쪽에서 오른쪽으로 쓰는 앱에서는 왼쪽)에 둡니다. 기본값 `Trailing`은 뒤쪽입니다. `tabs`의 순서와 인덱스는 그대로입니다.
+  - iOS 27 이상 iPhone에서만 적용합니다. `NativeSearchTab`이 있거나 `tabSidebar`가 `None`이 아니거나 탭 바가 세로로 놓이면(iPhone Duo) 무시합니다.
+  - UIKit에 이 배치를 정하는 API가 없어 탭 바의 방향과 UIKit에 넘기는 탭 순서를 뒤집습니다. 그래서 보조 기술이 읽는 탭 순서는 거꾸로일 수 있습니다.
+  - `bottomAccessory`가 있는 동안에는 `tabBarMinimizeBehavior`를 무시하고 탭 바를 줄이지 않습니다. 줄이면 UIKit이 액세서리를 화면 밖에 놓습니다.
 - `NativeSearchTab(search, automaticallyActivatesSearch = true)`는 iOS 26 이상에서 검색 탭을 고르는 즉시 검색 필드를 활성화합니다. 검색을 닫으면 UIKit이 이전 탭으로 돌아가며 `onTabSelected`를 호출합니다. 이때 `prominentTab`이 `null`이면 iOS 27 이상에서 이 검색 탭을 강조합니다. iOS 26 미만에서는 무시합니다.
 - Android·Desktop·Web에서는 `NativeNavigationScope.tabs`의 `role`(`NativeTabRole.Search`)과 `prominentTab`을 사용해 앱이 직접 그립니다.
 
@@ -1157,7 +1161,7 @@ CI는 JVM·Android host·iOS 시뮬레이터·JS·Wasm 테스트와 Android·Des
 
 알려진 제약은 다음과 같습니다.
 
-- iOS 26 이상에서만 적용되는 동작은 그보다 낮은 버전에서 무시되거나 기존 모양으로 표시됩니다. 네이티브 FAB는 iOS 26 이상에서 glass 버튼, 그 아래에서 filled 버튼입니다. `NativeBarSubtitle`은 iOS 26 이상에서 내비게이션 바 부제목, 그 아래에서 `prompt`입니다. `NativeSearchTab`의 `automaticallyActivatesSearch`, `NativeTabs`의 `tabBarMinimizeBehavior`와 `bottomAccessory`는 iOS 26 이상, `prominentTab`과 `tabSidebar`의 `Preferred`는 iOS 27 이상에서만 적용됩니다. `currentNativeFold`는 iOS 27.1 이상에서만 값이 있습니다.
+- iOS 26 이상에서만 적용되는 동작은 그보다 낮은 버전에서 무시되거나 기존 모양으로 표시됩니다. 네이티브 FAB는 iOS 26 이상에서 glass 버튼, 그 아래에서 filled 버튼입니다. `NativeBarSubtitle`은 iOS 26 이상에서 내비게이션 바 부제목, 그 아래에서 `prompt`입니다. `NativeSearchTab`의 `automaticallyActivatesSearch`, `NativeTabs`의 `tabBarMinimizeBehavior`와 `bottomAccessory`는 iOS 26 이상, `prominentTab`과 `prominentTabPlacement`, `tabSidebar`의 `Preferred`는 iOS 27 이상에서만 적용됩니다. `currentNativeFold`는 iOS 27.1 이상에서만 값이 있습니다.
 - 직접 만드는 glass 효과(`UIGlassEffect`)는 아직 제공하지 않습니다. 탭 바 최소화와 액세서리는 iPhone에서만 확인했고 iPad에서는 확인하지 않았습니다.
 - 탭은 루트에서만 사용합니다. 로그인·메인 흐름은 루트 선언을 바꾸며, 중첩 탭은 지원하지 않습니다.
 - 탭 사이드바는 iPad Pro 11, iPhone 17 Pro Max, iPhone Air, iPhone 17, iPhone Duo 시뮬레이터(iOS 27.3)에서, 접힌 곳 정보는 iPhone Duo 시뮬레이터에서 확인했습니다. 앱 사이드바는 iPad Pro 11, iPhone Air, iPhone 17 시뮬레이터(iOS 27.3)와 iPhone 16 시뮬레이터(iOS 18.5)에서 확인했습니다. 실기기와 Stage Manager 창 크기 변화는 확인하지 않았습니다. 목록·상세 분할 화면과 탭 그룹은 지원하지 않습니다.

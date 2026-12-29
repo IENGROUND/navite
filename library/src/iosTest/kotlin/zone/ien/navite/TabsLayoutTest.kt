@@ -25,6 +25,8 @@ import platform.QuartzCore.CALayer
 import platform.UIKit.UINavigationController
 import platform.UIKit.UIScreen
 import platform.UIKit.UISearchTab
+import platform.UIKit.UISemanticContentAttributeForceRightToLeft
+import platform.UIKit.UISemanticContentAttributeUnspecified
 import platform.UIKit.UITab
 import platform.UIKit.UITabAccessoryEnvironment
 import platform.UIKit.UITabBar
@@ -35,6 +37,7 @@ import platform.UIKit.UITabBarControllerModeTabSidebar
 import platform.UIKit.UITabBarControllerSidebarPlacementAutomatic
 import platform.UIKit.UITabBarControllerSidebarPlacementSidebar
 import platform.UIKit.UITabBarMinimizeBehaviorAutomatic
+import platform.UIKit.UITabBarMinimizeBehaviorNever
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
 import platform.UIKit.UITabPlacementPinned
 import platform.UIKit.UITraitCollection
@@ -199,6 +202,88 @@ class TabsLayoutTest {
     }
 
     @Test
+    fun aLeadingProminentTabReversesTheTabBarButNotTheAppsIndices() {
+        val prominent = mutableStateOf<Int?>(0)
+        val placement = mutableStateOf(NativeProminentTabPlacement.Leading)
+        val sidebar = mutableStateOf(NativeTabSidebar.None)
+        val selected = mutableIntStateOf(0)
+        val reported = mutableListOf<Int>()
+        val tabs = show {
+            NativeTabs(
+                tabs = listOf(
+                    NativeTab("Chat", "bubble.left", listOf("chat")),
+                    NativeTab("Home", "house", listOf("home")),
+                    NativeTab("Settings", "gearshape", listOf("settings")),
+                ),
+                selectedTab = selected.intValue,
+                onTabSelected = { reported += it },
+                prominentTab = prominent.value,
+                tabSidebar = sidebar.value,
+                prominentTabPlacement = placement.value,
+                entryProvider = entryProvider,
+            ) {}
+        }
+        val inOrder = listOf("Chat", "Home", "Settings")
+        // A prominent tab is shown apart from iOS 27; below, the tab bar stays as it is.
+        val leading = if (isIos27) inOrder.reversed() else inOrder
+        fun check(titles: List<String>, phase: String) {
+            assertEquals(titles, tabs.tabs.map { assertIs<UITab>(it).title }, phase)
+            val direction = if (titles == inOrder) UISemanticContentAttributeUnspecified else UISemanticContentAttributeForceRightToLeft
+            assertEquals(direction, tabs.tabBar.semanticContentAttribute, phase)
+            assertFalse(tabs.tabBarHidden, phase)
+        }
+        check(leading, "leading")
+        assertEquals("Chat", tabs.selectedTab?.title)
+        // Only the app's selected tab was shown at launch, not the first one UIKit has.
+        assertFalse(tabs.navigation(leading.indexOf("Settings")).isViewLoaded())
+
+        val settings = tabs.tab(leading.indexOf("Settings"))
+        val delegate = assertIs<UITabBarControllerDelegateProtocol>(tabs.delegate)
+        delegate.tabBarController(tabs, didSelectTab = settings, previousTab = null)
+        assertEquals(listOf(2), reported, "the app's index")
+        selected.intValue = 2
+        apply()
+        assertEquals("Settings", tabs.selectedTab?.title)
+
+        placement.value = NativeProminentTabPlacement.Trailing
+        apply()
+        check(inOrder, "trailing")
+        placement.value = NativeProminentTabPlacement.Leading
+        apply()
+        check(leading, "leading again")
+        // A sidebar would list the tabs in reverse.
+        sidebar.value = NativeTabSidebar.Adaptable
+        apply()
+        check(inOrder, "with a tab sidebar")
+        sidebar.value = NativeTabSidebar.None
+        prominent.value = null
+        apply()
+        check(inOrder, "without a prominent tab")
+        assertEquals("Settings", tabs.selectedTab?.title, "the changes keep the selected tab")
+        assertEquals(settings, tabs.selectedTab)
+        assertEquals(listOf(2), reported, "and report no selection")
+    }
+
+    @Test
+    fun aSearchTabKeepsTheTabBarsDirection() {
+        val reported = mutableListOf<Int>()
+        val tabs = show {
+            NativeTabs(
+                tabs = listOf(NativeTab("Home", "house", listOf("home")), NativeSearchTab(listOf("search"))),
+                selectedTab = 0,
+                onTabSelected = { reported += it },
+                prominentTab = 0,
+                prominentTabPlacement = NativeProminentTabPlacement.Leading,
+                entryProvider = entryProvider,
+            ) {}
+        }
+        assertIs<UISearchTab>(tabs.tab(1))
+        assertEquals(UISemanticContentAttributeUnspecified, tabs.tabBar.semanticContentAttribute)
+        assertEquals(tabs.tab(0), tabs.selectedTab)
+        assertEquals(emptyList(), reported)
+    }
+
+    @Test
     fun aProminentTabChangeLeavesAHiddenTabBarHidden() {
         val prominent = mutableStateOf<Int?>(1)
         val tabs = show {
@@ -338,6 +423,36 @@ class TabsLayoutTest {
         behavior.value = NativeTabBarMinimizeBehavior.Automatic
         apply()
         assertEquals(UITabBarMinimizeBehaviorAutomatic, tabs.tabBarMinimizeBehavior)
+    }
+
+    @Test
+    fun aLeadingProminentTabWithAnAccessoryKeepsTheTabBarExpanded() {
+        val accessory = mutableStateOf(true)
+        val placement = mutableStateOf(NativeProminentTabPlacement.Leading)
+        val tabs = show {
+            NativeTabs(
+                tabs = twoTabs,
+                selectedTab = 0,
+                onTabSelected = {},
+                prominentTab = 0,
+                tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
+                bottomAccessory = if (accessory.value) ({ _ -> }) else null,
+                prominentTabPlacement = placement.value,
+                entryProvider = entryProvider,
+            ) {}
+        }
+        if (!isIos26) return
+        val expanded = if (isIos27) UITabBarMinimizeBehaviorNever else UITabBarMinimizeBehaviorOnScrollDown
+        assertEquals(expanded, tabs.tabBarMinimizeBehavior)
+        accessory.value = false
+        apply()
+        assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
+        accessory.value = true
+        apply()
+        assertEquals(expanded, tabs.tabBarMinimizeBehavior)
+        placement.value = NativeProminentTabPlacement.Trailing
+        apply()
+        assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
     }
 
     @Test
