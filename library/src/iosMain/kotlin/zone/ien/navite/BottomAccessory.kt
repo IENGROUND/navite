@@ -165,6 +165,14 @@ internal class NativeTabBarController : UITabBarController(nibName = null, bundl
         return hiddenTabBarInset?.takeIf { it.first == size }?.second
     }
 
+    /** Called when the traits change, e.g. as an iPhone Duo's bars become vertical. */
+    var onTraitsChanged: (() -> Unit)? = null
+
+    override fun traitCollectionDidChange(previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        onTraitsChanged?.invoke()
+    }
+
     fun bottomAccessoryChanged() {
         hiddenTabBarInset = null
         viewIfLoaded?.setNeedsLayout()

@@ -61,6 +61,7 @@ class NativeNavigationScopeTest {
     @Test
     fun prominentTabReachesTheScope() {
         assertNull(scope(listOf(entry("home")), tabs).prominentTab)
+        assertEquals(NativeProminentTabPlacement.Trailing, scope(listOf(entry("home")), tabs).prominentTabPlacement)
         val scope = OtherPlatformScope(
             tabEntries = listOf(entry("home")),
             sharedEntries = emptyList(),
@@ -70,8 +71,10 @@ class NativeNavigationScopeTest {
             onTabSelected = {},
             bar = NativeBarState(),
             prominentTab = 0,
+            prominentTabPlacement = NativeProminentTabPlacement.Leading,
         )
         assertEquals(0, scope.prominentTab)
+        assertEquals(NativeProminentTabPlacement.Leading, scope.prominentTabPlacement)
     }
 
     @Test
@@ -171,6 +174,7 @@ class NativeNavigationScopeTest {
         assertNull(scope.bottomAccessory)
         assertEquals(NativeTabSidebar.None, scope.tabSidebar)
         assertNull(scope.sidebar)
+        assertEquals(NativeProminentTabPlacement.Trailing, scope.prominentTabPlacement)
     }
 
     /** Implements only the members of 1.0.0, as an app's preview fake may. */

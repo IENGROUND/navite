@@ -320,6 +320,10 @@ public fun <T : Any> NativeStack(
  * @param sidebar a sidebar of the app's own content beside the tabs, or `null`: see
  *   [NativeSidebar]. It replaces the tab sidebar ([tabSidebar] is ignored meanwhile). Other
  *   platforms receive it as [NativeNavigationScope.sidebar].
+ * @param prominentTabPlacement which end of the tab bar [prominentTab] is shown at. iOS 27 and
+ *   later only, on iPhone without a [tabSidebar] or a [NativeSearchTab] (ignored elsewhere): see
+ *   [NativeProminentTabPlacement]. Other platforms receive it as
+ *   [NativeNavigationScope.prominentTabPlacement].
  */
 @Composable
 public fun <T : Any> NativeTabs(
@@ -333,6 +337,7 @@ public fun <T : Any> NativeTabs(
     bottomAccessory: (@Composable (placement: NativeAccessoryPlacement) -> Unit)? = null,
     tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     sidebar: NativeSidebar? = null,
+    prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
     entryDecorators: List<NavEntryDecorator<T>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
     entryProvider: (key: T) -> NavEntry<T>,
     otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,
@@ -349,7 +354,7 @@ public fun <T : Any> NativeTabs(
     if (host != null) {
         host.Tabs(
             tabs, entriesPerTab, selectedTab, onTabSelected, sharedEntries, onSharedBack, prominentTab,
-            tabBarMinimizeBehavior, bottomAccessory, tabSidebar, sidebar,
+            tabBarMinimizeBehavior, bottomAccessory, tabSidebar, sidebar, prominentTabPlacement,
         )
     } else {
         checkWithoutNativeNavigation("NativeTabs")
@@ -366,6 +371,7 @@ public fun <T : Any> NativeTabs(
             bottomAccessory = bottomAccessory,
             tabSidebar = tabSidebar,
             sidebar = sidebar,
+            prominentTabPlacement = prominentTabPlacement,
             content = otherPlatforms,
         )
     }
@@ -500,6 +506,12 @@ public interface NativeNavigationScope<T : Any> {
     public val sidebar: NativeSidebar? get() = null
 
     /**
+     * [NativeTabs]' `prominentTabPlacement`: the end of the tab bar to show [prominentTab] at.
+     * Defaults so that implementations written before it keep compiling.
+     */
+    public val prominentTabPlacement: NativeProminentTabPlacement get() = NativeProminentTabPlacement.Trailing
+
+    /**
      * Whether to show the tab bar: there are [tabs], no shared screen is shown, and no screen
      * pushed on the selected tab has [nativeScreen] `hidesTabBar` (UIKit's
      * `hidesBottomBarWhenPushed` rule: once a screen hides the tab bar, the screens pushed above
@@ -521,12 +533,13 @@ private fun <T : Any> OtherPlatformNavigation(
     bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)? = null,
     tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     sidebar: NativeSidebar? = null,
+    prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
     content: @Composable NativeNavigationScope<T>.() -> Unit,
 ) {
     val bar = remember { NativeBarState() }
     val scope = OtherPlatformScope(
         tabEntries, sharedEntries, onBack, tabs, selectedTab, onTabSelected, bar, prominentTab,
-        tabBarMinimizeBehavior, bottomAccessory, tabSidebar, sidebar,
+        tabBarMinimizeBehavior, bottomAccessory, tabSidebar, sidebar, prominentTabPlacement,
     )
     ProvideNativeBarState(bar) { scope.content() }
 }
@@ -545,6 +558,7 @@ internal class OtherPlatformScope<T : Any>(
     private val declaredBottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)? = null,
     override val tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     override val sidebar: NativeSidebar? = null,
+    override val prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
 ) : NativeNavigationScope<T> {
     override val entries: List<NavEntry<T>> = if (sharedEntries.isEmpty()) tabEntries else tabEntries + sharedEntries
     override val canGoBack: Boolean get() = entries.size > 1
@@ -582,6 +596,7 @@ internal interface NativeNavigationHost {
         bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?,
         tabSidebar: NativeTabSidebar,
         sidebar: NativeSidebar?,
+        prominentTabPlacement: NativeProminentTabPlacement,
     )
 }
 

@@ -552,6 +552,10 @@ NativeTabs(
 - On iOS it is a `UISearchTab`, with the system's localized title and magnifying glass icon. `title` and `systemImage` are used on other platforms only.
 - `NativeTabs` accepts at most one search tab. Declare it last.
 - `prominentTab` is the index of the tab the tab bar emphasizes. On iOS 27+ an emphasized search tab is shown apart from the other tabs as a round button. It is ignored below iOS 27.
+- `prominentTabPlacement = NativeProminentTabPlacement.Leading` shows the prominent tab before the other tabs (on the left in a left-to-right app). The default, `Trailing`, shows it after them. The order and indices of `tabs` stay the same.
+  - It applies on iPhone with iOS 27+ only. It is ignored with a `NativeSearchTab`, when `tabSidebar` is not `None`, and while the tab bar is vertical (iPhone Duo).
+  - UIKit has no API for this placement, so the library reverses the tab bar's direction and the tab order it hands UIKit. Assistive technologies may therefore read the tabs in reverse.
+  - While there is a `bottomAccessory`, `tabBarMinimizeBehavior` is ignored and the tab bar does not minimize: UIKit would place the accessory off the screen.
 - `NativeSearchTab(search, automaticallyActivatesSearch = true)` activates the search field as soon as the tab is selected on iOS 26+. Closing the search returns UIKit to the previous tab and calls `onTabSelected`. With `prominentTab = null`, iOS 27+ then emphasizes this search tab. It is ignored below iOS 26.
 - On Android, Desktop, and Web, the app draws it from `NativeNavigationScope.tabs` (`role` is `NativeTabRole.Search`) and `prominentTab`.
 
@@ -1157,7 +1161,7 @@ CI runs JVM, Android host, iOS simulator, JS, and Wasm tests and builds the Andr
 
 Known boundaries:
 
-- Behavior that only exists on iOS 26+ is ignored or falls back to the earlier appearance below iOS 26. The native FAB is a glass button on iOS 26+ and a filled button below. `NativeBarSubtitle` is the navigation bar subtitle on iOS 26+ and the `prompt` below. `NativeSearchTab`'s `automaticallyActivatesSearch` and `NativeTabs`' `tabBarMinimizeBehavior` and `bottomAccessory` apply on iOS 26+ only, and `prominentTab` and `tabSidebar`'s `Preferred` on iOS 27+ only. `currentNativeFold` has values on iOS 27.1+ only.
+- Behavior that only exists on iOS 26+ is ignored or falls back to the earlier appearance below iOS 26. The native FAB is a glass button on iOS 26+ and a filled button below. `NativeBarSubtitle` is the navigation bar subtitle on iOS 26+ and the `prompt` below. `NativeSearchTab`'s `automaticallyActivatesSearch` and `NativeTabs`' `tabBarMinimizeBehavior` and `bottomAccessory` apply on iOS 26+ only, and `prominentTab`, `prominentTabPlacement`, and `tabSidebar`'s `Preferred` on iOS 27+ only. `currentNativeFold` has values on iOS 27.1+ only.
 - Explicit glass effects (`UIGlassEffect`) are not available yet. Tab bar minimization and the accessory were checked on iPhone only, not on iPad.
 - Tabs are root-only. Switch root declarations for login/main flows; nested tabs are not supported.
 - The tab sidebar was checked on the iPad Pro 11, iPhone 17 Pro Max, iPhone Air, iPhone 17, and iPhone Duo simulators (iOS 27.3), and folds on the iPhone Duo simulator. The app sidebar was checked on the iPad Pro 11, iPhone Air, and iPhone 17 simulators (iOS 27.3) and the iPhone 16 simulator (iOS 18.5). Real devices and Stage Manager window resizing were not checked. List–detail split views and tab groups are not supported.
