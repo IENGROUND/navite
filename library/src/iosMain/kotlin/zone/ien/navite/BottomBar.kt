@@ -68,6 +68,9 @@ import kotlin.native.ref.WeakReference
  * material below) in a transparent Compose view with its own composition, which Compose creates
  * when the view enters a window. A Compose view cannot draw over a UIKit view that samples its
  * own content: the glass has to be a UIKit view between the screen's Compose view and the bar's.
+ *
+ * The declaration's accessory is a second such background with its own Compose view, above the
+ * first in the same bar view, so both move as one. It is created when an accessory is first declared.
  */
 @OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
 internal class ScreenBottomBar(
@@ -80,6 +83,7 @@ internal class ScreenBottomBar(
         val owner: Any,
         /** In pt, or null for the default (half the height up to [MaxCornerRadius]). */
         val cornerRadius: Double?,
+        val accessory: (@Composable () -> Unit)?,
         val content: @Composable () -> Unit,
         val locals: CompositionLocalContext,
         val screenValues: List<ProvidedValue<*>>,
@@ -101,11 +105,19 @@ internal class ScreenBottomBar(
      */
     private val windowPosition = mutableIntStateOf(0)
     private var lastWindowY: Double? = null
-    private val background = UIVisualEffectView(
-        effect = glassEffectIfAvailable()
-            ?: UIBlurEffect.effectWithStyle(UIBlurEffectStyle.UIBlurEffectStyleSystemChromeMaterial),
+    private val background = barBackground()
+    private val composeView = barComposeView(
+        declared = declared,
+        windowPosition = windowPosition,
+        bar = WeakReference(this),
+        part = { it.content },
+        onHeightChange = { contentHeightChanged(it) },
     )
-    private val composeView = barComposeView(declared, windowPosition, WeakReference(this))
+    private var contentHeight = InitialContentHeight
+
+    /** The accessory's background, from the first declaration that has one. */
+    private var accessoryBackground: UIVisualEffectView? = null
+    private var accessoryHeight: NSLayoutConstraint? = null
     private val barHeight = barView.heightAnchor.constraintEqualToConstant(InitialContentHeight + VerticalMargin * 2)
 
     // The scroll view takes the safe area into its content inset, so the views in it have none:
@@ -127,14 +139,17 @@ internal class ScreenBottomBar(
             if (installed) onKeyboard.active = value
         }
     private val leading = background.leadingAnchor.constraintEqualToAnchor(barView.leadingAnchor, constant = HorizontalMargin)
+    /** Below the accessory, when there is one. */
+    private val top = background.topAnchor.constraintEqualToAnchor(barView.topAnchor, constant = VerticalMargin)
     private val trailing = background.trailingAnchor.constraintEqualToAnchor(barView.trailingAnchor, constant = -HorizontalMargin)
 
     @Composable
-    override fun Bar(cornerRadius: Dp, content: @Composable () -> Unit) {
+    override fun Bar(cornerRadius: Dp, accessory: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
         val owner = remember { Any() }
         val declaration = Declaration(
             owner = owner,
             cornerRadius = if (cornerRadius.isSpecified) cornerRadius.value.toDouble().coerceAtLeast(0.0) else null,
+            accessory = accessory,
             content = content,
             locals = currentCompositionLocalContext,
             screenValues = listOfNotNull(
@@ -169,15 +184,12 @@ internal class ScreenBottomBar(
 
     /** Adds the bar to the screen's view, over its Compose view, kept on the viewport by [proxy]. */
     fun install(scrollView: UIScrollView) {
-        listOf(barView, background, composeView).forEach { it.translatesAutoresizingMaskIntoConstraints = false }
+        barView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(hostView)
         proxy.pinnedOverlay = hostView
         hostView.addSubview(barView)
         barView.addSubview(background)
-        background.contentView.addSubview(composeView)
-        background.layer.cornerCurve = kCACornerCurveContinuous
-        // Below iOS 26 the blur needs the clip for its corners; the glass draws its own shape.
-        background.clipsToBounds = !isIos26
+        background.fillWith(composeView)
         hostView.keyboardLayoutGuide.usesBottomSafeArea = false
         NSLayoutConstraint.activateConstraints(
             listOf(
@@ -192,12 +204,8 @@ internal class ScreenBottomBar(
                 barHeight,
                 leading,
                 trailing,
-                background.topAnchor.constraintEqualToAnchor(barView.topAnchor, constant = VerticalMargin),
+                top,
                 background.bottomAnchor.constraintEqualToAnchor(barView.bottomAnchor, constant = -VerticalMargin),
-                composeView.leadingAnchor.constraintEqualToAnchor(background.contentView.leadingAnchor),
-                composeView.trailingAnchor.constraintEqualToAnchor(background.contentView.trailingAnchor),
-                composeView.topAnchor.constraintEqualToAnchor(background.contentView.topAnchor),
-                composeView.bottomAnchor.constraintEqualToAnchor(background.contentView.bottomAnchor),
             ),
         )
         installed = true
@@ -219,6 +227,9 @@ internal class ScreenBottomBar(
     private fun declare(declaration: Declaration?) {
         val wasDeclared = declared.value != null
         declared.value = declaration
+        if (declaration?.accessory != null && accessoryBackground == null) addAccessory()
+        accessoryBackground?.hidden = declaration?.accessory == null
+        updateBarHeight()
         applyCornerRadius()
         if (wasDeclared == (declaration != null)) return
         hostView.hidden = declaration == null
@@ -232,8 +243,46 @@ internal class ScreenBottomBar(
         updateHeight()
     }
 
-    private fun contentHeightChanged(contentHeight: Double) {
-        val barHeight = contentHeight + VerticalMargin * 2
+    /** Adds the accessory's background and Compose view, before the bar's for accessibility's order. */
+    private fun addAccessory() {
+        val accessory = barBackground()
+        val composeView = barComposeView(
+            declared = declared,
+            windowPosition = windowPosition,
+            bar = WeakReference(this),
+            part = { it.accessory },
+            onHeightChange = { accessoryHeightChanged(it) },
+        )
+        val height = accessory.heightAnchor.constraintEqualToConstant(InitialContentHeight)
+        barView.insertSubview(accessory, atIndex = 0)
+        accessory.fillWith(composeView)
+        NSLayoutConstraint.activateConstraints(
+            listOf(
+                accessory.leadingAnchor.constraintEqualToAnchor(background.leadingAnchor),
+                accessory.trailingAnchor.constraintEqualToAnchor(background.trailingAnchor),
+                accessory.topAnchor.constraintEqualToAnchor(barView.topAnchor, constant = VerticalMargin),
+                height,
+            ),
+        )
+        accessoryBackground = accessory
+        accessoryHeight = height
+    }
+
+    private fun contentHeightChanged(height: Double) {
+        contentHeight = height
+        updateBarHeight()
+    }
+
+    private fun accessoryHeightChanged(height: Double) {
+        accessoryHeight?.constant = height
+        updateBarHeight()
+    }
+
+    private fun updateBarHeight() {
+        val accessory = if (declared.value?.accessory != null) accessoryHeight?.constant else null
+        val top = VerticalMargin + if (accessory != null) accessory + AccessorySpacing else 0.0
+        if (this.top.constant != top) this.top.constant = top
+        val barHeight = top + contentHeight + VerticalMargin
         if (this.barHeight.constant == barHeight) return
         this.barHeight.constant = barHeight
         updateHeight()
@@ -246,14 +295,13 @@ internal class ScreenBottomBar(
         onHeightChange()
     }
 
-    /** The declared radius, or the default, and never more than half the background's height. */
+    /** The declared radius, or the default (always for the accessory). */
     private fun applyCornerRadius() {
-        val halfHeight = background.bounds.useContents { size.height } / 2
-        val radius = minOf(declared.value?.cornerRadius ?: MaxCornerRadius, halfHeight)
-        if (background.layer.cornerRadius != radius) background.layer.cornerRadius = radius
+        background.roundCorners(declared.value?.cornerRadius ?: MaxCornerRadius)
+        accessoryBackground?.roundCorners(MaxCornerRadius)
     }
 
-    /** Laid out: the background's corners, and no scrolling from the bar. */
+    /** Laid out: the backgrounds' corners, and no scrolling from the bar. */
     private fun barLaidOut() {
         applyCornerRadius()
         val pinned = proxy.pinnedView ?: return
@@ -310,11 +358,42 @@ internal class ScreenBottomBar(
         const val InitialContentHeight = 44.0
         const val HorizontalMargin = 16.0
         const val VerticalMargin = 8.0
+        /** Between the accessory and the bar. */
+        const val AccessorySpacing = 8.0
         /** The default corner radius's limit, in pt: bars up to twice as tall are capsules. */
         const val MaxCornerRadius = 24.0
 
+        fun barBackground() = UIVisualEffectView(
+            effect = glassEffectIfAvailable()
+                ?: UIBlurEffect.effectWithStyle(UIBlurEffectStyle.UIBlurEffectStyleSystemChromeMaterial),
+        ).apply {
+            translatesAutoresizingMaskIntoConstraints = false
+            layer.cornerCurve = kCACornerCurveContinuous
+            // Below iOS 26 the blur needs the clip for its corners; the glass draws its own shape.
+            clipsToBounds = !isIos26
+        }
+
+        fun UIVisualEffectView.fillWith(view: UIView) {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(view)
+            NSLayoutConstraint.activateConstraints(
+                listOf(
+                    view.leadingAnchor.constraintEqualToAnchor(contentView.leadingAnchor),
+                    view.trailingAnchor.constraintEqualToAnchor(contentView.trailingAnchor),
+                    view.topAnchor.constraintEqualToAnchor(contentView.topAnchor),
+                    view.bottomAnchor.constraintEqualToAnchor(contentView.bottomAnchor),
+                ),
+            )
+        }
+
+        /** [radius], never more than half the height. */
+        fun UIView.roundCorners(radius: Double) {
+            val limited = minOf(radius, bounds.useContents { size.height } / 2)
+            if (layer.cornerRadius != limited) layer.cornerRadius = limited
+        }
+
         /**
-         * The content's composition. It captures the declaration's state and a weak reference
+         * The composition of the declaration's [part]: the content or the accessory. It captures the declaration's state and a weak reference
          * only: the view retains its composition, and a strong reference back would keep both alive.
          *
          * The content gets the values provided around the declaration (theme and the like), then
@@ -326,6 +405,8 @@ internal class ScreenBottomBar(
             declared: State<Declaration?>,
             windowPosition: IntState,
             bar: WeakReference<ScreenBottomBar>,
+            part: (Declaration) -> (@Composable () -> Unit)?,
+            onHeightChange: ScreenBottomBar.(Double) -> Unit,
         ): UIView =
             ComposeUIView(
                 configure = {
@@ -335,6 +416,7 @@ internal class ScreenBottomBar(
                 },
             ) {
                 val declaration = declared.value ?: return@ComposeUIView
+                val content = part(declaration) ?: return@ComposeUIView
                 val position = windowPosition.intValue
                 val own = currentCompositionLocalContext
                 val density = LocalDensity.current.density
@@ -349,10 +431,10 @@ internal class ScreenBottomBar(
                                 Modifier
                                     .fillMaxWidth()
                                     .wrapContentHeight(Alignment.Bottom, unbounded = true)
-                                    .onSizeChanged { bar.get()?.contentHeightChanged(it.height / density.toDouble()) }
+                                    .onSizeChanged { bar.get()?.onHeightChange(it.height / density.toDouble()) }
                                     .semantics { this[BarWindowPosition] = position },
                             ) {
-                                declaration.content()
+                                content()
                             }
                         }
                     }

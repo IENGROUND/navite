@@ -169,6 +169,29 @@ final class ChatUITests: ExampleAppTestCase {
         XCTAssertGreaterThan(sent.maxY, sendButton.frame.minY - 40, "입력창이 원래 높이로 돌아와 메시지가 바로 위")
     }
 
+    /// 입력창 위 액세서리는 입력창과 떨어져 있고, 키보드가 올라오면 간격을 유지한 채 함께 움직인다.
+    func testTheAccessoryMovesWithTheComposer() {
+        openChat()
+        let sendBefore = sendButton.frame
+        tap("상태 줄")
+        expectText("상대방이 입력하고 있습니다", "액세서리")
+        pause(1)
+        let status = element("상대방이 입력하고 있습니다").frame
+        attachScreenshot("accessory")
+        log("CHECK accessory: \(status) send \(sendButton.frame) newest \(element("받은 메시지 30").frame)")
+        XCTAssertEqual(sendButton.frame.minY, sendBefore.minY, accuracy: 1, "입력창 제자리")
+        XCTAssertLessThan(status.maxY, sendBefore.minY - 14, "액세서리가 입력창과 떨어져 있음")
+        XCTAssertLessThan(element("받은 메시지 30").frame.maxY, status.minY, "최신 메시지가 액세서리 위")
+
+        focusField()
+        let raised = element("상대방이 입력하고 있습니다").frame
+        attachScreenshot("accessory-focused")
+        log("CHECK accessory focused: \(raised) send \(sendButton.frame) keyboard \(keyboard.frame)")
+        XCTAssertLessThan(sendButton.frame.maxY, keyboard.frame.minY + 1, "입력창이 키보드 위")
+        XCTAssertEqual(sendButton.frame.minY - raised.maxY, sendBefore.minY - status.maxY, accuracy: 1, "간격 유지")
+        XCTAssertLessThan(element("받은 메시지 30").frame.maxY, raised.minY, "최신 메시지가 액세서리 위")
+    }
+
     /// 보낸 메시지가 키보드 위 입력창 바로 위에 나온다.
     func testSendingAMessageShowsItAboveTheComposer() {
         openChat()
