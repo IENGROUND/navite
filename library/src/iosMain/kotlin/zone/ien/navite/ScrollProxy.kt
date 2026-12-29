@@ -44,7 +44,13 @@ import kotlin.math.abs
  * See AGENTS.md 6.5.
  */
 @OptIn(ExperimentalForeignApi::class)
-internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = { it }) : NativeScrollHost {
+internal class ScrollProxy(
+    /** The tab bar minimizes when scrolling up and expands at the bottom ([updateTabBarScrollView]). */
+    private val tabBarExpandsAtBottom: () -> Boolean = { false },
+    /** Sets the scroll view the tab bar follows. */
+    private val setTabBarScrollView: (UIScrollView) -> Unit = {},
+    private val screenBottomInset: (Double) -> Double = { it },
+) : NativeScrollHost {
 
     /** Areas (dp == pt, in the Compose view's coordinates) where the pan must not start. */
     private val exclusions = mutableMapOf<Any, Rect>()
@@ -59,6 +65,15 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         contentInsetAdjustmentBehavior =
             UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentAlways
     }
+
+    /** Never scrolls. The tab bar follows it to stay as it is. */
+    private val idleScrollView by lazy {
+        UIScrollView(frame = scrollView.bounds).also {
+            it.hidden = true
+            scrollView.addSubview(it)
+        }
+    }
+    private var tabBarFollows = true
 
     private val refreshActions = linkedMapOf<Any, () -> Unit>()
     private var previousRefreshControl: UIRefreshControl? = null
@@ -340,9 +355,13 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         sync.onDispatched(delta)
     }
 
-    private fun setNativeOffset(y: Double) {
+    /** [keepsDeceleration]: `setContentOffset(_:animated:)` stops a running deceleration, the property does not. */
+    private fun setNativeOffset(y: Double, keepsDeceleration: Boolean = false) {
         if (abs(y - nativeOffsetY) <= OFFSET_TOLERANCE) return
-        whileAdjusting { scrollView.setContentOffset(CGPointMake(0.0, y), animated = false) }
+        whileAdjusting {
+            val offset = CGPointMake(0.0, y)
+            if (keepsDeceleration) scrollView.setContentOffset(offset) else scrollView.setContentOffset(offset, animated = false)
+        }
     }
 
     private fun updateContentSize(logicalOffset: Double? = null) {
@@ -368,15 +387,30 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
             val maxY = ScrollSync.maxOffsetY(contentHeight, viewport, insetTop, insetBottom)
             reverseMaxOffsetY = maxY
             if (logicalOffset != null || oldMaxY != maxY || sizeChanged) {
-                setNativeOffset(maxY - distanceFromBottom)
+                // Without a new position from Compose only the coordinates move, not the content.
+                setNativeOffset(maxY - distanceFromBottom, keepsDeceleration = logicalOffset == null)
             }
         }
+    }
+
+    /**
+     * Keeps the tab bar from following this scroll view near the top while it minimizes on scroll up.
+     * UIKit toggles such a tab bar on every pull that starts at the top, though it should expand only
+     * at the bottom. The bounce stays UIKit's own.
+     */
+    private fun updateTabBarScrollView(maxOffsetY: Double) {
+        val follows = attachment == null || !tabBarExpandsAtBottom() ||
+            nativeOffsetY + insetTop >= minOf(TOP_WITHOUT_TAB_BAR, (maxOffsetY + insetTop) / 2)
+        if (follows == tabBarFollows) return
+        tabBarFollows = follows
+        setTabBarScrollView(if (follows) scrollView else idleScrollView)
     }
 
     private fun pinToViewport() {
         val view = pinnedView ?: return
         val maxOffsetY = ScrollSync.maxOffsetY(contentHeight, viewportHeight, insetTop, insetBottom)
         overscrollOffset = ScrollSync.overscrollOffsetY(nativeOffsetY, insetTop, maxOffsetY)
+        updateTabBarScrollView(maxOffsetY)
         scrollView.bounds.useContents {
             val frame = CGRectMake(origin.x, origin.y, size.width, size.height)
             view.setFrame(frame)
@@ -386,6 +420,9 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
 
     private companion object {
         const val OFFSET_TOLERANCE = 0.5
+
+        /** The part at the top, in points, where [updateTabBarScrollView] stops the tab bar. */
+        const val TOP_WITHOUT_TAB_BAR = 150.0
     }
 }
 

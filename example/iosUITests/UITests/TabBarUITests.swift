@@ -177,12 +177,19 @@ final class TabBarUITests: ExampleAppTestCase {
             tab(title).tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "\(title) 탭으로 이동")
         }
-        // 줄어든 탭 바 옆에서는 액세서리가 화면 밖으로 밀리므로, 액세서리가 있는 동안에는 줄지 않는다.
+        // 줄어든 탭 바에서는 액세서리가 왼쪽 Home 버튼과 화면 끝 사이에 한 줄로 들어간다.
         drag(fromY: 700, toY: 300)
-        assertLeading("scrolled with the accessory")
-        XCTAssertTrue(isExpanded, "펼친 배치 유지")
-        XCTAssertLessThanOrEqual(element("다음 곡").frame.maxX, app.frame.maxX, "액세서리가 화면 안")
+        report("minimized with the accessory")
+        XCTAssertFalse(isExpanded, "한 줄 배치")
+        let play = element("재생").frame
+        log("CHECK inline accessory: play \(play)")
+        XCTAssertGreaterThan(play.minX, 76, "왼쪽 원형 버튼 뒤")
+        XCTAssertLessThanOrEqual(play.maxX, app.frame.maxX - 76, "오른쪽 원형 버튼 앞")
+        tap("재생")
+        expectText("일시정지", "한 줄 배치에서 탭")
         drag(fromY: 300, toY: 750)
+        assertLeading("expanded again with the accessory")
+        XCTAssertTrue(isExpanded, "다시 펼친 배치")
         app.navigationBars.buttons["미니 플레이어 끄기"].tap()
         pause(1)
         drag(fromY: 700, toY: 300)

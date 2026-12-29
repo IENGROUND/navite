@@ -555,7 +555,6 @@ NativeTabs(
 - `prominentTabPlacement = NativeProminentTabPlacement.Leading` shows the prominent tab before the other tabs (on the left in a left-to-right app). The default, `Trailing`, shows it after them. The order and indices of `tabs` stay the same.
   - It applies on iPhone with iOS 27+ only. It is ignored with a `NativeSearchTab`, when `tabSidebar` is not `None`, and while the tab bar is vertical (iPhone Duo).
   - UIKit has no API for this placement, so the library reverses the tab bar's direction and the tab order it hands UIKit. Assistive technologies may therefore read the tabs in reverse.
-  - While there is a `bottomAccessory`, `tabBarMinimizeBehavior` is ignored and the tab bar does not minimize: UIKit would place the accessory off the screen.
 - `NativeSearchTab(search, automaticallyActivatesSearch = true)` activates the search field as soon as the tab is selected on iOS 26+. Closing the search returns UIKit to the previous tab and calls `onTabSelected`. With `prominentTab = null`, iOS 27+ then emphasizes this search tab. It is ignored below iOS 26.
 - On Android, Desktop, and Web, the app draws it from `NativeNavigationScope.tabs` (`role` is `NativeTabRole.Search`) and `prominentTab`.
 
@@ -586,7 +585,7 @@ NativeTabs(
 ) { MaterialChrome() }
 ```
 
-- `tabBarMinimizeBehavior` is UIKit's `tabBarMinimizeBehavior`: `Automatic` (the default, the system behavior) or `OnScrollDown` (minimizes when scrolling down, expands when scrolling up). The tab bar follows the scroll of screens connected with `rememberNativeScroll`.
+- `tabBarMinimizeBehavior` is UIKit's `tabBarMinimizeBehavior`: `Automatic` (the default, the system behavior), `OnScrollDown` (minimizes when scrolling down, expands when scrolling up), or `OnScrollUp` (the other way around, for content that starts at its bottom, such as a chat). It applies to all tabs, so change it with the shown screen if they differ. The tab bar follows the scroll of screens connected with `rememberNativeScroll`.
 - `bottomAccessory` is UIKit's `bottomAccessory`. `null` removes the accessory; a lambda again brings the same accessory back, animated.
   - It gets `NativeAccessoryPlacement.Inline` while the tab bar is minimized and `Expanded` otherwise. The inline placement is narrow, so draw fewer controls.
   - UIKit sizes it (48pt high). The system glass draws its background, so the accessory draws none.

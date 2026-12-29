@@ -555,7 +555,6 @@ NativeTabs(
 - `prominentTabPlacement = NativeProminentTabPlacement.Leading`은 강조 탭을 탭 묶음의 앞쪽(왼쪽에서 오른쪽으로 쓰는 앱에서는 왼쪽)에 둡니다. 기본값 `Trailing`은 뒤쪽입니다. `tabs`의 순서와 인덱스는 그대로입니다.
   - iOS 27 이상 iPhone에서만 적용합니다. `NativeSearchTab`이 있거나 `tabSidebar`가 `None`이 아니거나 탭 바가 세로로 놓이면(iPhone Duo) 무시합니다.
   - UIKit에 이 배치를 정하는 API가 없어 탭 바의 방향과 UIKit에 넘기는 탭 순서를 뒤집습니다. 그래서 보조 기술이 읽는 탭 순서는 거꾸로일 수 있습니다.
-  - `bottomAccessory`가 있는 동안에는 `tabBarMinimizeBehavior`를 무시하고 탭 바를 줄이지 않습니다. 줄이면 UIKit이 액세서리를 화면 밖에 놓습니다.
 - `NativeSearchTab(search, automaticallyActivatesSearch = true)`는 iOS 26 이상에서 검색 탭을 고르는 즉시 검색 필드를 활성화합니다. 검색을 닫으면 UIKit이 이전 탭으로 돌아가며 `onTabSelected`를 호출합니다. 이때 `prominentTab`이 `null`이면 iOS 27 이상에서 이 검색 탭을 강조합니다. iOS 26 미만에서는 무시합니다.
 - Android·Desktop·Web에서는 `NativeNavigationScope.tabs`의 `role`(`NativeTabRole.Search`)과 `prominentTab`을 사용해 앱이 직접 그립니다.
 
@@ -586,7 +585,7 @@ NativeTabs(
 ) { MaterialChrome() }
 ```
 
-- `tabBarMinimizeBehavior`는 UIKit의 `tabBarMinimizeBehavior`입니다. `Automatic`(기본값, 시스템 기본 동작)과 `OnScrollDown`(아래로 스크롤하면 줄고 위로 스크롤하면 펼침)을 지원합니다. 탭 바는 `rememberNativeScroll`로 연결한 화면의 스크롤을 따라 줄어듭니다.
+- `tabBarMinimizeBehavior`는 UIKit의 `tabBarMinimizeBehavior`입니다. `Automatic`(기본값, 시스템 기본 동작), `OnScrollDown`(아래로 스크롤하면 줄고 위로 스크롤하면 펼침), `OnScrollUp`(그 반대. 채팅처럼 맨 아래에서 시작하는 콘텐츠용)을 지원합니다. 모든 탭에 함께 적용되므로, 화면마다 다르면 보이는 화면에 맞춰 값을 바꿉니다. 탭 바는 `rememberNativeScroll`로 연결한 화면의 스크롤을 따라 줄어듭니다.
 - `bottomAccessory`는 UIKit의 `bottomAccessory`입니다. `null`이면 액세서리를 내리고, 다시 람다를 주면 같은 액세서리를 애니메이션과 함께 올립니다.
   - 탭 바가 줄었을 때는 `NativeAccessoryPlacement.Inline`, 평소에는 `Expanded`를 받습니다. 한 줄 배치는 폭이 좁으므로 버튼을 줄여 그립니다.
   - 크기는 UIKit이 정합니다(높이 48pt). 배경은 시스템 glass가 그리므로 액세서리는 배경을 그리지 않습니다.

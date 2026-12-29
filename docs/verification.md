@@ -351,6 +351,12 @@ python3 -I example/iosUITests/timeline.py build/ui-tests/<UDID>               # 
     - Duo의 `TabBarUITests` 3개(탭 바 숨김, 최소화, 커버). 펼친 상태로 실행됐고, 테스트가 가로 탭 바를 전제로 한다.
   - 확인하지 않은 것: 실제 기기, RTL, VoiceOver의 탭 순서, iPad에서 `Leading`(iPhone에서만 켜지는 조건), Android·Desktop·Web 예제 실행.
 - 위의 과거 기능 데모 테스트는 `-freshStart`로 시작했다. 현재 최소 예제는 새 프로세스에서 Home으로 시작한다.
+- 2026-12-29 강조 탭을 앞쪽에 둘 때도 액세서리와 함께 탭 바가 줄어들게 했다(architecture 6.10장). 위 기록의 "액세서리가 있으면 줄지 않음"을 대체한다.
+  - `jvmTest`, `testAndroidHostTest`, `macosArm64Test`, `jsTest`, `wasmJsTest` 각 96개, `iosSimulatorArm64Test` 218개(27.3, 26.5, 18.5)가 통과했다.
+  - `TabBarUITests`(27.3 iPhone 18 Pro)의 실행 대상 5개가 통과했다. 줄어든 상태에서 액세서리는 두 원형 버튼 사이(x 90pt, 폭 222pt)에 놓이고, 누를 수 있고, 위로 스크롤하면 다시 펼쳐진다.
+  - `OnScrollUp`을 추가했다. 역방향 목록이 있는 앱 화면에서 위로 끌면 줄고, 튕겨서 맨 아래에 닿으면 펼쳐지는 것을 XCUITest로 확인했다(27.3). 예제에는 이 값을 쓰는 화면이 없다.
+  - `OnScrollUp`에서 맨 위에서 당길 때의 전환을 막았다(architecture 6.12장). 러버밴딩은 UIKit 그대로다. 같은 앱 화면에서 맨 위를 되튀는 중에 2~6번 연속으로 당기고 한 번의 드래그로 위아래로 흔들어도, 녹화(초당 20장)에서 줄어든 상태가 한 번도 바뀌지 않았다. 맨 아래로 돌아오면 펼쳐졌다(27.3, 60Hz 합성 터치). `press(thenDragTo:)`만으로는 이 전환이 재현되지 않는다. `iosSimulatorArm64Test` 219개가 27.3, 26.5, 18.5에서 통과했다.
+  - 확인하지 않은 것: 실제 기기, RTL, VoiceOver.
 
 ## 8. 작업 흐름과 검증
 
@@ -369,6 +375,7 @@ iOS 26 이상 시뮬레이터와 iOS 18.x(18.2 이상) 시뮬레이터에서 각
 
 결과는 2026-11-13 iOS 27.2와 iOS 18.5 시뮬레이터에서 XCUITest(실제 터치)로 확인한 것이다. 확인 방법은 앱 로그의 Kotlin 백스택과 네이티브 스택, 그리고 스크린샷이다.
 
+- 2026-12-29 역방향 목록의 높이를 다시 계산할 때 관성이 멈추던 문제를 고쳤다(`ScrollProxy.setNativeOffset`의 `keepsDeceleration`). 역방향 목록이 있는 앱 화면에서 튕기기를 프레임마다 기록해, 높이가 바뀌는 지점을 지나도 관성이 이어지는 것을 확인했다(27.3).
 - [x] push, pop, replace, popTo 후 네이티브 스택과 Kotlin 백스택이 일치한다.
 - [x] 네이티브 뒤로가기 버튼과 가장자리 스와이프 모두 Kotlin 상태에 반영된다. 스와이프를 취소하면 상태가 바뀌지 않는다.
 - [x] 같은 Route를 연속으로 push해도 스택이 중복되거나 엉키지 않는다. 같은 `contentKey`는 Navigation 3 의미대로 ViewModel을 공유한다.

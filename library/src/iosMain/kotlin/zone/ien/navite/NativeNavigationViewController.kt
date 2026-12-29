@@ -732,7 +732,6 @@ private class TabsLayout(
         placesProminentTabLeading = prominentTab != null && prominentTabPlacement == NativeProminentTabPlacement.Leading &&
             tabSidebar == NativeTabSidebar.None && NativeTabRole.Search !in newRoles
         this.minimizeBehavior = minimizeBehavior
-        hasAccessory = accessory != null
         arrangeTabBar(rebuilt)
         tabs.forEachIndexed { index, tab ->
             val uiTab = uiTabs[index]
@@ -806,8 +805,7 @@ private class TabsLayout(
             tabBarController.showTabs(uiTabs, uiTabs.getOrNull(appSelectedTab), reversed)
             settingTabs = false
         }
-        // In line with a reversed tab bar, UIKit lays the accessory out past the edge of the screen (27.3).
-        tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior, staysExpanded = reversed && hasAccessory)
+        tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior)
     }
 
     private fun startTabIconAnimation(index: Int) {

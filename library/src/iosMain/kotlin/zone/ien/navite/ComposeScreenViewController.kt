@@ -28,6 +28,7 @@ import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRect
 import platform.CoreGraphics.CGRectMake
 import platform.UIKit.NSDirectionalRectEdgeAll
+import platform.UIKit.NSDirectionalRectEdgeBottom
 import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UITabBar
 import platform.UIKit.UITabBarController
@@ -77,7 +78,11 @@ internal class ComposeScreenController(
     private val onWillAppear: () -> Unit = {},
 ) : UIViewController(nibName = null, bundle = null) {
 
-    private val proxy = ScrollProxy(::screenBottomInset)
+    private val proxy = ScrollProxy(
+        tabBarExpandsAtBottom = { tabBarController?.minimizesOnScrollUp == true },
+        setTabBarScrollView = { setContentScrollView(it, forEdge = NSDirectionalRectEdgeBottom) },
+        screenBottomInset = ::screenBottomInset,
+    )
     private val barState = NativeBarState()
 
     /** Reads UIKit's reserved regions of the Compose view (iOS 27.1+): [currentNativeFold]. */
