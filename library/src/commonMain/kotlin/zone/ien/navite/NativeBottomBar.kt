@@ -27,14 +27,19 @@ import androidx.compose.ui.unit.Dp
  * @param cornerRadius The corner radius of the bar's background, at most half its height.
  * [Dp.Unspecified] (the default) is half its height up to 24 dp: a capsule while the bar is at most
  * 48 dp tall.
+ * @param accessory Shown above the bar on a background of its own, 8 dp apart, and moved with it: a
+ * status line over the message field, for example. Like [content], it is drawn without a background
+ * and in its own composition, and the screen's content padding includes it. Its corners are the
+ * default ones, whatever [cornerRadius] is.
  * @param content The bar's content, drawn without a background.
  */
 @Composable
 public fun NativeBottomBar(
     cornerRadius: Dp = Dp.Unspecified,
+    accessory: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    LocalNativeBottomBarHost.current?.Bar(cornerRadius, content)
+    LocalNativeBottomBarHost.current?.Bar(cornerRadius, accessory, content)
 }
 
 /** Whether [NativeBottomBar] shows a native bar on the current screen (iOS screens). */
@@ -45,5 +50,5 @@ internal val LocalNativeBottomBarHost = staticCompositionLocalOf<NativeBottomBar
 
 internal interface NativeBottomBarHost {
     @Composable
-    fun Bar(cornerRadius: Dp, content: @Composable () -> Unit)
+    fun Bar(cornerRadius: Dp, accessory: (@Composable () -> Unit)?, content: @Composable () -> Unit)
 }

@@ -220,6 +220,74 @@ class BottomBarTest {
     }
 
     /**
+     * The accessory has a background of its own, 8 above the bar's, and the content padding
+     * includes both. Taken back, the bar keeps its place and the padding loses the accessory.
+     */
+    @Test
+    fun anAccessorySitsApartAboveTheBar() {
+        val accessory = mutableStateOf(false)
+        val accessoryHeight = mutableStateOf(48.dp)
+        var bottomPadding = -1f
+        var accessoryProbe: String? = null
+        val screen = ComposeScreenViewController {
+            bottomPadding = nativeContentPadding().calculateBottomPadding().value
+            CompositionLocalProvider(LocalProbe provides "screen") {
+                NativeBottomBar(
+                    cornerRadius = 12.dp,
+                    accessory = if (accessory.value) {
+                        {
+                            accessoryProbe = LocalProbe.current
+                            Box(Modifier.fillMaxWidth().height(accessoryHeight.value))
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    Box(Modifier.fillMaxWidth().height(40.dp))
+                }
+            }
+        }
+        val window = UIWindow(frame = UIScreen.mainScreen.bounds).apply {
+            rootViewController = UINavigationController(rootViewController = screen)
+            makeKeyAndVisible()
+        }
+        this.window = window
+        spin()
+        val bar = assertNotNull(screen.view.visualEffectViews().singleOrNull(), "one background without an accessory")
+        fun UIView.top() = convertRect(bounds, toView = null).useContents { origin.y }
+        fun UIView.height() = bounds.useContents { size.height }
+        val barTop = bar.top()
+        val paddingBefore = bottomPadding
+
+        accessory.value = true
+        Snapshot.sendApplyNotifications()
+        spin()
+        val above = assertNotNull(screen.view.visualEffectViews().singleOrNull { it != bar }, "the accessory's background")
+        assertEquals(48.0, above.height(), "accessory height")
+        assertEquals(24.0, above.layer.cornerRadius, "the accessory's default corners")
+        assertEquals(12.0, bar.layer.cornerRadius, "the bar's declared corners")
+        assertTrue(abs(barTop - (above.top() + 48.0 + 8.0)) < 0.5, "8 between the accessory and the bar")
+        assertTrue(abs(bar.top() - barTop) < 0.5, "the bar keeps its place")
+        assertEquals(40.0, bar.height(), "the bar keeps its height")
+        assertTrue(abs(bottomPadding - (paddingBefore + 56f)) < 0.5, "padding $bottomPadding with the accessory, $paddingBefore without")
+        assertEquals("screen", accessoryProbe, "values provided around the declaration")
+
+        accessoryHeight.value = 60.dp
+        Snapshot.sendApplyNotifications()
+        spin()
+        assertEquals(60.0, above.height(), "accessory height after it grew")
+        assertTrue(abs(bar.top() - barTop) < 0.5, "the bar keeps its place when the accessory grows")
+        assertTrue(abs(bottomPadding - (paddingBefore + 68f)) < 0.5, "padding $bottomPadding after the accessory grew")
+
+        accessory.value = false
+        Snapshot.sendApplyNotifications()
+        spin()
+        assertTrue(above.hidden, "the accessory hides")
+        assertTrue(abs(bar.top() - barTop) < 0.5, "the bar keeps its place without the accessory")
+        assertTrue(abs(bottomPadding - paddingBefore) < 0.5, "padding $bottomPadding after the accessory left")
+    }
+
+    /**
      * The keyboard can be followed before the screen's view loads (the screen is created under a
      * modal, say): the bar applies it when it is installed instead of constraining views that are
      * not in one hierarchy yet, which UIKit refuses with an exception.
