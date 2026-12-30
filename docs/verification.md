@@ -377,6 +377,8 @@ iOS 26 이상 시뮬레이터와 iOS 18.x(18.2 이상) 시뮬레이터에서 각
 
 - 2026-12-29 역방향 목록의 높이를 다시 계산할 때 관성이 멈추던 문제를 고쳤다(`ScrollProxy.setNativeOffset`의 `keepsDeceleration`). 역방향 목록이 있는 앱 화면에서 튕기기를 프레임마다 기록해, 높이가 바뀌는 지점을 지나도 관성이 이어지는 것을 확인했다(27.3).
 - 2026-12-30 탭 바 실험 화면(`TabBarPlaygroundRoute`)을 추가하고, `OnScrollUp`에서 `OnScrollDown`으로 바꾼 직후 첫 스크롤에 탭 바가 줄지 않던 문제를 고쳤다(architecture 6.12장).
+  - `jvmTest` 96개, `iosSimulatorArm64Test` 219개가 통과했다. `TabBarUITests`와 `ChatUITests`는 27.3 iPhone 18 Pro와 18.5 iPhone 16에서 실행 대상이 모두 통과했다. `testThePlaygroundMinimizesTheTabBarInBothListDirections`는 수정 전 라이브러리에서 실패했다.
+  - 확인하지 않은 것: 실제 기기, iPhone Duo, iPad.
 - 2026-12-30 Inline 액세서리를 확장할 때 역방향 목록이 첫 프레임에 56pt 튀던 문제를 고쳤다(architecture 6.12장 **높이**). 27.3 Release 빌드 녹화에서 목록의 한 프레임 최대 이동이 56pt에서 23pt로 줄었다(전체 168pt).
 - 2026-12-30 탭 바 액세서리의 높이(`bottomAccessoryHeight`)를 추가했다(architecture 6.12장 **높이**).
   - `jvmTest`·`testAndroidHostTest` 각 96개, `iosSimulatorArm64Test` 27.3과 18.5 각 229개 통과. 27.3 `AccessoryUITests`·`ChatUITests`·`TabBarUITests`·`NavigationUITests`·`ScrollUITests`, 18.5 `AccessoryUITests`·`TabBarUITests`·`ChatUITests` 통과.
@@ -397,8 +399,6 @@ iOS 26 이상 시뮬레이터와 iOS 18.x(18.2 이상) 시뮬레이터에서 각
   - 키보드, 회전, push·pop, 스와이프 취소, 탭 전환에서 바의 시작·끝 위치는 수정 전과 같았다.
   - `BottomBarTest.theBarMovesInTheAnimationThatChangesTheSafeArea`(수정 전 코드에서 실패), `TabBarUITests.testTheComposerFollowsTheMinimizedTabBar`를 추가했다.
   - 확인하지 않은 것: 실제 기기, iPad, iPhone Duo, VoiceOver.
-  - `jvmTest` 96개, `iosSimulatorArm64Test` 219개가 통과했다. `TabBarUITests`와 `ChatUITests`는 27.3 iPhone 18 Pro와 18.5 iPhone 16에서 실행 대상이 모두 통과했다. `testThePlaygroundMinimizesTheTabBarInBothListDirections`는 수정 전 라이브러리에서 실패했다.
-  - 확인하지 않은 것: 실제 기기, iPhone Duo, iPad.
 - [x] push, pop, replace, popTo 후 네이티브 스택과 Kotlin 백스택이 일치한다.
 - [x] 네이티브 뒤로가기 버튼과 가장자리 스와이프 모두 Kotlin 상태에 반영된다. 스와이프를 취소하면 상태가 바뀌지 않는다.
 - [x] 같은 Route를 연속으로 push해도 스택이 중복되거나 엉키지 않는다. 같은 `contentKey`는 Navigation 3 의미대로 ViewModel을 공유한다.
