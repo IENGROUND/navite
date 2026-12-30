@@ -1,5 +1,6 @@
 package zone.ien.navite.example
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,7 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Badge
@@ -41,6 +42,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
+import zone.ien.navite.NativeAccessoryHeight
 import zone.ien.navite.NativeAccessoryPlacement
 import zone.ien.navite.NativeBarButton
 import zone.ien.navite.NativeNavigationFrame
@@ -98,6 +100,8 @@ fun App() {
     var playing by rememberSaveable { mutableStateOf(false) }
     // Home 내비게이션 바 오른쪽 버튼으로 미니 플레이어를 끄고 켠다.
     var showsMiniPlayer by rememberSaveable { mutableStateOf(true) }
+    // 곡 정보를 누르면 바뀐다. 높이는 NativeTabs(bottomAccessoryHeight)가 내용에 맞춘다.
+    var expandsMiniPlayer by rememberSaveable { mutableStateOf(false) }
     // Home 내비게이션 바 오른쪽 버튼으로 검색 탭을 원형 버튼으로 떼거나 다른 탭과 한 묶음으로 잇는다.
     var separatesSearchTab by rememberSaveable { mutableStateOf(true) }
     // MY 화면에서 고른다. iOS 27 이상의 가로 Pro Max와 폴더블 iPhone 안쪽 화면에도 사이드바를 띄우는 Preferred로 시작한다.
@@ -112,15 +116,18 @@ fun App() {
     var usesAppSidebar by rememberSaveable { mutableStateOf(false) }
     val appSidebar = rememberNativeSidebarState()
     var folder by rememberSaveable { mutableIntStateOf(0) }
-    val miniPlayer: @Composable (NativeAccessoryPlacement) -> Unit = { placement ->
+    val player: @Composable (NativeAccessoryPlacement, Boolean) -> Unit = { placement, expandable ->
         MiniPlayer(
             placement = placement,
             track = track,
             playing = playing,
             onPlayPause = { playing = !playing },
             onNext = { track = (track + 1) % tracks.size },
+            expanded = expandable && expandsMiniPlayer,
+            onExpandedChange = { it: Boolean -> expandsMiniPlayer = it }.takeIf { expandable },
         )
     }
+    val miniPlayer: @Composable (NativeAccessoryPlacement) -> Unit = { placement -> player(placement, true) }
     val stacks = listOf(home, settings, my, searchStack)
     val openDetail: (Int) -> Unit = { id -> stacks[selectedTab].add(DetailRoute(id)) }
 
@@ -167,6 +174,8 @@ fun App() {
             tabBarMinimizeBehavior = minimizeBehavior,
             // null이면 액세서리를 뗀다. 끄면 탭 바가 탭 내용 폭으로 줄어든다(검색 탭과 떨어진 모양).
             bottomAccessory = miniPlayer.takeIf { showsMiniPlayer },
+            // iOS 26 이상: 미니 플레이어가 그리는 만큼 늘어난다. 시스템 높이(48pt)보다 높은 동안 탭 바는 줄어들지 않는다.
+            bottomAccessoryHeight = NativeAccessoryHeight.Content,
             // iOS: 넓은 화면(iPad 가로, iOS 27 이상의 가로 Pro Max와 폴더블 iPhone 안쪽 화면)에서 탭을 사이드바로 보여준다.
             tabSidebar = NativeTabSidebar.entries[tabSidebar],
             // iOS: 넓은 화면에서만 내비게이션 옆 열로 보이는 앱 사이드바(좁은 화면에는 없음). 있으면 tabSidebar는 무시된다.
@@ -198,7 +207,7 @@ fun App() {
                         onOpenChat = { settings.add(ChatRoute) },
                         onOpenTabBarPlayground = { settings.add(TabBarPlaygroundRoute) },
                         miniPlayer = if (showsMiniPlayer) {
-                            { miniPlayer(NativeAccessoryPlacement.Expanded) }
+                            { Box(Modifier.padding(vertical = 4.dp)) { player(NativeAccessoryPlacement.Expanded, false) } }
                         } else {
                             null
                         },
@@ -356,7 +365,7 @@ fun App() {
                         // 다른 플랫폼: 앱이 직접 탭 바 위에 그린다.
                         bottomAccessory?.let { accessory ->
                             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                                Box(modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                                Box(modifier = Modifier.fillMaxWidth().animateContentSize().heightIn(min = 56.dp).padding(vertical = 4.dp)) {
                                     accessory(NativeAccessoryPlacement.Expanded)
                                 }
                             }

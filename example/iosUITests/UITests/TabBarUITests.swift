@@ -255,6 +255,43 @@ final class TabBarUITests: ExampleAppTestCase {
         XCTAssertTrue(isExpanded, "위로 스크롤하면 펼침")
     }
 
+    /// 입력창과 상태 줄은 줄어든 탭 바의 한 줄 액세서리 위로 내려오고, 펼치면 처음 자리로 돌아온다. 그 자리에서 터치도 받는다.
+    func testTheComposerFollowsTheMinimizedTabBar() throws {
+        try requireAccessory()
+        openPlayground()
+        tap("OnScrollUp")
+        tap("입력창")
+        XCTAssertTrue(element("보내기").waitForExistence(timeout: 5), "입력창")
+        tap("상태 줄")
+        expectText("상대방이 입력하고 있습니다", "상태 줄")
+        pause(1)
+        func check(_ phase: String) -> CGRect {
+            let send = element("보내기").frame
+            let status = element("상대방이 입력하고 있습니다").frame
+            let play = (element("재생").exists ? element("재생") : element("일시정지")).frame
+            log("CHECK \(phase): send \(send) status \(status) play \(play)")
+            attachScreenshot(phase)
+            XCTAssertLessThan(status.maxY, send.minY, "\(phase): 상태 줄이 입력창 위")
+            XCTAssertLessThan(send.maxY, play.minY, "\(phase): 입력창이 미니 플레이어 위")
+            return send
+        }
+        let expanded = check("composer expanded")
+        drag(fromY: 300, toY: 550)
+        XCTAssertFalse(isExpanded, "위로 스크롤하면 줄어듦")
+        let minimized = check("composer minimized")
+        XCTAssertGreaterThan(minimized.minY, expanded.minY + 30, "탭 바가 줄면 내려옴")
+        at(minimized.minX - 80, minimized.midY).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "내려온 입력창에서 탭")
+        pause(1)
+        drag(fromY: 300, toY: 850)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "끌어내려 키보드를 닫음")
+        XCTAssertEqual(check("composer after the keyboard").minY, minimized.minY, accuracy: 1, "줄어든 탭 바 위로 돌아옴")
+        for _ in 0..<2 { app.swipeUp(velocity: .fast) }
+        pause(1.5)
+        XCTAssertTrue(isExpanded, "맨 아래로 돌아오면 펼침")
+        XCTAssertEqual(check("composer expanded again").minY, expanded.minY, accuracy: 1, "처음 자리로 돌아옴")
+    }
+
     /// 탭 바 실험 화면의 값이 탭 바와 입력창에 적용되고, 바꾸는 동안 화면이 유지된다.
     func testThePlaygroundAppliesItsOptions() {
         openPlayground()

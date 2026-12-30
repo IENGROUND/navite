@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -82,6 +83,7 @@ class NativeNavigationScopeTest {
         val defaults = scope(listOf(entry("home")), tabs)
         assertEquals(NativeTabBarMinimizeBehavior.Automatic, defaults.tabBarMinimizeBehavior)
         assertNull(defaults.bottomAccessory)
+        assertEquals(NativeAccessoryHeight.System, defaults.bottomAccessoryHeight)
         val accessory: @Composable (NativeAccessoryPlacement) -> Unit = {}
         val scope = OtherPlatformScope(
             tabEntries = listOf(entry("home")),
@@ -93,8 +95,10 @@ class NativeNavigationScopeTest {
             bar = NativeBarState(),
             tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
             declaredBottomAccessory = accessory,
+            bottomAccessoryHeight = NativeAccessoryHeight.Fixed(160.dp),
         )
         assertEquals(NativeTabBarMinimizeBehavior.OnScrollDown, scope.tabBarMinimizeBehavior)
+        assertEquals(NativeAccessoryHeight.Fixed(160.dp), scope.bottomAccessoryHeight)
         assertSame(accessory, scope.bottomAccessory)
     }
 

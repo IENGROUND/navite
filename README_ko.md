@@ -587,6 +587,7 @@ NativeTabs(
 
 - `tabBarMinimizeBehavior`는 UIKit의 `tabBarMinimizeBehavior`입니다. `Automatic`(기본값, 시스템 기본 동작), `OnScrollDown`(아래로 스크롤하면 줄고 위로 스크롤하면 펼침), `OnScrollUp`(그 반대. 채팅처럼 맨 아래에서 시작하는 콘텐츠용)을 지원합니다. 모든 탭에 함께 적용되므로, 화면마다 다르면 보이는 화면에 맞춰 값을 바꿉니다. 탭 바는 `rememberNativeScroll`로 연결한 화면의 스크롤을 따라 줄어듭니다.
 - `bottomAccessory`는 UIKit의 `bottomAccessory`입니다. `null`이면 액세서리를 내리고, 다시 람다를 주면 같은 액세서리를 애니메이션과 함께 올립니다.
+- `bottomAccessoryHeight`는 액세서리의 높이입니다(iOS 26 이상). 기본값 `NativeAccessoryHeight.System`은 시스템 높이(48pt)입니다. `Content`는 내용의 높이에 맞춰 자동으로 늘어나고 줄어들며, `Fixed(160.dp)`는 정한 높이를 씁니다. `Content`의 내용은 최대 높이 없이 측정되므로 `fillMaxHeight`로 높이를 채우거나 높이를 정하지 않은 세로 스크롤을 넣지 마세요. 한 줄 배치(`Inline`)에서도 측정하므로, 늘리려는 동안에는 배치와 상관없이 큰 내용을 그려야 줄어든 탭 바가 펼쳐집니다. 시스템 높이보다 크면 액세서리가 탭 바 위에서 위로 늘어나고, 화면의 안전 영역도 함께 늘어납니다. 시스템 높이보다 작거나 안전 영역을 넘는 값은 그 범위로 제한됩니다. 늘어난 동안 탭 바는 줄어들지 않으며, 줄어든 상태에서 늘리면 먼저 펼쳐집니다. 탭 바를 숨긴 화면에서는 시스템 높이로 표시됩니다. 내용은 위쪽에 맞춰 배치해야 높이가 바뀌는 동안 튀지 않습니다. UIKit에 높이 API가 없어 시스템 glass가 뷰의 크기를 따라오는 동작에 기댑니다(iOS 27.3에서 확인). 다른 플랫폼에는 `NativeNavigationScope.bottomAccessoryHeight`로 전달됩니다.
   - 탭 바가 줄었을 때는 `NativeAccessoryPlacement.Inline`, 평소에는 `Expanded`를 받습니다. 한 줄 배치는 폭이 좁으므로 버튼을 줄여 그립니다.
   - 크기는 UIKit이 정합니다(높이 48pt). 배경은 시스템 glass가 그리므로 액세서리는 배경을 그리지 않습니다.
   - 액세서리는 화면이 아니라서 `NativeNavigationFrame`의 `frame`(테마, Scaffold)을 거치지 않고 `providers`만 거칩니다. 테마가 필요하면 액세서리 안에서 감쌉니다.

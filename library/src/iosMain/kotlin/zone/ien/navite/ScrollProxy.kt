@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCAction
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.Job
@@ -19,6 +21,9 @@ import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
 import platform.CoreGraphics.CGSizeMake
+import platform.Foundation.NSRunLoop
+import platform.Foundation.NSRunLoopCommonModes
+import platform.QuartzCore.CADisplayLink
 import platform.UIKit.UIAction
 import platform.UIKit.UIColor
 import platform.UIKit.UIControlEventValueChanged
@@ -32,6 +37,7 @@ import platform.UIKit.UIScrollViewDelegateProtocol
 import platform.UIKit.UIView
 import platform.UIKit.systemBackgroundColor
 import platform.darwin.NSObject
+import platform.objc.sel_registerName
 import kotlin.math.abs
 
 /**
@@ -49,6 +55,12 @@ internal class ScrollProxy(
     private val tabBarExpandsAtBottom: () -> Boolean = { false },
     /** Sets the scroll view the tab bar follows. */
     private val setTabBarScrollView: (UIScrollView) -> Unit = {},
+    /**
+     * UIKit changed the adjusted content inset: the safe area, or the scroll view's own inset.
+     * Returns whether the content's bottom padding follows the safe area in the running UIKit
+     * animation ([bottomInsetAnimation]) instead of changing at once.
+     */
+    private val onAdjustedInsetChange: () -> Boolean = { false },
     private val screenBottomInset: (Double) -> Double = { it },
 ) : NativeScrollHost {
 
@@ -131,8 +143,11 @@ internal class ScrollProxy(
         override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = insetLeft.dp
         override fun calculateTopPadding(): Dp = insetTop.dp
         override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = insetRight.dp
-        override fun calculateBottomPadding(): Dp = screenBottomInset(insetBottom).dp
+        override fun calculateBottomPadding(): Dp = screenBottomInset(insetBottom + bottomInsetAnimation.remaining).dp
     }
+
+    /** The safe area's part of the bottom inset, on its way to the value [insetBottom] already has. */
+    private val bottomInsetAnimation = BottomInsetAnimation(scrollView)
 
     private val sync = ScrollSync()
     private var scrollContent: ((Double) -> Double)? = null
@@ -169,7 +184,7 @@ internal class ScrollProxy(
         }
 
         override fun scrollViewDidChangeAdjustedContentInset(scrollView: UIScrollView) {
-            updateInsets()
+            if (followingInsets) updateInsets() else followInsets(::updateInsets)
         }
 
         override fun scrollViewWillBeginDragging(scrollView: UIScrollView) {
@@ -306,6 +321,34 @@ internal class ScrollProxy(
         }
     }
 
+    /**
+     * The end of a list that is not reversed is laid out. More bottom padding does not move such a
+     * list, only its end: added at once, a pull or bounce there goes on as it is.
+     */
+    private val isNearEnd: Boolean get() = attachment?.reverseLayout == false && sync.remaining != null
+
+    /** The adjusted bottom inset without the scroll view's own ([setBottomContentInset]), as of [updateInsets]. */
+    private var safeAreaBottom = 0.0
+
+    /** Set while [followInsets] runs: it moves the padding by the whole change at its end. */
+    private var followingInsets = false
+
+    /**
+     * Runs [change], which changes the safe area. The content's bottom padding follows it in the
+     * UIKit animation this is called in, if any, also when UIKit makes the change without one.
+     */
+    fun followInsets(change: () -> Unit) {
+        val before = safeAreaBottom
+        followingInsets = true
+        try {
+            change()
+        } finally {
+            followingInsets = false
+        }
+        val distance = safeAreaBottom - before
+        if (onAdjustedInsetChange() && !(distance > 0.0 && isNearEnd)) bottomInsetAnimation.move(distance)
+    }
+
     /** Called on layout and when UIKit changes the adjusted content inset. */
     fun updateInsets() {
         scrollView.adjustedContentInset.useContents {
@@ -313,6 +356,7 @@ internal class ScrollProxy(
             insetBottom = bottom
             insetLeft = left
             insetRight = right
+            safeAreaBottom = bottom - scrollView.contentInset.useContents { this.bottom }
         }
         updateContentSize()
         pinToViewport()
@@ -423,6 +467,54 @@ internal class ScrollProxy(
 
         /** The part at the top, in points, where [updateTabBarScrollView] stops the tab bar. */
         const val TOP_WITHOUT_TAB_BAR = 150.0
+    }
+}
+
+/**
+ * How far the content's bottom padding still is from a new safe area while UIKit animates the
+ * change. A hidden view in [container] moves in UIKit's animation, whatever its duration and curve,
+ * and [remaining] reads it every frame: Compose lays the content out along with the UIKit views.
+ */
+@OptIn(ExperimentalForeignApi::class)
+private class BottomInsetAnimation(container: UIView) {
+    /** In pt, 0 when no animation runs. */
+    var remaining by mutableDoubleStateOf(0.0)
+        private set
+
+    /** Added up front: a view added in an animation does not move in it. */
+    private val follower = UIView(frame = CGRectZero.readValue()).also {
+        it.hidden = true
+        container.addSubview(it)
+    }
+    private var displayLink: CADisplayLink? = null
+
+    /** The inset changed by [distance] in the UIKit animation this is called in, also during another one. */
+    fun move(distance: Double) {
+        if (distance == 0.0) return
+        val y = follower.frame.useContents { origin.y }
+        follower.setFrame(CGRectMake(0.0, y + distance, 0.0, 0.0))
+        remaining -= distance
+        if (displayLink != null) return
+        displayLink = CADisplayLink.displayLinkWithTarget(FrameTarget(::update), sel_registerName("onFrame")).also {
+            it.addToRunLoop(NSRunLoop.mainRunLoop, NSRunLoopCommonModes)
+        }
+    }
+
+    private fun update() {
+        val shown = follower.layer.presentationLayer()?.takeUnless { follower.layer.animationKeys().isNullOrEmpty() }
+        if (shown == null) {
+            displayLink?.invalidate()
+            displayLink = null
+            remaining = 0.0
+            return
+        }
+        remaining = shown.frame.useContents { origin.y } - follower.frame.useContents { origin.y }
+    }
+
+    private class FrameTarget(private val onFrame: () -> Unit) : NSObject() {
+        @OptIn(BetaInteropApi::class)
+        @ObjCAction
+        fun onFrame() = onFrame.invoke()
     }
 }
 

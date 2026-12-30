@@ -27,6 +27,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRect
 import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSize
 import platform.UIKit.NSDirectionalRectEdgeAll
 import platform.UIKit.NSDirectionalRectEdgeBottom
 import platform.UIKit.UIEdgeInsetsMake
@@ -81,6 +82,7 @@ internal class ComposeScreenController(
     private val proxy = ScrollProxy(
         tabBarExpandsAtBottom = { tabBarController?.minimizesOnScrollUp == true },
         setTabBarScrollView = { setContentScrollView(it, forEdge = NSDirectionalRectEdgeBottom) },
+        onAdjustedInsetChange = ::movesWithSafeArea,
         screenBottomInset = ::screenBottomInset,
     )
     private val barState = NativeBarState()
@@ -485,14 +487,47 @@ internal class ComposeScreenController(
         setContentScrollView(proxy.scrollView, forEdge = NSDirectionalRectEdgeAll)
     }
 
+    /** A rotation or window resize is running. */
+    private var changesSize = false
+
+    override fun viewWillTransitionToSize(
+        size: CValue<CGSize>,
+        withTransitionCoordinator: UIViewControllerTransitionCoordinatorProtocol,
+    ) {
+        super.viewWillTransitionToSize(size, withTransitionCoordinator)
+        changesSize = withTransitionCoordinator.animateAlongsideTransition(animation = null) { _ -> changesSize = false }
+    }
+
     override fun viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         updateBottomInset()
         proxy.updateInsets()
+        updateBottomBarInsets()
+    }
+
+    private fun updateBottomBarInsets(animated: Boolean = false) {
         proxy.scrollView.adjustedContentInset.useContents {
-            bottomBar.setInsets(bottom = belowBottomBar(bottom, keyboard = 0.0), left = left, right = right)
+            bottomBar.setInsets(bottom = belowBottomBar(bottom, keyboard = 0.0), left = left, right = right, animated = animated)
         }
     }
+
+    /**
+     * As the tab bar minimizes or expands with a bottom accessory (iOS 26+), UIKit changes the safe
+     * area inside its animation but lays this view out after it. Placed only then, a [NativeBottomBar]
+     * jumps while the accessory still moves, as a view on the safe area guide does in plain UIKit
+     * (27.3). Placed here, it moves in UIKit's animation, and the content's bottom padding follows it
+     * (returns `true`). Push, pop and rotation place it as they lay out, and so do screens that hide
+     * the tab bar: UIKit passes through another safe area in one frame as their pop is cancelled.
+     */
+    private fun movesWithSafeArea(): Boolean {
+        if (UIView.inheritedAnimationDuration <= 0.0 || viewIfLoaded?.window == null) return false
+        if (transitionCoordinator != null || bottomInsetWithoutTabBar != null || changesSize) return false
+        updateBottomBarInsets(animated = true)
+        return true
+    }
+
+    /** Runs [change], and the content follows the safe area it changes ([ScrollProxy.followInsets]). */
+    fun followSafeArea(change: () -> Unit) = proxy.followInsets(change)
 
     override fun viewDidDisappear(animated: Boolean) {
         super.viewDidDisappear(animated)
