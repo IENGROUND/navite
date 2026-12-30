@@ -314,10 +314,11 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
 - 실기기, iPad, 성능(접히는 동안 매 프레임 바뀌는 padding으로 인한 재측정)
 - 가로 화면은 회전, push, pop이 동작하는 것만 확인했다(`ScrollUITests.testLandscape`). 노치 쪽 좌우 여백이 맞는지는 눈으로만 보았다.
 - VoiceOver 스크롤과 키보드 포커스 이동
-- 세로 드래그를 쓰는 Compose 제스처(순서 바꾸기, 세로 slider, 그리기 등)는 proxy pan과 충돌한다.
+- 세로 드래그를 따라가면서 포인터 이벤트를 소비하지 않는 Compose 콘텐츠(위치만 읽는 그리기 영역 등)는 proxy pan과 충돌한다.
+  - `detectVerticalDragGestures`나 `detectDragGesturesAfterLongPress`처럼 드래그를 소비하는 제스처는 제외하지 않아도 화면이 스크롤되지 않는다(27.3과 18.5 실측, 2026-12-31).
   - 해당 요소에 `Modifier.nativeScrollExclusion()`을 붙이면, 그 안에서 시작한 pan은 proxy가 시작하지 않고 Compose에 넘긴다.
-  - proxy의 `gestureRecognizerShouldBegin`에서 터치의 현재 위치를 제외 영역과 비교한다. 실제 시작 위치와는 드래그 인식 거리(약 10pt)만큼 다를 수 있다. 이 시점의 `translationInView`는 이동량이 아니라 위치와 같은 값이라(27.3 실측) 쓰지 않는다. 이전에는 이 값을 빼서 27.3에서 시작 위치가 (0, 0)이 됐고, 제외 영역이 동작하지 않았다(2026-12-30 수정).
-  - `GestureUITests`로 확인했다. 패드 안 드래그는 패드 값만 바꾸고 페이지는 그대로이며, 패드 밖 드래그는 페이지가 스크롤된다.
+  - proxy의 `gestureRecognizerShouldBegin`에서 터치의 현재 위치를 제외 영역과 비교한다. 실제 시작 위치와는 드래그 인식 거리(약 10pt)만큼 다를 수 있다. 이 시점의 `translationInView`는 이동량이 아니라 위치와 같은 값이라(27.3 실측) 쓰지 않는다. 이전에는 이 값을 빼서 시작 위치가 (0, 0)이 됐고, 27.3과 18.5 모두 제외 영역이 동작하지 않았다(2026-12-30 수정).
+  - 예제 서명 화면(`SignatureRoute`)과 `ScrollUITests.testDraggingInAnExcludedAreaDoesNotScrollThePage`로 확인한다. 서명란 안의 드래그는 획만 긋고 화면은 그대로이며, 서명란 밖이나 제외를 끈 서명란의 드래그는 화면을 스크롤한다.
   - 바텀시트처럼 화면 전체를 덮는 제스처는 아직 확인하지 않았다.
 - 화면당 주 세로 스크롤 하나만 연동한다. 그 안에 중첩된 세로 스크롤은 연동하지 않는다.
 - 소프트웨어 키보드

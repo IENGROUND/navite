@@ -32,6 +32,37 @@ final class ScrollUITests: ExampleAppTestCase {
         XCTAssertEqual(before.minY, row.frame.minY, accuracy: 1)
     }
 
+    /// `Modifier.nativeScrollExclusion()`을 붙인 서명란에서 시작한 드래그는 화면을 스크롤하지 않고 서명란에 끝까지 전달된다.
+    func testDraggingInAnExcludedAreaDoesNotScrollThePage() {
+        launch()
+        app.buttons["Settings"].firstMatch.tap()
+        tap("서명하기")
+        let pad = element("서명란")
+        XCTAssertTrue(pad.waitForExistence(timeout: 5))
+        pause(1)
+        /// 화면이 움직인 거리.
+        func drag(from y: CGFloat) -> CGFloat {
+            let before = pad.frame.minY
+            at(200, y).press(forDuration: 0.05, thenDragTo: at(200, y - 70), withVelocity: 300, thenHoldForDuration: 0.5)
+            pause(1)
+            return pad.frame.minY - before
+        }
+        func checkExcluded(_ phase: String) {
+            XCTAssertEqual(drag(from: pad.frame.midY), 0, accuracy: 1, "\(phase): 화면 고정")
+            XCTAssertTrue(element("마지막 획 높이 70").exists, "\(phase): 서명란이 드래그를 끝까지 받음")
+        }
+        checkExcluded("처음")
+        XCTAssertLessThan(drag(from: pad.frame.maxY + 150), -30, "서명란 밖에서는 스크롤")
+        checkExcluded("스크롤한 뒤")
+
+        // 붙이지 않으면 같은 드래그가 화면을 스크롤한다. 이 드래그로 제외 여부를 구분할 수 있는지 확인한다.
+        at(200, 300).press(forDuration: 0.05, thenDragTo: at(200, 600), withVelocity: 600, thenHoldForDuration: 0.3)
+        pause(1)
+        tap("스크롤 제외")
+        pause(0.5)
+        XCTAssertLessThan(drag(from: pad.frame.midY), -30, "제외하지 않으면 스크롤")
+    }
+
     func testLandscape() {
         launch()
         XCUIDevice.shared.orientation = .landscapeLeft; pause(1)

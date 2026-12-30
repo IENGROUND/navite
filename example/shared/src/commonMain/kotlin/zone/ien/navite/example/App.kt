@@ -206,6 +206,7 @@ fun App() {
                         onOpenWelcome = { settings.add(WelcomeRoute) },
                         onOpenChat = { settings.add(ChatRoute) },
                         onOpenTabBarPlayground = { settings.add(TabBarPlaygroundRoute) },
+                        onOpenSignature = { settings.add(SignatureRoute) },
                         miniPlayer = if (showsMiniPlayer) {
                             { Box(Modifier.padding(vertical = 4.dp)) { player(NativeAccessoryPlacement.Expanded, false) } }
                         } else {
@@ -242,6 +243,7 @@ fun App() {
                 ) {
                     ChatScreen()
                 }
+                entry<SignatureRoute>(metadata = nativeScreen(title = "서명")) { SignatureScreen() }
                 entry<TabBarPlaygroundRoute>(metadata = nativeScreen(title = "탭 바 실험")) {
                     TabBarPlaygroundScreen(
                         options = TabBarOptions(

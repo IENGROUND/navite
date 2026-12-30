@@ -851,7 +851,7 @@ Column(
 - iOS에서는 반환된 플래그로 컨테이너의 사용자 스크롤을 꺼야 합니다. 켜 두면 Compose가 드래그를 가져가 큰 제목이 다시 펼쳐지지 않을 수 있습니다. 자체 스크롤을 끌 수 없는 컨테이너는 제어 가능한 바깥 컨테이너로 구성하거나 교체해야 합니다.
 - 네이티브 화면 외에서는 플래그가 `true`, 여백은 0입니다. 기존 Scaffold가 평소처럼 여백을 제공합니다.
 - `background`는 overscroll로 드러나는 영역의 색이며, 생략하면 iOS `systemBackgroundColor`를 사용합니다.
-- 화면마다 세로 컨테이너 하나만 연결합니다. 가로 리스트·그리드는 연결하지 않습니다. 세로 slider나 순서 변경 핸들에는 `Modifier.nativeScrollExclusion()`을 붙여 그 안에서 시작한 드래그를 Compose에 넘깁니다.
+- 화면마다 세로 컨테이너 하나만 연결합니다. 가로 리스트·그리드는 연결하지 않습니다. 그리기 영역처럼 포인터 이벤트를 소비하지 않고 세로 드래그를 따라가는 요소에는 `Modifier.nativeScrollExclusion()`을 붙여 그 안에서 시작한 드래그를 Compose에 넘깁니다. `detectVerticalDragGestures`처럼 드래그를 소비하는 제스처에는 필요하지 않습니다.
 - 스크롤하지 않는 화면은 `Modifier.padding(nativeContentPadding())`을 사용합니다. 바 높이가 이미 포함되므로 `WindowInsets`나 네이티브 화면의 `imePadding()`으로 중복 여백을 주지 않습니다.
 - `animateScrollToItem`, `bringIntoView`처럼 Compose에서 실행한 스크롤도 네이티브 바에 반영합니다.
 

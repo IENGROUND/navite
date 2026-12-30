@@ -851,7 +851,7 @@ Column(
 - On iOS, disable the container's user scrolling with the returned flag. Otherwise Compose captures the drag and the large title may fail to expand again. Containers that cannot disable their own scrolling need to be replaced or configured with a controllable outer container.
 - Outside native screens, the flag is `true` and padding is zero. Your existing Scaffold still supplies its usual insets.
 - `background` fills the area exposed by overscroll; omitting it uses iOS `systemBackgroundColor`.
-- Connect one vertical container per screen. Leave horizontal lists/grids unconnected. Use `Modifier.nativeScrollExclusion()` on vertical sliders or reorder handles so drags starting there go to Compose.
+- Connect one vertical container per screen. Leave horizontal lists/grids unconnected. Use `Modifier.nativeScrollExclusion()` on content that follows vertical drags without consuming pointer events, such as a drawing area, so drags starting there go to Compose. Gestures that consume the drag, such as `detectVerticalDragGestures`, do not need it.
 - A non-scrolling screen uses `Modifier.padding(nativeContentPadding())`. Native bar insets are already included; avoid duplicate `WindowInsets` or native-screen `imePadding()`.
 - Programmatic Compose scrolling, such as `animateScrollToItem` or `bringIntoView`, is synchronized back to the native bar.
 
