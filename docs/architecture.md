@@ -316,7 +316,7 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
 - VoiceOver 스크롤과 키보드 포커스 이동
 - 세로 드래그를 쓰는 Compose 제스처(순서 바꾸기, 세로 slider, 그리기 등)는 proxy pan과 충돌한다.
   - 해당 요소에 `Modifier.nativeScrollExclusion()`을 붙이면, 그 안에서 시작한 pan은 proxy가 시작하지 않고 Compose에 넘긴다.
-  - proxy의 `gestureRecognizerShouldBegin`에서 터치 시작 위치(현재 위치 − 이동량)를 제외 영역과 비교한다.
+  - proxy의 `gestureRecognizerShouldBegin`에서 터치의 현재 위치를 제외 영역과 비교한다. 실제 시작 위치와는 드래그 인식 거리(약 10pt)만큼 다를 수 있다. 이 시점의 `translationInView`는 이동량이 아니라 위치와 같은 값이라(27.3 실측) 쓰지 않는다. 이전에는 이 값을 빼서 27.3에서 시작 위치가 (0, 0)이 됐고, 제외 영역이 동작하지 않았다(2026-12-30 수정).
   - `GestureUITests`로 확인했다. 패드 안 드래그는 패드 값만 바꾸고 페이지는 그대로이며, 패드 밖 드래그는 페이지가 스크롤된다.
   - 바텀시트처럼 화면 전체를 덮는 제스처는 아직 확인하지 않았다.
 - 화면당 주 세로 스크롤 하나만 연동한다. 그 안에 중첩된 세로 스크롤은 연동하지 않는다.
@@ -350,7 +350,7 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
     - 이 값은 화면 뷰가 로드되기 전에도 바뀐다. 바의 뷰가 한 계층에 들어간 뒤(`install`)에 제약을 켠다. 먼저 켜면 UIKit이 `NSGenericException`으로 종료한다(18.5 `StackCoordinatorTest`).
   - 내용 높이는 바 composition이 잰다(`onSizeChanged`). 줄이 늘면 다음 프레임에 바가 커진다.
   - 배경 모서리는 `layer.cornerRadius`다. 선언한 `cornerRadius`(pt)를 쓰고, 없으면 24pt를 쓴다. 어느 쪽이든 배경 높이의 절반을 넘지 않는다(기본값은 높이 48pt 이하에서 캡슐). 선언이 바뀔 때와 바가 배치될 때 다시 적용한다. iOS 26의 유리도 이 값을 따른다. 18.x의 블러는 `clipsToBounds`로 모서리를 자른다.
-  - 액세서리(`accessory`, 2026-12-29)는 같은 바 뷰 안에서 입력창 배경보다 8pt 위에 놓인 두 번째 배경이다. 자기 `ComposeUIView`를 가지며, 처음 선언할 때 만들고 빠지면 숨긴다. 바 뷰의 높이가 두 배경을 모두 담으므로 키보드 추적, 콘텐츠 여백, 스크롤 제외 영역은 그대로 바 뷰 기준이다. 모서리는 늘 기본값이다.
+  - 액세서리(`accessory`, 2026-12-29)는 같은 바 뷰 안에서 입력창 배경보다 8pt 위에 놓인 두 번째 배경이다. 자기 `ComposeUIView`를 가지며, 처음 선언할 때 만들고 빠지면 숨긴다. 바 뷰의 높이가 두 배경을 모두 담으므로 키보드 추적, 콘텐츠 여백, 스크롤 제외 영역은 그대로 바 뷰 기준이다. 제외 영역은 바의 크기뿐 아니라 창 위치가 바뀔 때도 갱신한다(`hostLaidOut`). 모서리는 늘 기본값이다.
   - 탭 바가 액세서리와 함께 줄거나 펼쳐지면 바도 UIKit의 애니메이션 안에서 움직인다(2026-12-30).
     - UIKit은 안전 영역(27.3: 하단 139pt ↔ 83pt)을 자기 애니메이션 안에서 한 번에 바꾸고, 화면 레이아웃은 그 뒤에 한다. 레이아웃에서만 배치하면 바가 한 프레임에 56pt 튄다. 순수 UIKit에서 `safeAreaLayoutGuide`에 붙인 뷰도 같다(27.3 실측).
     - 그래서 애니메이션 안에서 불리는 `scrollViewDidChangeAdjustedContentInset`에서 바를 배치한다(`ComposeScreenController.movesWithSafeArea`).

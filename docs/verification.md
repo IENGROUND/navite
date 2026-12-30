@@ -381,6 +381,10 @@ iOS 26 이상 시뮬레이터와 iOS 18.x(18.2 이상) 시뮬레이터에서 각
 - 2026-12-30 탭 바 액세서리의 높이(`bottomAccessoryHeight`)를 추가했다(architecture 6.12장 **높이**).
   - `jvmTest`·`testAndroidHostTest` 각 96개, `iosSimulatorArm64Test` 27.3과 18.5 각 229개 통과. 27.3 `AccessoryUITests`·`ChatUITests`·`TabBarUITests`·`NavigationUITests`·`ScrollUITests`, 18.5 `AccessoryUITests`·`TabBarUITests`·`ChatUITests` 통과.
   - 확인하지 않은 것: 실제 기기, iPad, iPhone Duo, RTL, VoiceOver, 실제 터치로 움직이는 도중에 다시 누르기.
+- 2026-12-30 `NativeBottomBar`에서 시작한 드래그가 뒤의 목록을 스크롤하던 문제를 고쳤다(architecture 6.5장). 원인은 터치 시작 위치 계산과, 바의 위치만 바뀔 때 제외 영역이 옛 자리에 남는 것 두 가지다.
+  - `AccessoryUITests.testDraggingOnTheComposerDoesNotScrollTheList`를 추가했다. 같은 드래그를 27.3에서 재면 수정 전에는 목록이 80pt 움직였고, 첫 번째만 고치면 액세서리를 확장한 뒤에만 80pt, 둘 다 고치면 0pt였다.
+  - `iosSimulatorArm64Test` 27.3과 18.5 각 229개 통과. 27.3 `AccessoryUITests`·`NavigationUITests`·`ChatUITests`·`TabBarUITests`·`ScrollUITests`, 18.5 `AccessoryUITests`·`ChatUITests`·`TabBarUITests`에서 실행 대상이 모두 통과했다.
+  - 확인하지 않은 것: 실제 기기, 앱이 직접 붙인 `Modifier.nativeScrollExclusion()`(예전 `GestureUITests`는 지금 없다), 수정 전 18.5의 동작.
 - 2026-12-30 탭 바가 액세서리와 함께 줄거나 펼쳐질 때 `NativeBottomBar`가 한 프레임에 56pt 튀던 문제를 고쳤다(architecture 6.5장).
   - 27.3 iPhone 18 Pro, presentation layer: 프레임당 최대 이동이 56pt에서 8~13pt로 줄었다. 입력창과 바 액세서리(상태 줄)의 간격은 계속 8pt다.
   - 목록의 한 프레임 최대 이동(27.3): 안전 영역 60pt 변화 때 정지한 역방향 목록은 60pt에서 3.7pt, 드래그로 탭 바를 접을 때는 78.4pt에서 33~35pt(손가락 이동 포함)로 줄었다.

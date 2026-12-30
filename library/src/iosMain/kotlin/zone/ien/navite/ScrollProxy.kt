@@ -222,10 +222,9 @@ internal class ScrollProxy(
     private fun allowsPanAt(pan: UIPanGestureRecognizer): Boolean {
         if (exclusions.isEmpty()) return true
         val composeView = pinnedView ?: return true
-        // Where the touch started: current location minus the translation so far.
-        val (x, y) = pan.locationInView(composeView).useContents { x to y }
-        val (dx, dy) = pan.translationInView(composeView).useContents { x to y }
-        val start = Offset((x - dx).toFloat(), (y - dy).toFloat())
+        // Where the touch is as the pan begins, some points from where it started. The translation is
+        // not known yet: UIKit returns the location for it (27.3).
+        val start = pan.locationInView(composeView).useContents { Offset(x.toFloat(), y.toFloat()) }
         return exclusions.values.none { it.contains(start) }
     }
 

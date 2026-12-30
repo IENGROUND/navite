@@ -126,6 +126,35 @@ final class AccessoryUITests: ExampleAppTestCase {
         XCTAssertEqual(element("보내기").frame.midY, collapsed.midY, accuracy: 1)
     }
 
+    /// 입력창 위의 상태 줄에서 시작한 드래그는 뒤의 목록을 스크롤하지 않는다. 확장해서 입력창이 올라간 뒤에도 같다.
+    func testDraggingOnTheComposerDoesNotScrollTheList() {
+        launch()
+        settingsTab.tap()
+        tap("탭 바 실험")
+        tap("입력창")
+        XCTAssertTrue(element("보내기").waitForExistence(timeout: 5))
+        tap("상태 줄")
+        pause(1)
+        func scrolled(fromY y: CGFloat) -> CGFloat {
+            let label = element("탭 바 최소화")
+            let before = label.frame.midY
+            at(200, y).press(forDuration: 0.05, thenDragTo: at(200, y + 90), withVelocity: 300, thenHoldForDuration: 0.5)
+            pause(1)
+            return label.frame.midY - before
+        }
+        func check(_ phase: String) {
+            let status = element("상대방이 입력하고 있습니다").frame
+            XCTAssertEqual(scrolled(fromY: status.midY), 0, accuracy: 1, "\(phase): 상태 줄에서 드래그")
+            XCTAssertGreaterThan(scrolled(fromY: status.minY - 80), 30, "\(phase): 바로 위의 목록에서 드래그")
+        }
+        check("collapsed")
+        guard isIOS26 else { return }
+        title.tap()
+        XCTAssertTrue(firstTrack.waitForExistence(timeout: 5), "확장")
+        pause(1)
+        check("expanded")
+    }
+
     func testAScreenThatHidesTheTabBarShowsThePlayerAtTheSystemHeight() throws {
         try requireAccessory()
         launch()

@@ -332,6 +332,8 @@ internal class ScreenBottomBar(
         val y = barView.convertRect(barView.bounds, toView = null).useContents { origin.y }
         if (y == lastWindowY) return
         lastWindowY = y
+        // The bar is not laid out again when only its position changes.
+        barLaidOut()
         windowPosition.intValue++
     }
 
