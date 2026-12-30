@@ -68,6 +68,7 @@
   - 도입 접점은 `NativeTabs`, 엔트리의 `nativeScreen` metadata, `NativeNavigationFrame`의 테마·`NativeScrollContent`, 화면의 스크롤·여백 연결이다. `App.kt`의 `추가:` 주석으로 구분한다.
   - Settings 탭에서 메모 시트(`NoteRoute`, 시트 안에서 `RecipientRoute` push, 작성 중 뒤로가기 가드, 하단 툴바)와 소개 전체 화면 커버(`WelcomeRoute`)를 연다. Android·Desktop은 `Modals.kt`의 `NativeSheetSceneStrategy`로 시트를 바텀시트로 띄운다.
   - Settings 탭의 채팅 화면(`ChatRoute`, `Chat.kt`)은 역방향 메시지 목록 아래에 입력창을 둔다. 탭 바와 미니 플레이어를 숨긴다. iOS에서는 입력창을 `NativeBottomBar`로 선언한다(6.5장 화면 아래 입력창). 목록을 누르거나 키보드까지 끌어내리면 키보드가 내려간다. Android·Desktop은 목록 아래에 입력창을 직접 두고 `navigationBarsPadding().imePadding()`을 붙인다. `App.kt`의 `NavDisplay`가 Scaffold 여백을 소비한다.
+  - Settings 탭의 탭 바 실험 화면(`TabBarPlaygroundRoute`, `TabBarPlayground.kt`)은 탭 바를 숨기지 않은 채 역방향·일반 목록을 스크롤하면서 `tabBarMinimizeBehavior`, `prominentTab`, `prominentTabPlacement`, `tabSidebar`, `bottomAccessory`와 `NativeBottomBar`의 `accessory`, `cornerRadius`를 바꾼다. 값은 `App.kt`가 가지므로 화면을 나가도 유지된다(입력창 설정은 화면 상태).
   - Home 탭의 Row 5 상세(`toolbarDetailId`)는 하단 툴바(메모 빼기, 메모 비우기)를 선언하고 탭 바를 숨긴다. 이 화면은 `nativeScreen(hidesBottomAccessory = true)`로 미니 플레이어 액세서리를 빼고(6.7장, 6.12장), Android·Desktop은 `App.kt`의 `Scaffold`가 툴바를 탭 바 위에 그린다.
   - Home 화면의 오른쪽 바 버튼(`NativeBarItems(trailing)`)으로 탭 바 모양을 비교한다. 검색 탭 분리·연결은 `prominentTab`을 2와 `null` 사이에서 바꾼다(iOS 27 이상에서만 모양이 바뀐다). 미니 플레이어 버튼은 미니 플레이어를 끄고 켠다. 앱 상태(`showsMiniPlayer`)로 `bottomAccessory`를 `null`로 넘기거나 되돌리고, iOS 18의 Settings 대체 UI도 함께 따른다. 끄면 탭 묶음이 탭 내용 폭으로 줄어든다(6.12장 **탭 묶음의 폭**). Android·Desktop은 `App.kt`의 `TopAppBar`가 화면의 `trailing`을 텍스트 버튼으로 그린다.
   - MY 탭 첫 화면(`Profile.kt`)은 탭 사이드바 설정(`None`, `Adaptable`, `Preferred`, 처음 값 `Preferred`)을 바꾸고, 접힌 곳 상태와 가림 영역 수를 보인다. 반쯤 접힌 폴더블 iPhone에서 접힌 곳이 콘텐츠 영역 안에 있으면 두 영역으로 나눈다(6.13장). Android·Desktop은 "접힌 곳 정보 없음"을 보이고 `tabSidebar` 값을 쓰지 않는다. 같은 화면에서 앱 사이드바(보관함 목록, `Sidebar.kt`)를 켜고 끈다. "Home 탭을 왼쪽에 분리"를 켜면 검색 탭을 빼고 Home을 강조해 `prominentTabPlacement = Leading`으로 둔다(탭 사이드바 `None`에서만 바뀐다). 켜면 내비게이션 바 왼쪽 버튼과 화면의 보기·숨기기 버튼으로 보이고 숨긴다. Android·Desktop은 `SidebarDrawer`가 Material 3 `ModalNavigationDrawer`로 그린다(6.14장).
@@ -811,6 +812,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - 스크롤하지 않는 화면(`nativeContentPadding`만 쓰는 화면)에서는 줄지 않는다.
 - `OnScrollUp`: 맨 위에서 당기면 UIKit이 그때마다 접힘과 펼침을 번갈아 바꾼다(순수 UIKit도 같음, 27.3 실측). 그래서 맨 위 150pt(짧은 콘텐츠는 절반) 안에서는 `ScrollProxy.updateTabBarScrollView()`가 `setContentScrollView(_:for: .bottom)`에 움직이지 않는 스크롤 뷰를 넣어 탭 바가 지금 상태로 남게 한다. `nil`을 넣으면 UIKit이 화면의 스크롤 뷰를 다시 찾아 막히지 않는다. 바운스를 끄면 러버밴딩이 사라지고, 팬이 시작될 때만 위쪽 여백을 늘리면 되튀는 중에 빠르게 다시 당길 때 막히지 않아 쓰지 않는다. `OnScrollDown`은 맨 아래에서 같은 일이 있지만 시스템 동작 그대로 둔다.
 - `OnScrollUp`: 위로 끌면 줄고, 튕겨서 맨 아래에 닿으면 펼쳐진다. 천천히 끌어 맨 아래에서 멈추면 줄어든 채로 남는다. 순수 UIKit 대조군도 같다(27.3 실측, 2026-12-29).
+- `OnScrollUp`과 다른 값 사이를 바꾸면 `TabsLayout`이 각 화면을 다시 레이아웃해 탭 바가 따를 스크롤 뷰를 바로 정한다. 다음 팬이 시작된 뒤에 바꾸면 UIKit이 그 팬을 무시해, 맨 위에서 `OnScrollDown`으로 바꾼 직후의 첫 스크롤에 탭 바가 줄지 않았다(27.3 실측, 2026-12-30).
 - iPhone(27.3)에서 `Automatic`은 빠르게 아래로 스크롤해도 탭 바를 줄이지 않는다(예제를 잠시 `Automatic`으로 바꿔 XCUITest로 확인). iPad에서는 확인하지 않았다.
 
 **액세서리 구조** (`BottomAccessory.kt`)
