@@ -136,6 +136,7 @@ fun SettingsScreen(
     onOpenWelcome: () -> Unit,
     onOpenChat: () -> Unit = {},
     onOpenTabBarPlayground: () -> Unit = {},
+    onOpenSignature: () -> Unit = {},
     miniPlayer: (@Composable () -> Unit)? = null,
 ) {
     NativeBarItems(
@@ -161,6 +162,7 @@ fun SettingsScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onOpenChat) { Text(text = "채팅 열기") }
             Button(onClick = onOpenTabBarPlayground) { Text(text = "탭 바 실험") }
+            Button(onClick = onOpenSignature) { Text(text = "서명하기") }
         }
         Text(text = "새 업데이트 ${pendingUpdates}건")
         Button(onClick = onClearUpdates, enabled = pendingUpdates > 0) {

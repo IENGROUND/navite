@@ -1,9 +1,11 @@
 package zone.ien.navite.example
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import zone.ien.navite.NativeAccessoryPlacement
 
@@ -48,6 +51,9 @@ fun ExampleTheme(content: @Composable () -> Unit) {
  * 탭 바 위의 미니 플레이어. iOS 26 이상에서는 `NativeTabs(bottomAccessory)`로 UIKit이 탭 바 위에
  * 배치하고, 탭 바가 줄어들면 [NativeAccessoryPlacement.Inline]으로 한 줄에 그린다.
  *
+ * 곡 정보를 누르면 [onExpandedChange]로 확장을 요청한다. 확장하면([expanded]) 같은 줄 아래에 곡 목록을 더 보여주고,
+ * 액세서리는 그 높이만큼 늘어난다(`NativeAccessoryHeight.Content`).
+ *
  * 재생 상태는 앱([App])이 가진다. iOS에서 액세서리의 composition은 전체 화면 커버가 덮으면
  * 다시 만들어지므로, 액세서리 안에는 `rememberSaveable` 상태(좋아요)만 둔다.
  */
@@ -59,46 +65,85 @@ fun MiniPlayer(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
+    // 한 줄 배치에서는 곡 목록이 잘려 보이지 않는다. 여기서 누르면 탭 바가 펼쳐진 뒤 확장된다.
+    val showsTracks = expanded && placement == NativeAccessoryPlacement.Expanded
     var liked by rememberSaveable { mutableStateOf(false) }
     // iOS의 액세서리는 NativeNavigationFrame의 frame 밖에서 그려지므로 테마를 직접 적용한다.
     // 배경은 시스템 glass가 그린다.
     ExampleTheme {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Row(
-                modifier = modifier.fillMaxSize().padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text(
-                        text = tracks[track],
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (placement == NativeAccessoryPlacement.Expanded) {
+            Column(modifier = modifier.fillMaxWidth()) {
+                // 높이가 바뀌는 동안에도 위쪽에 붙어 있도록 시스템 액세서리의 높이로 고정한다.
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(
+                                if (onExpandedChange == null) {
+                                    Modifier
+                                } else {
+                                    Modifier.clickable(
+                                        interactionSource = null,
+                                        indication = null,
+                                        onClickLabel = if (showsTracks) "접기" else "펼치기",
+                                    ) { onExpandedChange(!showsTracks) }
+                                },
+                            )
+                            .padding(start = 4.dp),
+                    ) {
                         Text(
-                            text = "Navite Radio",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = tracks[track],
+                            style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (placement == NativeAccessoryPlacement.Expanded) {
+                            Text(
+                                text = "Navite Radio",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (placement == NativeAccessoryPlacement.Expanded) {
+                        PlayerButton(
+                            icon = if (liked) LikedIcon else LikeIcon,
+                            label = if (liked) "좋아요 취소" else "좋아요",
+                            onClick = { liked = !liked },
                         )
                     }
-                }
-                if (placement == NativeAccessoryPlacement.Expanded) {
                     PlayerButton(
-                        icon = if (liked) LikedIcon else LikeIcon,
-                        label = if (liked) "좋아요 취소" else "좋아요",
-                        onClick = { liked = !liked },
+                        icon = if (playing) PauseIcon else PlayIcon,
+                        label = if (playing) "일시정지" else "재생",
+                        onClick = onPlayPause,
                     )
+                    if (placement == NativeAccessoryPlacement.Expanded) {
+                        PlayerButton(icon = NextIcon, label = "다음 곡", onClick = onNext)
+                    }
                 }
-                PlayerButton(
-                    icon = if (playing) PauseIcon else PlayIcon,
-                    label = if (playing) "일시정지" else "재생",
-                    onClick = onPlayPause,
-                )
-                if (placement == NativeAccessoryPlacement.Expanded) {
-                    PlayerButton(icon = NextIcon, label = "다음 곡", onClick = onNext)
+                if (expanded) {
+                    Column(
+                        modifier = Modifier
+                            .padding(bottom = 16.dp)
+                            .then(if (showsTracks) Modifier else Modifier.clearAndSetSemantics {}),
+                    ) {
+                        tracks.forEachIndexed { index, title ->
+                            Text(
+                                text = "${index + 1}. $title",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (index == track) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -138,3 +183,28 @@ private val LikedIcon = playerIcon("Liked", HeartPath)
 private val PlayIcon = playerIcon("Play", "M8,5v14l11,-7z")
 private val PauseIcon = playerIcon("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z")
 private val NextIcon = playerIcon("Next", "M6,18l8.5,-6L6,6v12zM16,6v12h2V6h-2z")
+
+// 크기는 iPhone 17(iOS 27.3)에서 UIKit이 정한 액세서리 크기다.
+@Preview(name = "펼쳐짐", widthDp = 360, heightDp = 48, showBackground = true)
+@Composable
+private fun MiniPlayerExpandedPreview() {
+    MiniPlayer(
+        placement = NativeAccessoryPlacement.Expanded,
+        track = 0,
+        playing = true,
+        onPlayPause = {},
+        onNext = {},
+    )
+}
+
+@Preview(name = "접힘", widthDp = 222, heightDp = 48, showBackground = true)
+@Composable
+private fun MiniPlayerInlinePreview() {
+    MiniPlayer(
+        placement = NativeAccessoryPlacement.Inline,
+        track = 0,
+        playing = true,
+        onPlayPause = {},
+        onNext = {},
+    )
+}

@@ -200,6 +200,7 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         tabSidebar: NativeTabSidebar,
         sidebar: NativeSidebar?,
         prominentTabPlacement: NativeProminentTabPlacement,
+        bottomAccessoryHeight: NativeAccessoryHeight,
     ) {
         val declaration = rememberRootDeclaration(root)
         val currentOnTabSelected by rememberUpdatedState(onTabSelected)
@@ -211,7 +212,14 @@ private class RootNavigationHost(private val root: NativeNavigationRootControlle
         // In the host composition, which saves and restores its state: the accessory's own
         // composition comes and goes with its view.
         val accessoryStates = rememberSaveableStateHolder()
-        val accessory = bottomAccessory?.let { BottomAccessoryContent(it, screenFrame, accessoryStates) }
+        val accessory = bottomAccessory?.let {
+            BottomAccessoryContent(
+                content = it,
+                frame = screenFrame,
+                stateHolder = accessoryStates,
+                height = bottomAccessoryHeight,
+            )
+        }
         val sidebarContent = rememberSidebarContent(sidebar)
         val states = tabs.mapIndexed { index, tab ->
             key(index) {
@@ -693,6 +701,8 @@ private class TabsLayout(
         tabBarController.delegate = delegate
         val layout = WeakReference(this)
         tabBarController.onTraitsChanged = { layout.get()?.arrangeTabBar(rebuilt = false) }
+        tabBarController.onAccessoryChanged = { layout.get()?.arrangeTabBar(rebuilt = false) }
+        tabBarController.stacks = { layout.get()?.stacks.orEmpty().map { it.base.navigationController } }
     }
 
     fun update(
@@ -806,7 +816,7 @@ private class TabsLayout(
             settingTabs = false
         }
         val minimizedOnScrollUp = tabBarController.minimizesOnScrollUp
-        tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior)
+        tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior, never = tabBarController.hasTallAccessory)
         if (tabBarController.minimizesOnScrollUp != minimizedOnScrollUp) {
             // Which scroll view the tab bar follows depends on it ([ScrollProxy]): each screen sets it on
             // layout. Set during the next pan instead, UIKit would ignore that pan.
@@ -858,6 +868,7 @@ private class TabsLayout(
         stopTabIconAnimation()
         tabBarController.delegate = null
         tabBarController.onTraitsChanged = null
+        tabBarController.onAccessoryChanged = null
         tabBarController.accessory?.remove(tabBarController)
         stacks.forEach { it.dispose() }
         stacks = emptyList()

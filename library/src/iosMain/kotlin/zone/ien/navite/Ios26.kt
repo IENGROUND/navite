@@ -23,6 +23,7 @@ import platform.UIKit.CGRectValue
 import platform.UIKit.UIEdgeInsetsValue
 import platform.UIKit.UIApplication
 import platform.UIKit.UIBarButtonItem
+import platform.UIKit.UICornerConfiguration
 import platform.UIKit.UIButtonConfiguration
 import platform.UIKit.UIDevice
 import platform.UIKit.UIImage
@@ -41,6 +42,7 @@ import platform.UIKit.UITabBarControllerModeTabSidebar
 import platform.UIKit.UITabBarControllerSidebarPlacementAutomatic
 import platform.UIKit.UITabBarControllerSidebarPlacementSidebar
 import platform.UIKit.UITabBarMinimizeBehaviorAutomatic
+import platform.UIKit.UITabBarMinimizeBehaviorNever
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollUp
 import platform.UIKit.UITraitCollection
@@ -227,13 +229,18 @@ internal fun UITabBarController.setSidebar(sidebar: NativeTabSidebar) {
     if (this.sidebar.preferredPlacement != placement) this.sidebar.preferredPlacement = placement
 }
 
-/** iOS 26 and later (ignored below): when the tab bar minimizes as the content scrolls. */
-internal fun UITabBarController.setMinimizeBehaviorIfAvailable(behavior: NativeTabBarMinimizeBehavior) {
+/**
+ * iOS 26 and later (ignored below): when the tab bar minimizes as the content scrolls. [never]
+ * overrides [behavior] and expands a minimized tab bar at once; without it again, the tab bar stays
+ * expanded until the next scroll (27.3).
+ */
+internal fun UITabBarController.setMinimizeBehaviorIfAvailable(behavior: NativeTabBarMinimizeBehavior, never: Boolean = false) {
     if (!isIos26) return
-    val value = when (behavior) {
-        NativeTabBarMinimizeBehavior.OnScrollDown -> UITabBarMinimizeBehaviorOnScrollDown
-        NativeTabBarMinimizeBehavior.OnScrollUp -> UITabBarMinimizeBehaviorOnScrollUp
-        NativeTabBarMinimizeBehavior.Automatic -> UITabBarMinimizeBehaviorAutomatic
+    val value = when {
+        never -> UITabBarMinimizeBehaviorNever
+        behavior == NativeTabBarMinimizeBehavior.OnScrollDown -> UITabBarMinimizeBehaviorOnScrollDown
+        behavior == NativeTabBarMinimizeBehavior.OnScrollUp -> UITabBarMinimizeBehaviorOnScrollUp
+        else -> UITabBarMinimizeBehaviorAutomatic
     }
     if (tabBarMinimizeBehavior != value) tabBarMinimizeBehavior = value
 }
@@ -262,6 +269,25 @@ internal fun tabAccessoryIfAvailable(contentView: UIView): UITabAccessory? {
 internal fun glassEffectIfAvailable(): UIVisualEffect? {
     if (!isIos26) return null
     return newObject("UIGlassEffect", "init", null)?.let(::uncheckedCast)
+}
+
+/**
+ * Rounds the view's corners by [radius] points (iOS 26+, `cornerConfiguration`), which the glass of
+ * a bottom accessory takes from its content view. The configuration is created through the
+ * Objective-C runtime (see the top of this file).
+ */
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+internal fun UIView.setCornerRadiusIfAvailable(radius: Double) {
+    if (!isIos26) return
+    val radiusClass = NSClassFromString("UICornerRadius") ?: return
+    val configurationClass = NSClassFromString("UICornerConfiguration") ?: return
+    val send = dlsym(RTLD_DEFAULT, "objc_msgSend") ?: return
+    val fixed = send.reinterpret<CFunction<(COpaquePointer?, COpaquePointer?, Double) -> COpaquePointer?>>()
+        .invoke(interpretCPointer<COpaque>(radiusClass.objcPtr()), sel_registerName("fixedRadius:"), radius) ?: return
+    val configuration = send.reinterpret<CFunction<(COpaquePointer?, COpaquePointer?, COpaquePointer?) -> COpaquePointer?>>()
+        .invoke(interpretCPointer<COpaque>(configurationClass.objcPtr()), sel_registerName("configurationWithRadius:"), fixed)
+        ?: return
+    cornerConfiguration = uncheckedCast<UICornerConfiguration>(interpretObjCPointer<Any>(configuration.rawValue))
 }
 
 /**

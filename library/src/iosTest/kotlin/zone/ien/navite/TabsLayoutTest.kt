@@ -1,5 +1,8 @@
 package zone.ien.navite
 
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -9,6 +12,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import kotlinx.cinterop.COpaque
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -16,11 +20,14 @@ import kotlinx.cinterop.interpretCPointer
 import kotlinx.cinterop.objcPtr
 import kotlinx.cinterop.useContents
 import platform.CoreFoundation.CFGetRetainCount
+import platform.CoreGraphics.CGPointMake
 import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIColor
+import platform.UIKit.UIEdgeInsetsMake
 import platform.QuartzCore.CALayer
 import platform.UIKit.UINavigationController
 import platform.UIKit.UIScreen
@@ -37,6 +44,7 @@ import platform.UIKit.UITabBarControllerModeTabSidebar
 import platform.UIKit.UITabBarControllerSidebarPlacementAutomatic
 import platform.UIKit.UITabBarControllerSidebarPlacementSidebar
 import platform.UIKit.UITabBarMinimizeBehaviorAutomatic
+import platform.UIKit.UITabBarMinimizeBehaviorNever
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollDown
 import platform.UIKit.UITabBarMinimizeBehaviorOnScrollUp
 import platform.UIKit.UITabPlacementPinned
@@ -789,5 +797,248 @@ class TabsLayoutTest {
         assertTrue(pushPositions.any { it > top + 1 && it < bottom - 1 }, positions)
         assertTrue(popPositions.any { it > top + 1 && it < bottom - 1 }, positions)
         assertEquals(aboveTabBar, accessory.presentedMinY(), 0.5)
+    }
+
+    private fun showTallAccessory(
+        height: () -> NativeAccessoryHeight,
+        content: @Composable (NativeAccessoryPlacement) -> Unit = {},
+        accessory: () -> Boolean = { true },
+    ): Pair<NativeTabBarController, MutableList<String>> {
+        val home = mutableStateListOf("home")
+        val tabs = show {
+            NativeTabs(
+                tabs = listOf(NativeTab("Home", "house", home), NativeTab("Settings", "gearshape", listOf("settings"))),
+                selectedTab = 0,
+                onTabSelected = {},
+                tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
+                bottomAccessory = content.takeIf { accessory() },
+                bottomAccessoryHeight = height(),
+                entryProvider = detailEntries,
+            ) {}
+        }
+        return assertIs<NativeTabBarController>(tabs) to home
+    }
+
+    private val UIViewController.addedBottomInset: Double get() = additionalSafeAreaInsets.useContents { bottom }
+
+    /** The accessory's height above its slot, whose bottom it always shares. */
+    private fun NativeTabBarController.heightAboveSlot(): Double {
+        val view = assertNotNull(accessory).contentView
+        val slot = assertNotNull(view.superview).bounds.useContents { size.height }
+        return view.frame.useContents {
+            assertEquals(slot, origin.y + size.height, 0.5, "the bottom stays in the slot")
+            size.height - slot
+        }
+    }
+
+    private fun NativeTabBarController.slotHeight(): Double =
+        assertNotNull(accessory?.contentView?.superview).bounds.useContents { size.height }
+
+    @Test
+    fun theAccessorysHeightGrowsUpwardsWithTheScreensSafeArea() {
+        val height = mutableStateOf<NativeAccessoryHeight>(NativeAccessoryHeight.System)
+        val (tabs, _) = showTallAccessory({ height.value })
+        val screen = tabs.navigation(0).viewControllers.single() as UIViewController
+        val safeArea = screen.view.bottomSafeArea
+        val tabBarY = tabs.tabBar.presentedMinY()
+        height.value = NativeAccessoryHeight.Fixed(160.dp)
+        apply()
+        spin(40)
+        if (!isIos26) {
+            assertFalse(tabs.hasTallAccessory)
+            assertEquals(0.0, screen.addedBottomInset)
+            return
+        }
+        val extra = 160.0 - tabs.slotHeight()
+        assertTrue(extra > 0.0)
+        assertEquals(extra, tabs.heightAboveSlot(), 0.5)
+        assertEquals(safeArea + extra, screen.view.bottomSafeArea, 0.5)
+        assertEquals(tabBarY, tabs.tabBar.presentedMinY(), 0.5)
+        // The tab bar stays expanded for it, then minimizes as declared again.
+        assertEquals(UITabBarMinimizeBehaviorNever, tabs.tabBarMinimizeBehavior)
+        height.value = NativeAccessoryHeight.System
+        apply()
+        spin(40)
+        assertEquals(0.0, tabs.heightAboveSlot(), 0.5)
+        assertEquals(safeArea, screen.view.bottomSafeArea, 0.5)
+        assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
+    }
+
+    @Test
+    fun theAccessoryFollowsItsContentsHeight() {
+        val mode = mutableStateOf<NativeAccessoryHeight>(NativeAccessoryHeight.Content)
+        val content = mutableStateOf(120.dp)
+        val (tabs, _) = showTallAccessory({ mode.value }, content = { Box(Modifier.height(content.value)) })
+        if (!isIos26) return
+        val screen = tabs.navigation(0).viewControllers.single() as UIViewController
+        fun check(height: Double, phase: String) {
+            spin(40)
+            val extra = height - tabs.slotHeight()
+            assertEquals(extra, tabs.heightAboveSlot(), 0.5, phase)
+            assertEquals(extra, screen.addedBottomInset, 0.5, phase)
+            assertEquals(extra > 0.0, tabs.tabBarMinimizeBehavior == UITabBarMinimizeBehaviorNever, phase)
+        }
+        check(120.0, "first")
+        content.value = 200.dp
+        apply()
+        check(200.0, "higher")
+        content.value = 20.dp
+        apply()
+        check(tabs.slotHeight(), "lower than the system's")
+        content.value = 200.dp
+        mode.value = NativeAccessoryHeight.System
+        apply()
+        check(tabs.slotHeight(), "the system's")
+        mode.value = NativeAccessoryHeight.Content
+        apply()
+        check(200.0, "the content's again")
+    }
+
+    @Test
+    fun theAccessorysHeightStaysBetweenTheSystemsAndTheSafeArea() {
+        val height = mutableStateOf(NativeAccessoryHeight.Fixed(20.dp))
+        val (tabs, _) = showTallAccessory({ height.value })
+        if (!isIos26) return
+        val screen = tabs.navigation(0).viewControllers.single() as UIViewController
+        assertEquals(0.0, tabs.heightAboveSlot(), 0.5)
+        assertEquals(0.0, screen.addedBottomInset)
+        assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
+        height.value = NativeAccessoryHeight.Fixed(5000.dp)
+        apply()
+        spin(40)
+        assertTrue(tabs.heightAboveSlot() > 0.0)
+        assertEquals(tabs.view.safeAreaInsets.useContents { top }, assertNotNull(tabs.accessory).contentView.presentedMinY(), 0.5)
+    }
+
+    @Test
+    fun aChangeOfMindTurnsTheAccessorysHeightAround() {
+        val height = mutableStateOf<NativeAccessoryHeight>(NativeAccessoryHeight.System)
+        val (tabs, _) = showTallAccessory({ height.value })
+        if (!isIos26) return
+        val view = assertNotNull(tabs.accessory).contentView
+        val collapsed = view.presentedMinY()
+        fun sample(count: Int) = List(count) {
+            NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.01))
+            view.presentedMinY()
+        }
+        height.value = NativeAccessoryHeight.Fixed(160.dp)
+        Snapshot.sendApplyNotifications()
+        val up = mutableListOf(collapsed)
+        repeat(100) { if (up.last() > collapsed - 40) up += sample(1) }
+        height.value = NativeAccessoryHeight.System
+        Snapshot.sendApplyNotifications()
+        val back = sample(80)
+        val positions = "from $collapsed, up $up, back $back"
+        assertTrue(up.last() in (collapsed - 105)..(collapsed - 40), positions)
+        // It goes on from where it was: no frame jumps to either end.
+        val all = up + back
+        all.zipWithNext().forEach { (a, b) -> assertTrue(kotlin.math.abs(a - b) < 40, positions) }
+        assertEquals(collapsed, all.last(), 0.5, positions)
+    }
+
+    /**
+     * A minimized tab bar expands for the height, and UIKit changes the safe area for that without
+     * animation. The test makes that change itself: only a pan minimizes the tab bar.
+     */
+    @Test
+    fun thePaddingFollowsTheHeightAsTheTabBarExpandsForIt() {
+        val height = mutableStateOf<NativeAccessoryHeight>(NativeAccessoryHeight.System)
+        var padding = -1f
+        val tabs = assertIs<NativeTabBarController>(
+            show {
+                NativeTabs(
+                    tabs = twoTabs,
+                    selectedTab = 0,
+                    onTabSelected = {},
+                    bottomAccessory = { _ -> },
+                    bottomAccessoryHeight = height.value,
+                    entryProvider = { key ->
+                        NavEntry(key) {
+                            val current = nativeContentPadding().calculateBottomPadding().value
+                            SideEffect { if (key == "home") padding = current }
+                        }
+                    },
+                ) {}
+            },
+        )
+        if (!isIos26 || UIAccessibilityIsReduceMotionEnabled()) return
+        val expandTabBar = tabs.onAccessoryChanged
+        tabs.onAccessoryChanged = {
+            UIView.performWithoutAnimation {
+                tabs.navigation(0).additionalSafeAreaInsets = UIEdgeInsetsMake(0.0, 0.0, 56.0, 0.0)
+                tabs.view.layoutIfNeeded()
+            }
+            expandTabBar?.invoke()
+        }
+        val start = padding
+        height.value = NativeAccessoryHeight.Fixed(160.dp)
+        Snapshot.sendApplyNotifications()
+        val paddings = mutableListOf(start)
+        repeat(80) {
+            NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.01))
+            paddings += padding
+        }
+        val change = (56.0 + 160.0 - tabs.slotHeight()).toFloat()
+        assertEquals(start + change, paddings.last(), 0.5f, "$paddings")
+        assertTrue(paddings.first { it != start } < start + 50, "the first step: $paddings")
+        paddings.zipWithNext().forEach { (a, b) -> assertTrue(b > a - 0.5f, "back and forth: $paddings") }
+    }
+
+    @Test
+    fun screensWithoutTheTabBarShowTheAccessoryAtTheSystemsHeight() {
+        val shown = mutableStateOf(true)
+        val (tabs, home) = showTallAccessory({ NativeAccessoryHeight.Fixed(160.dp) }, accessory = { shown.value })
+        if (!isIos26) return
+        spin(30)
+        val navigation = tabs.navigation(0)
+        val homeScreen = navigation.viewControllers.single() as UIViewController
+        val extra = tabs.heightAboveSlot()
+        assertTrue(extra > 0.0)
+        assertEquals(extra, homeScreen.addedBottomInset, 0.5)
+        fun checkHome(phase: String) {
+            assertEquals(extra, tabs.heightAboveSlot(), 0.5, phase)
+            assertEquals(extra, homeScreen.addedBottomInset, 0.5, phase)
+        }
+        home += "detail"
+        apply()
+        spin(40)
+        assertEquals(0.0, tabs.heightAboveSlot(), 0.5)
+        assertEquals(0.0, assertNotNull(navigation.topViewController).addedBottomInset)
+        home.removeAt(1)
+        apply()
+        spin(40)
+        checkHome("after the tab bar was hidden")
+        home += "toolbar"
+        apply()
+        spin(40)
+        assertFalse(tabs.hasBottomAccessory)
+        assertEquals(0.0, assertNotNull(navigation.topViewController).addedBottomInset)
+        home.removeAt(1)
+        apply()
+        spin(40)
+        checkHome("after the accessory was hidden")
+        shown.value = false
+        apply()
+        spin(40)
+        assertEquals(0.0, homeScreen.addedBottomInset)
+        assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
+        shown.value = true
+        apply()
+        spin(40)
+        checkHome("after null")
+    }
+
+    @Test
+    fun touchesAboveTheSlotReachTheAccessoryAndTheRestTheScreen() {
+        val (tabs, _) = showTallAccessory({ NativeAccessoryHeight.Fixed(160.dp) })
+        if (!isIos26) return
+        spin(30)
+        val view = assertNotNull(tabs.accessory).contentView
+        val window = assertNotNull(tabs.view.window)
+        val (x, top) = view.convertRect(view.bounds, toView = null).useContents { origin.x + size.width / 2 to origin.y }
+        fun hit(y: Double) = window.hitTest(CGPointMake(x, y), withEvent = null)
+        assertTrue(assertNotNull(hit(top + 10)).isDescendantOfView(view))
+        assertFalse(assertNotNull(hit(top - 10)).isDescendantOfView(view))
+        assertTrue(assertNotNull(hit(top - 10)).isDescendantOfView(tabs.navigation(0).view))
     }
 }

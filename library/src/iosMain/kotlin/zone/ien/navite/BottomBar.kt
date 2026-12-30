@@ -216,12 +216,15 @@ internal class ScreenBottomBar(
     /**
      * The screen's insets without the keyboard and the bar, in pt: [bottom] is where the bar rests
      * without the keyboard (home indicator, tab bar, toolbar), [left] and [right] keep it out of
-     * the sides' safe area.
+     * the sides' safe area. [animated] moves the bar to them now, in the animation this is called in,
+     * instead of on the next layout.
      */
-    fun setInsets(bottom: Double, left: Double, right: Double) {
+    fun setInsets(bottom: Double, left: Double, right: Double, animated: Boolean = false) {
+        val moves = restingBottom.constant != -bottom
         if (restingBottom.constant != -bottom) restingBottom.constant = -bottom
         if (leading.constant != left + HorizontalMargin) leading.constant = left + HorizontalMargin
         if (trailing.constant != -(right + HorizontalMargin)) trailing.constant = -(right + HorizontalMargin)
+        if (animated && moves) hostView.layoutIfNeeded()
     }
 
     private fun declare(declaration: Declaration?) {
@@ -329,6 +332,8 @@ internal class ScreenBottomBar(
         val y = barView.convertRect(barView.bounds, toView = null).useContents { origin.y }
         if (y == lastWindowY) return
         lastWindowY = y
+        // The bar is not laid out again when only its position changes.
+        barLaidOut()
         windowPosition.intValue++
     }
 
