@@ -314,10 +314,11 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
 - 실기기, iPad, 성능(접히는 동안 매 프레임 바뀌는 padding으로 인한 재측정)
 - 가로 화면은 회전, push, pop이 동작하는 것만 확인했다(`ScrollUITests.testLandscape`). 노치 쪽 좌우 여백이 맞는지는 눈으로만 보았다.
 - VoiceOver 스크롤과 키보드 포커스 이동
-- 세로 드래그를 쓰는 Compose 제스처(순서 바꾸기, 세로 slider, 그리기 등)는 proxy pan과 충돌한다.
+- 세로 드래그를 따라가면서 포인터 이벤트를 소비하지 않는 Compose 콘텐츠(위치만 읽는 그리기 영역 등)는 proxy pan과 충돌한다.
+  - `detectVerticalDragGestures`나 `detectDragGesturesAfterLongPress`처럼 드래그를 소비하는 제스처는 제외하지 않아도 화면이 스크롤되지 않는다(27.3과 18.5 실측, 2026-12-31).
   - 해당 요소에 `Modifier.nativeScrollExclusion()`을 붙이면, 그 안에서 시작한 pan은 proxy가 시작하지 않고 Compose에 넘긴다.
-  - proxy의 `gestureRecognizerShouldBegin`에서 터치 시작 위치(현재 위치 − 이동량)를 제외 영역과 비교한다.
-  - `GestureUITests`로 확인했다. 패드 안 드래그는 패드 값만 바꾸고 페이지는 그대로이며, 패드 밖 드래그는 페이지가 스크롤된다.
+  - proxy의 `gestureRecognizerShouldBegin`에서 터치의 현재 위치를 제외 영역과 비교한다. 실제 시작 위치와는 드래그 인식 거리(약 10pt)만큼 다를 수 있다. 이 시점의 `translationInView`는 이동량이 아니라 위치와 같은 값이라(27.3 실측) 쓰지 않는다. 이전에는 이 값을 빼서 시작 위치가 (0, 0)이 됐고, 27.3과 18.5 모두 제외 영역이 동작하지 않았다(2026-12-30 수정).
+  - 예제 서명 화면(`SignatureRoute`)과 `ScrollUITests.testDraggingInAnExcludedAreaDoesNotScrollThePage`로 확인한다. 서명란 안의 드래그는 획만 긋고 화면은 그대로이며, 서명란 밖이나 제외를 끈 서명란의 드래그는 화면을 스크롤한다.
   - 바텀시트처럼 화면 전체를 덮는 제스처는 아직 확인하지 않았다.
 - 화면당 주 세로 스크롤 하나만 연동한다. 그 안에 중첩된 세로 스크롤은 연동하지 않는다.
 - 소프트웨어 키보드
@@ -350,7 +351,17 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
     - 이 값은 화면 뷰가 로드되기 전에도 바뀐다. 바의 뷰가 한 계층에 들어간 뒤(`install`)에 제약을 켠다. 먼저 켜면 UIKit이 `NSGenericException`으로 종료한다(18.5 `StackCoordinatorTest`).
   - 내용 높이는 바 composition이 잰다(`onSizeChanged`). 줄이 늘면 다음 프레임에 바가 커진다.
   - 배경 모서리는 `layer.cornerRadius`다. 선언한 `cornerRadius`(pt)를 쓰고, 없으면 24pt를 쓴다. 어느 쪽이든 배경 높이의 절반을 넘지 않는다(기본값은 높이 48pt 이하에서 캡슐). 선언이 바뀔 때와 바가 배치될 때 다시 적용한다. iOS 26의 유리도 이 값을 따른다. 18.x의 블러는 `clipsToBounds`로 모서리를 자른다.
-  - 액세서리(`accessory`, 2026-12-29)는 같은 바 뷰 안에서 입력창 배경보다 8pt 위에 놓인 두 번째 배경이다. 자기 `ComposeUIView`를 가지며, 처음 선언할 때 만들고 빠지면 숨긴다. 바 뷰의 높이가 두 배경을 모두 담으므로 키보드 추적, 콘텐츠 여백, 스크롤 제외 영역은 그대로 바 뷰 기준이다. 모서리는 늘 기본값이다.
+  - 액세서리(`accessory`, 2026-12-29)는 같은 바 뷰 안에서 입력창 배경보다 8pt 위에 놓인 두 번째 배경이다. 자기 `ComposeUIView`를 가지며, 처음 선언할 때 만들고 빠지면 숨긴다. 바 뷰의 높이가 두 배경을 모두 담으므로 키보드 추적, 콘텐츠 여백, 스크롤 제외 영역은 그대로 바 뷰 기준이다. 제외 영역은 바의 크기뿐 아니라 창 위치가 바뀔 때도 갱신한다(`hostLaidOut`). 모서리는 늘 기본값이다.
+  - 탭 바가 액세서리와 함께 줄거나 펼쳐지면 바도 UIKit의 애니메이션 안에서 움직인다(2026-12-30).
+    - UIKit은 안전 영역(27.3: 하단 139pt ↔ 83pt)을 자기 애니메이션 안에서 한 번에 바꾸고, 화면 레이아웃은 그 뒤에 한다. 레이아웃에서만 배치하면 바가 한 프레임에 56pt 튄다. 순수 UIKit에서 `safeAreaLayoutGuide`에 붙인 뷰도 같다(27.3 실측).
+    - 그래서 애니메이션 안에서 불리는 `scrollViewDidChangeAdjustedContentInset`에서 바를 배치한다(`ComposeScreenController.movesWithSafeArea`).
+    - push·pop·회전과 탭 바를 숨긴 화면은 레이아웃에서 배치한다. 탭 바를 숨긴 화면은 pop을 취소할 때 UIKit이 한 프레임 동안 다른 안전 영역을 거치므로 제외한다.
+    - 접힐 때 UIKit이 액세서리를 바보다 늦게, 다른 곡선으로 움직여 입력창 아래쪽과 약 50~100ms 동안 5~13pt 겹친다. 이 곡선은 공개 API로 얻을 수 없다.
+  - 이때 Compose 하단 여백도 같은 애니메이션을 따른다(2026-12-30, `ScrollProxy.kt`의 `BottomInsetAnimation`). 이전에는 한 번에 바뀌어 역방향 목록이 한 프레임에 56pt 옮겨졌다(27.3).
+    - 숨긴 뷰를 UIKit의 애니메이션으로 옮기고, 프레임마다 표시 위치를 읽어 여백에 남은 거리를 더한다. 지속 시간, 곡선, 높이를 가정하지 않는다. 스크롤 범위는 최종 inset을 바로 쓴다.
+    - 일반 목록의 끝이 배치된 상태에서 여백이 늘 때는 콘텐츠가 움직이지 않으므로 한 번에 바꾼다. 매 프레임 바꾸면 당김과 튕김이 끊긴다.
+    - push·pop, 회전과 창 크기 변경(`viewWillTransitionToSize`), 탭 바를 숨긴 화면은 레이아웃에서 한 번에 바꾼다.
+    - 목록 끝을 당기거나 튕기는 중에 여백이 바뀌면 한 프레임 이동이 남는다(27.3: 약 50~123pt, 이전 약 100~121pt).
   - 접근성 좌표: Compose Multiplatform은 접근성 요소의 frame을 semantics 동기화 때 창 좌표로 계산해 둔다. 바가 키보드를 따라 UIKit 레이아웃으로 움직이면 Compose 쪽 변화가 없어 좌표가 이전 자리에 남는다(27.3에서 보내기 버튼이 실제 y 480인데 774로 보고돼 XCUITest가 누르지 못했다).
     - 호스트 뷰의 `layoutSubviews`에서 바의 창 y가 바뀌면 상태 값을 올리고, 바 내용의 semantics 속성(`NaviteBottomBarWindowPosition`)이 그 값을 읽어 Compose가 접근성 트리를 다시 동기화하게 한다.
   - 측정(27.3 녹화, 보내기 버튼과 키보드 윗변)
@@ -825,7 +836,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - 상태: 호스트 composition의 `rememberSaveableStateHolder`로 감싼다. 그래서 액세서리 안의 `rememberSaveable`은 composition을 다시 만들어도 유지되고, 호스트 상태와 함께 저장된다. `remember`는 초기화되므로 재생 상태 같은 값은 앱이 갖는다.
 - 순환 참조: composition 람다는 상태 객체만 잡는다. 뷰를 잡으면 뷰 → composition → 뷰로 참조가 돌아 둘 다 해제되지 않는다.
 - 테마: `NativeNavigationFrame`의 `providers`만 적용하고 `frame`은 적용하지 않는다(`NativeScreenFrame.Provide`). `frame`은 Scaffold, Surface 같은 화면 UI를 그릴 수 있어 높이 48pt인 액세서리에 맞지 않는다. 앱은 액세서리 안에서 테마를 감싼다.
-- 크기, 터치, 접근성: UIKit이 content view의 크기와 위치를 정한다(iPhone 17, 27.3: 펼침 폭 360pt, 한 줄 222pt, 높이 48pt). 터치와 접근성은 `ComposeUIView`가 처리한다. XCUITest는 액세서리 안 버튼을 접근성 라벨로 찾아 탭한다.
+- 크기, 터치, 접근성: 높이를 선언하지 않으면 UIKit이 content view의 크기와 위치를 정한다(iPhone 17, 27.3: 펼침 폭 360pt, 한 줄 222pt, 높이 48pt). 터치와 접근성은 `ComposeUIView`가 처리한다. XCUITest는 액세서리 안 버튼을 접근성 라벨로 찾아 탭한다.
 
 **탭 바를 숨긴 화면** (`hidesTabBar`, 공유 화면)
 - UIKit은 `hidesBottomBarWhenPushed` 화면에서도 액세서리를 화면 아래에 `Inline`으로 남긴다(순수 UIKit 대조군, 27.3: 하단 안전 영역 76pt). Navite도 액세서리를 그대로 둔다.
@@ -854,6 +865,21 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
   - 탭 전환에서도 나타나는 화면이 정한다(iosTest). 전체 화면 커버를 닫을 때도 같은 경로(`viewWillAppear`)지만 확인하지 않았다. 모달 안 화면은 탭 바 컨트롤러가 없어 관여하지 않는다.
 - 앱 상태 변화(같은 화면의 metadata 변경)는 스택 갱신에서 애니메이션 없이 반영한다.
 - 이전 방식(앱이 백스택의 맨 위를 보고 `null`을 넘김)에서는 pop이 끝난 뒤에 액세서리가 붙었다. 전환 중과 직후의 탭 바가 좁은 모양으로 나왔다가 넓어졌다.
+
+**높이** (`bottomAccessoryHeight`, 7장 2026-12-30)
+- UIKit에는 액세서리의 높이를 정하는 API가 없다. 슬롯은 content view가 요청하는 크기와 상관없이 48pt다(27.3).
+- 선언한 높이가 슬롯보다 크면 `BottomAccessory.place()`가 content view의 frame을 슬롯 위로 늘린다. 시스템 glass는 content view의 frame과 `cornerConfiguration`을 따라온다. 문서에 없는 동작이며 27.3에서 실측했다. 슬롯 크기는 `superview.bounds`로만 읽는다.
+- 높이는 `NativeAccessoryHeight`로 고른다. `System`(기본값, 48pt), `Content`(내용 높이), `Fixed(dp)`가 있다.
+- `Content`: 내용을 최대 높이 없이, 시스템 높이를 최솟값으로 재고(`wrapContentHeight(unbounded = true)`) 위쪽에 맞춘다. 잰 값은 `onSizeChanged`에서 받아 다음 main queue 턴에 적용한다. 높이를 바꾸면 Compose 레이아웃이 다시 돌기 때문이다. 처음 잰 값은 애니메이션하지 않는다.
+  - `Inline`에서도 잰다. 그때는 위쪽 48pt만 보이지만, 앱이 큰 내용을 그려야 탭 바를 펼칠 수 있다. 예제는 보이지 않는 부분을 접근성에서 뺀다.
+  - 기본값으로 하지 않은 이유: 높이를 채우거나 세로로 스크롤하는 기존 내용은 최대 높이가 없으면 모양이 바뀌거나 종료된다.
+- 높이는 시스템 높이와 안전 영역 위쪽 끝 사이로 제한한다. 시스템 높이보다 큰 값을 한 번도 선언하지 않으면 content view에 손대지 않는다.
+- 안전 영역: 늘어난 만큼을 탭 바가 보이는 화면마다 `additionalSafeAreaInsets`에 넣는다. 탭 바 컨트롤러에 넣으면 탭 바도 올라간다. 스택에 넣으면 push와 pop 중에 탭 바를 숨긴 화면이 움직인다.
+- 터치: UIKit의 뷰는 슬롯 밖의 터치를 받지 않는다. 늘어난 동안 탭 바 컨트롤러의 뷰 위에 투명한 `AccessoryTouchView`를 두고 `hitTest`를 content view로 넘긴다. 나머지 터치는 화면으로 간다.
+- 최소화: 늘어난 동안 `never`를 쓰고, 접으면 선언한 값으로 되돌린다. 줄어든 탭 바는 `never`가 되는 즉시 애니메이션 없이 펼쳐진다. 그래서 content view를 이전에 보이던 자리에 다시 놓고 거기서 애니메이션한다. 그 자리에 탭이 나타나므로 탭 바는 0.15초 뒤에 페이드인한다. 접은 뒤에는 다음 스크롤까지 펼친 상태로 남는다.
+- 애니메이션: frame, 안전 영역, 입력창, 목록의 하단 여백이 한 스프링(0.4초, bounce 0)으로 움직인다. 줄어든 탭 바가 펼쳐질 때 UIKit은 안전 영역(83→139pt)을 애니메이션 없이 바꾼다. 그 변화는 `followSafeArea`(`ScrollProxy.followInsets`)로 감싸 같은 스프링을 따르게 한다. 이전에는 목록만 첫 프레임에 56pt 튀었다(27.3). 도중에 바꾸면 현재 위치에서 이어진다. Reduce Motion이면 바로 적용한다.
+- 탭 바를 숨긴 화면에서는 시스템 높이로 돌아가고, 돌아오면 선언한 높이가 된다. 전환과 스와이프를 따라 바뀐다.
+- 확인하지 않은 것: 실제 기기, iPad, iPhone Duo, 26.x, RTL, VoiceOver 탐색.
 
 **push와 pop** (탭 바를 숨기는 화면, 7장 2026-12-17)
 - 순수 UIKit `hidesBottomBarWhenPushed`(27.3 대조군, presentation layer 측정)
@@ -1086,6 +1112,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-29 | 강조 탭의 위치는 `NativeTabs(prominentTabPlacement)`로 지정한다. `Leading`은 탭 바의 방향과 UIKit에 넘기는 탭 순서를 뒤집는다(6.10장 **강조 탭 왼쪽 배치**). | 떨어진 탭을 왼쪽에 두려는 앱이 있는데 UIKit은 뒤쪽 끝만 지원한다. 앱이 직접 뒤집으면 탭 인덱스, 선택 알림, OS·기기 예외를 앱마다 다뤄야 한다. 뒤집은 배치가 깨지는 구성(검색 탭, 사이드바, iPad, 세로 막대)에서는 무시한다. 비용: 접근성 탭 순서가 역순일 수 있다. |
 | 2026-12-29 | 입력창과 떨어진 막대는 `NativeBottomBar(accessory)`로 받는다(6.5장 화면 아래 입력창). | 바의 배경은 하나라서 내용 안에서 간격을 띄워도 한 덩어리로 보인다. 앱이 화면 콘텐츠에 직접 그리면 유리를 쓸 수 없고 키보드를 내릴 때 입력창과 어긋난다. 비용: 액세서리를 쓰는 화면은 Compose 뷰가 하나 더 생긴다. |
 | 2026-12-29 | 강조 탭을 왼쪽에 둘 때도 액세서리와 함께 탭 바를 최소화한다. 탭 바를 담은 뷰의 방향을 탭 바와 맞춘다(6.10장 **강조 탭 왼쪽 배치**). 처음에는 액세서리가 있으면 최소화를 껐다. | 액세서리가 화면 밖으로 나간 원인이 두 뷰의 방향 차이였다. 공개 API(`semanticContentAttribute`)만으로 바로잡힌다. 비용: `tabBar.superview`가 두 뷰를 함께 담는다는 UIKit 구조에 기댄다. 구조가 바뀌면 `testTheProminentTabMovesToTheLeadingEnd`가 실패한다. |
+| 2026-12-30 | 탭 바 액세서리의 높이는 `NativeTabs(bottomAccessoryHeight)`로 선언하고(`System`, `Content`, `Fixed`), 액세서리가 제자리에서 위로 늘어난다(6.12장 **높이**). Inline인 채로 커진 모양은 지원하지 않는다. | 사용자가 시트 대신 제자리 확장을 골랐다. UIKit에 높이 API가 없어(27.3 실측: 슬롯 48pt 고정) 시스템 glass가 content view의 frame을 따라오는, 문서에 없는 동작에 기댄다. 이 기능에 한해 허용한다. 비용: OS 업데이트로 glass 모양이 어긋날 수 있고, 안전 영역과 터치를 라이브러리가 직접 맞춘다. |
 
 ## 9. Git과 배포
 

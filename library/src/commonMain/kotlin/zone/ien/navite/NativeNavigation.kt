@@ -306,7 +306,7 @@ public fun <T : Any> NativeStack(
  *   draw a replacement): UIKit's `bottomAccessory`. It gets [NativeAccessoryPlacement.Inline]
  *   while the tab bar is minimized (and on screens that hide the tab bar, where UIKit keeps it at
  *   the bottom) and [NativeAccessoryPlacement.Expanded] otherwise, so it can draw a compact layout.
- *   UIKit sizes it (48 points high); the system glass shows behind it, so it draws no background
+ *   UIKit sizes it (48 points high, unless [bottomAccessoryHeight] asks for more); the system glass shows behind it, so it draws no background
  *   of its own. It runs in its own composition inside [NativeNavigationFrame]'s `providers`, not
  *   its `frame`: wrap it in the app's theme if it needs one. That composition is created again
  *   when the accessory comes back on screen (after a full-screen cover, or after `null`):
@@ -324,6 +324,16 @@ public fun <T : Any> NativeStack(
  *   later only, on iPhone without a [tabSidebar] or a [NativeSearchTab] (ignored elsewhere): see
  *   [NativeProminentTabPlacement]. Other platforms receive it as
  *   [NativeNavigationScope.prominentTabPlacement].
+ * @param bottomAccessoryHeight how high [bottomAccessory] is: the system's height (48 points), its
+ *   content's ([NativeAccessoryHeight.Content], e.g. for one the app expands) or a fixed one. iOS 26
+ *   and later only (ignored below). The accessory grows upwards from its place above the tab bar and
+ *   lays its content out in the new height; a change animates together with the screens' safe area, or applies at once
+ *   with Reduce Motion. It is never lower than the system's height nor higher than the safe area.
+ *   While it is higher than the system's, the tab bar does not minimize: a minimized one expands
+ *   first. On screens that hide the tab bar the accessory keeps the system's height, and it takes
+ *   this one again on the way back. UIKit has no API for this: the library sizes the view it hands
+ *   to UIKit, whose glass follows it (measured on iOS 27.3). Other platforms receive it as
+ *   [NativeNavigationScope.bottomAccessoryHeight].
  */
 @Composable
 public fun <T : Any> NativeTabs(
@@ -338,6 +348,7 @@ public fun <T : Any> NativeTabs(
     tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     sidebar: NativeSidebar? = null,
     prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
+    bottomAccessoryHeight: NativeAccessoryHeight = NativeAccessoryHeight.System,
     entryDecorators: List<NavEntryDecorator<T>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
     entryProvider: (key: T) -> NavEntry<T>,
     otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,
@@ -354,7 +365,7 @@ public fun <T : Any> NativeTabs(
     if (host != null) {
         host.Tabs(
             tabs, entriesPerTab, selectedTab, onTabSelected, sharedEntries, onSharedBack, prominentTab,
-            tabBarMinimizeBehavior, bottomAccessory, tabSidebar, sidebar, prominentTabPlacement,
+            tabBarMinimizeBehavior, bottomAccessory, tabSidebar, sidebar, prominentTabPlacement, bottomAccessoryHeight,
         )
     } else {
         checkWithoutNativeNavigation("NativeTabs")
@@ -372,6 +383,7 @@ public fun <T : Any> NativeTabs(
             tabSidebar = tabSidebar,
             sidebar = sidebar,
             prominentTabPlacement = prominentTabPlacement,
+            bottomAccessoryHeight = bottomAccessoryHeight,
             content = otherPlatforms,
         )
     }
@@ -512,6 +524,13 @@ public interface NativeNavigationScope<T : Any> {
     public val prominentTabPlacement: NativeProminentTabPlacement get() = NativeProminentTabPlacement.Trailing
 
     /**
+     * [NativeTabs]' `bottomAccessoryHeight`: how high to draw [bottomAccessory]
+     * ([NativeAccessoryHeight.System] is the app's own choice). Defaults so that implementations
+     * written before it keep compiling.
+     */
+    public val bottomAccessoryHeight: NativeAccessoryHeight get() = NativeAccessoryHeight.System
+
+    /**
      * Whether to show the tab bar: there are [tabs], no shared screen is shown, and no screen
      * pushed on the selected tab has [nativeScreen] `hidesTabBar` (UIKit's
      * `hidesBottomBarWhenPushed` rule: once a screen hides the tab bar, the screens pushed above
@@ -534,12 +553,13 @@ private fun <T : Any> OtherPlatformNavigation(
     tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     sidebar: NativeSidebar? = null,
     prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
+    bottomAccessoryHeight: NativeAccessoryHeight = NativeAccessoryHeight.System,
     content: @Composable NativeNavigationScope<T>.() -> Unit,
 ) {
     val bar = remember { NativeBarState() }
     val scope = OtherPlatformScope(
         tabEntries, sharedEntries, onBack, tabs, selectedTab, onTabSelected, bar, prominentTab,
-        tabBarMinimizeBehavior, bottomAccessory, tabSidebar, sidebar, prominentTabPlacement,
+        tabBarMinimizeBehavior, bottomAccessory, tabSidebar, sidebar, prominentTabPlacement, bottomAccessoryHeight,
     )
     ProvideNativeBarState(bar) { scope.content() }
 }
@@ -559,6 +579,7 @@ internal class OtherPlatformScope<T : Any>(
     override val tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     override val sidebar: NativeSidebar? = null,
     override val prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
+    override val bottomAccessoryHeight: NativeAccessoryHeight = NativeAccessoryHeight.System,
 ) : NativeNavigationScope<T> {
     override val entries: List<NavEntry<T>> = if (sharedEntries.isEmpty()) tabEntries else tabEntries + sharedEntries
     override val canGoBack: Boolean get() = entries.size > 1
@@ -597,6 +618,7 @@ internal interface NativeNavigationHost {
         tabSidebar: NativeTabSidebar,
         sidebar: NativeSidebar?,
         prominentTabPlacement: NativeProminentTabPlacement,
+        bottomAccessoryHeight: NativeAccessoryHeight,
     )
 }
 

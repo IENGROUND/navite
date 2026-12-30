@@ -379,6 +379,26 @@ iOS 26 이상 시뮬레이터와 iOS 18.x(18.2 이상) 시뮬레이터에서 각
 - 2026-12-30 탭 바 실험 화면(`TabBarPlaygroundRoute`)을 추가하고, `OnScrollUp`에서 `OnScrollDown`으로 바꾼 직후 첫 스크롤에 탭 바가 줄지 않던 문제를 고쳤다(architecture 6.12장).
   - `jvmTest` 96개, `iosSimulatorArm64Test` 219개가 통과했다. `TabBarUITests`와 `ChatUITests`는 27.3 iPhone 18 Pro와 18.5 iPhone 16에서 실행 대상이 모두 통과했다. `testThePlaygroundMinimizesTheTabBarInBothListDirections`는 수정 전 라이브러리에서 실패했다.
   - 확인하지 않은 것: 실제 기기, iPhone Duo, iPad.
+- 2026-12-30 Inline 액세서리를 확장할 때 역방향 목록이 첫 프레임에 56pt 튀던 문제를 고쳤다(architecture 6.12장 **높이**). 27.3 Release 빌드 녹화에서 목록의 한 프레임 최대 이동이 56pt에서 23pt로 줄었다(전체 168pt).
+- 2026-12-30 탭 바 액세서리의 높이(`bottomAccessoryHeight`)를 추가했다(architecture 6.12장 **높이**).
+  - `jvmTest`·`testAndroidHostTest` 각 96개, `iosSimulatorArm64Test` 27.3과 18.5 각 229개 통과. 27.3 `AccessoryUITests`·`ChatUITests`·`TabBarUITests`·`NavigationUITests`·`ScrollUITests`, 18.5 `AccessoryUITests`·`TabBarUITests`·`ChatUITests` 통과.
+  - 확인하지 않은 것: 실제 기기, iPad, iPhone Duo, RTL, VoiceOver, 실제 터치로 움직이는 도중에 다시 누르기.
+- 2026-12-30 `NativeBottomBar`에서 시작한 드래그가 뒤의 목록을 스크롤하던 문제를 고쳤다(architecture 6.5장). 원인은 터치 시작 위치 계산과, 바의 위치만 바뀔 때 제외 영역이 옛 자리에 남는 것 두 가지다.
+  - `AccessoryUITests.testDraggingOnTheComposerDoesNotScrollTheList`를 추가했다. 같은 드래그를 27.3에서 재면 수정 전에는 목록이 80pt 움직였고, 첫 번째만 고치면 액세서리를 확장한 뒤에만 80pt, 둘 다 고치면 0pt였다.
+  - `iosSimulatorArm64Test` 27.3과 18.5 각 229개 통과. 27.3 `AccessoryUITests`·`NavigationUITests`·`ChatUITests`·`TabBarUITests`·`ScrollUITests`, 18.5 `AccessoryUITests`·`ChatUITests`·`TabBarUITests`에서 실행 대상이 모두 통과했다.
+  - 실제 기기(iPhone 16 Pro, 27.3, 2026-12-31): `testDraggingOnTheComposerDoesNotScrollTheList`를 세 번 실행했다. 첫 번째는 앱 실행 직후 Settings 버튼을 찾지 못해 드래그 전에 실패했고(원인 미확인), 다음 두 번은 통과했다.
+- 2026-12-31 앱이 직접 붙인 `Modifier.nativeScrollExclusion()`을 확인하는 예제 서명 화면(`SignatureRoute`)과 `ScrollUITests.testDraggingInAnExcludedAreaDoesNotScrollThePage`를 추가하고, 이 Modifier가 필요한 경우를 문서와 KDoc에서 바로잡았다(architecture 6.5장).
+  - 새 테스트는 27.3 iPhone 18 Pro와 18.5 iPhone 16에서 통과했고, 2026-12-30 수정 전의 `ScrollProxy.kt`로 빌드하면 두 OS 모두 실패했다(서명란 드래그에 화면이 42~60pt 이동).
+  - 같은 두 시뮬레이터에서 `ScrollUITests`·`ChatUITests`·`ModalUITests`·`AccessoryUITests`의 실행 대상이 모두 통과했다. `jvmTest`, `testAndroidHostTest`, 예제 Android `assembleDebug`와 Desktop `jar`도 통과했다.
+  - 실제 기기: iPhone 16 Pro(27.3)에서 새 테스트가 통과했다. Pixel 7a(Android 17)에서는 adb 드래그로 확인했다. 스크롤 제외를 켜면 화면이 고정되고 획이 끝까지 그어졌으며, 끄면 화면이 스크롤됐다.
+  - Material 3 슬라이더(27.3과 18.5 시뮬레이터, 임시 화면, Modifier 없음): `VerticalSlider`의 세로 드래그와 `Slider`의 가로 드래그는 값만 바꾸고 화면은 그대로였다. `Slider` 위에서 세로로 드래그하면 화면이 스크롤됐다. 둘 다 `nativeScrollExclusion()`이 필요 없다.
+  - 확인하지 않은 것: iOS 18.x 실제 기기, Desktop에서 서명란에 직접 긋기. 라이브러리는 KDoc만 바뀌어 `iosSimulatorArm64Test`는 다시 실행하지 않았다.
+- 2026-12-30 탭 바가 액세서리와 함께 줄거나 펼쳐질 때 `NativeBottomBar`가 한 프레임에 56pt 튀던 문제를 고쳤다(architecture 6.5장).
+  - 27.3 iPhone 18 Pro, presentation layer: 프레임당 최대 이동이 56pt에서 8~13pt로 줄었다. 입력창과 바 액세서리(상태 줄)의 간격은 계속 8pt다.
+  - 목록의 한 프레임 최대 이동(27.3): 안전 영역 60pt 변화 때 정지한 역방향 목록은 60pt에서 3.7pt, 드래그로 탭 바를 접을 때는 78.4pt에서 33~35pt(손가락 이동 포함)로 줄었다.
+  - 키보드, 회전, push·pop, 스와이프 취소, 탭 전환에서 바의 시작·끝 위치는 수정 전과 같았다.
+  - `BottomBarTest.theBarMovesInTheAnimationThatChangesTheSafeArea`(수정 전 코드에서 실패), `TabBarUITests.testTheComposerFollowsTheMinimizedTabBar`를 추가했다.
+  - 확인하지 않은 것: 실제 기기, iPad, iPhone Duo, VoiceOver.
 - [x] push, pop, replace, popTo 후 네이티브 스택과 Kotlin 백스택이 일치한다.
 - [x] 네이티브 뒤로가기 버튼과 가장자리 스와이프 모두 Kotlin 상태에 반영된다. 스와이프를 취소하면 상태가 바뀌지 않는다.
 - [x] 같은 Route를 연속으로 push해도 스택이 중복되거나 엉키지 않는다. 같은 `contentKey`는 Navigation 3 의미대로 ViewModel을 공유한다.
