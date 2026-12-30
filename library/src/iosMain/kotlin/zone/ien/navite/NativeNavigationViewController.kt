@@ -805,7 +805,15 @@ private class TabsLayout(
             tabBarController.showTabs(uiTabs, uiTabs.getOrNull(appSelectedTab), reversed)
             settingTabs = false
         }
+        val minimizedOnScrollUp = tabBarController.minimizesOnScrollUp
         tabBarController.setMinimizeBehaviorIfAvailable(minimizeBehavior)
+        if (tabBarController.minimizesOnScrollUp != minimizedOnScrollUp) {
+            // Which scroll view the tab bar follows depends on it ([ScrollProxy]): each screen sets it on
+            // layout. Set during the next pan instead, UIKit would ignore that pan.
+            stacks.forEach { stack ->
+                stack.base.navigationController.viewControllers.forEach { (it as? UIViewController)?.viewIfLoaded?.setNeedsLayout() }
+            }
+        }
     }
 
     private fun startTabIconAnimation(index: Int) {

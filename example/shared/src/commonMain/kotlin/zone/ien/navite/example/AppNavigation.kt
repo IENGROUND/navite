@@ -38,6 +38,10 @@ data object WelcomeRoute : NavKey
 @Serializable
 data object ChatRoute : NavKey
 
+/** 탭 바와 하단 바 API의 값을 바꿔 보는 화면. */
+@Serializable
+data object TabBarPlaygroundRoute : NavKey
+
 internal const val tabBarHiddenDetailId = 4
 
 /** 하단 툴바를 선언하는 상세 화면. */
@@ -62,6 +66,7 @@ val navigationConfiguration = SavedStateConfiguration {
             subclass(RecipientRoute::class)
             subclass(WelcomeRoute::class)
             subclass(ChatRoute::class)
+            subclass(TabBarPlaygroundRoute::class)
         }
     }
 }

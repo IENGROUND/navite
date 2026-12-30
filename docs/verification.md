@@ -376,6 +376,9 @@ iOS 26 이상 시뮬레이터와 iOS 18.x(18.2 이상) 시뮬레이터에서 각
 결과는 2026-11-13 iOS 27.2와 iOS 18.5 시뮬레이터에서 XCUITest(실제 터치)로 확인한 것이다. 확인 방법은 앱 로그의 Kotlin 백스택과 네이티브 스택, 그리고 스크린샷이다.
 
 - 2026-12-29 역방향 목록의 높이를 다시 계산할 때 관성이 멈추던 문제를 고쳤다(`ScrollProxy.setNativeOffset`의 `keepsDeceleration`). 역방향 목록이 있는 앱 화면에서 튕기기를 프레임마다 기록해, 높이가 바뀌는 지점을 지나도 관성이 이어지는 것을 확인했다(27.3).
+- 2026-12-30 탭 바 실험 화면(`TabBarPlaygroundRoute`)을 추가하고, `OnScrollUp`에서 `OnScrollDown`으로 바꾼 직후 첫 스크롤에 탭 바가 줄지 않던 문제를 고쳤다(architecture 6.12장).
+  - `jvmTest` 96개, `iosSimulatorArm64Test` 219개가 통과했다. `TabBarUITests`와 `ChatUITests`는 27.3 iPhone 18 Pro와 18.5 iPhone 16에서 실행 대상이 모두 통과했다. `testThePlaygroundMinimizesTheTabBarInBothListDirections`는 수정 전 라이브러리에서 실패했다.
+  - 확인하지 않은 것: 실제 기기, iPhone Duo, iPad.
 - [x] push, pop, replace, popTo 후 네이티브 스택과 Kotlin 백스택이 일치한다.
 - [x] 네이티브 뒤로가기 버튼과 가장자리 스와이프 모두 Kotlin 상태에 반영된다. 스와이프를 취소하면 상태가 바뀌지 않는다.
 - [x] 같은 Route를 연속으로 push해도 스택이 중복되거나 엉키지 않는다. 같은 `contentKey`는 Navigation 3 의미대로 ViewModel을 공유한다.

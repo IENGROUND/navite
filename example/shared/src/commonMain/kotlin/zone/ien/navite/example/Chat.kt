@@ -137,7 +137,7 @@ fun ChatScreen() {
 }
 
 @Composable
-private fun ChatBubble(text: String, mine: Boolean) {
+internal fun ChatBubble(text: String, mine: Boolean) {
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Surface(
             color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -150,14 +150,14 @@ private fun ChatBubble(text: String, mine: Boolean) {
 }
 
 /** 보내기 버튼과 입력 줄 가장자리 사이 여백. */
-private val SendInset = 6.dp
+internal val SendInset = 6.dp
 
 /** 한 줄 텍스트 필드(Material 기본)의 높이. */
 private val FieldHeight = 56.dp
 
 /** 입력 줄. 배경은 그리지 않는다(iOS에서는 입력창 바의 배경 위에 그린다). */
 @Composable
-private fun ChatComposer(
+internal fun ChatComposer(
     value: String,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,

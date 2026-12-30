@@ -102,8 +102,12 @@ fun App() {
     var separatesSearchTab by rememberSaveable { mutableStateOf(true) }
     // MY 화면에서 고른다. iOS 27 이상의 가로 Pro Max와 폴더블 iPhone 안쪽 화면에도 사이드바를 띄우는 Preferred로 시작한다.
     var tabSidebar by rememberSaveable { mutableIntStateOf(NativeTabSidebar.Preferred.ordinal) }
-    // MY 화면에서 켠다. 검색 탭을 빼고 Home을 탭 바 왼쪽의 원형 버튼으로 떼어 둔다(iOS 27 이상 iPhone, 탭 사이드바 None).
-    var placesProminentTabLeading by rememberSaveable { mutableStateOf(false) }
+    // MY와 탭 바 실험 화면에서 고른다. 검색 탭을 빼고 Home을 강조한다.
+    var emphasizesHomeTab by rememberSaveable { mutableStateOf(false) }
+    // Leading이면 강조한 탭을 탭 바 왼쪽의 원형 버튼으로 떼어 둔다(iOS 27 이상 iPhone, 탭 사이드바 None).
+    var prominentTabPlacement by rememberSaveable { mutableStateOf(NativeProminentTabPlacement.Trailing) }
+    // 탭 바 실험 화면에서 고른다.
+    var minimizeBehavior by rememberSaveable { mutableStateOf(NativeTabBarMinimizeBehavior.OnScrollDown) }
     // MY 화면에서 켜는 앱 사이드바(탭과 상관없는 보관함 목록). 켜면 탭 사이드바 대신 쓴다.
     var usesAppSidebar by rememberSaveable { mutableStateOf(false) }
     val appSidebar = rememberNativeSidebarState()
@@ -139,27 +143,28 @@ fun App() {
                     selectionAnimation = profileAnimation,
                     preservesImageColors = true,
                 ),
-                // iOS: UISearchTab. 탭 바 끝에 고정된다.
-                // 위치를 시스템이 정하므로 강조 탭을 왼쪽에 둘 때는 뺀다.
-                NativeSearchTab(searchStack).takeUnless { placesProminentTabLeading },
+                when {
+                    emphasizesHomeTab -> null
+                    // UISearchTab은 시스템이 끝에 고정하므로 왼쪽에 떼어 둘 때는 일반 탭으로 넣는다.
+                    separatesSearchTab && prominentTabPlacement == NativeProminentTabPlacement.Leading ->
+                        NativeTab("Search", "magnifyingglass", searchStack)
+                    // iOS: UISearchTab. 탭 바 끝에 고정된다.
+                    else -> NativeSearchTab(searchStack)
+                },
             ),
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },
             // iOS 27 이상: 검색 탭을 탭 묶음 밖의 원형 버튼으로 강조한다. null이면 다른 탭과 한 묶음에 들어간다.
             // 그 아래에서는 무시된다.
             prominentTab = when {
-                placesProminentTabLeading -> 0
+                emphasizesHomeTab -> 0
                 separatesSearchTab -> stacks.lastIndex
                 else -> null
             },
-            prominentTabPlacement = if (placesProminentTabLeading) {
-                NativeProminentTabPlacement.Leading
-            } else {
-                NativeProminentTabPlacement.Trailing
-            },
-            // iOS 26 이상: 아래로 스크롤하면 탭 바가 줄어들고, 미니 플레이어가 탭 바 위에 붙는다.
+            prominentTabPlacement = prominentTabPlacement,
+            // iOS 26 이상: 스크롤하면 탭 바가 줄어들고(기본값은 아래로 스크롤할 때), 미니 플레이어가 탭 바 위에 붙는다.
             // 그 아래에서는 무시된다(iOS 18은 Settings 화면에 대체 UI를 그린다).
-            tabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.OnScrollDown,
+            tabBarMinimizeBehavior = minimizeBehavior,
             // null이면 액세서리를 뗀다. 끄면 탭 바가 탭 내용 폭으로 줄어든다(검색 탭과 떨어진 모양).
             bottomAccessory = miniPlayer.takeIf { showsMiniPlayer },
             // iOS: 넓은 화면(iPad 가로, iOS 27 이상의 가로 Pro Max와 폴더블 iPhone 안쪽 화면)에서 탭을 사이드바로 보여준다.
@@ -191,6 +196,7 @@ fun App() {
                         onOpenNote = { settings.add(NoteRoute) },
                         onOpenWelcome = { settings.add(WelcomeRoute) },
                         onOpenChat = { settings.add(ChatRoute) },
+                        onOpenTabBarPlayground = { settings.add(TabBarPlaygroundRoute) },
                         miniPlayer = if (showsMiniPlayer) {
                             { miniPlayer(NativeAccessoryPlacement.Expanded) }
                         } else {
@@ -227,6 +233,32 @@ fun App() {
                 ) {
                     ChatScreen()
                 }
+                entry<TabBarPlaygroundRoute>(metadata = nativeScreen(title = "탭 바 실험")) {
+                    TabBarPlaygroundScreen(
+                        options = TabBarOptions(
+                            minimizeBehavior = minimizeBehavior,
+                            prominentTab = when {
+                                emphasizesHomeTab -> ProminentTab.Home
+                                separatesSearchTab -> ProminentTab.Search
+                                else -> ProminentTab.None
+                            },
+                            prominentTabPlacement = prominentTabPlacement,
+                            tabSidebar = NativeTabSidebar.entries[tabSidebar].takeUnless { usesAppSidebar },
+                            showsMiniPlayer = showsMiniPlayer,
+                        ),
+                        onOptionsChange = { options ->
+                            minimizeBehavior = options.minimizeBehavior
+                            emphasizesHomeTab = options.prominentTab == ProminentTab.Home
+                            if (!emphasizesHomeTab) separatesSearchTab = options.prominentTab == ProminentTab.Search
+                            prominentTabPlacement = options.prominentTabPlacement
+                            options.tabSidebar?.let {
+                                tabSidebar = it.ordinal
+                                usesAppSidebar = false
+                            }
+                            showsMiniPlayer = options.showsMiniPlayer
+                        },
+                    )
+                }
                 entry<MyRoute>(metadata = nativeScreen(title = "MY", largeTitle = true)) {
                     ProfileScreen(
                         profileImage = profileImage,
@@ -240,8 +272,16 @@ fun App() {
                         onUsesAppSidebarChange = { usesAppSidebar = it },
                         folder = folder,
                         onFolderChange = { folder = it },
-                        placesProminentTabLeading = placesProminentTabLeading,
-                        onPlacesProminentTabLeadingChange = { placesProminentTabLeading = it },
+                        placesProminentTabLeading = emphasizesHomeTab &&
+                            prominentTabPlacement == NativeProminentTabPlacement.Leading,
+                        onPlacesProminentTabLeadingChange = { leading ->
+                            emphasizesHomeTab = leading
+                            prominentTabPlacement = if (leading) {
+                                NativeProminentTabPlacement.Leading
+                            } else {
+                                NativeProminentTabPlacement.Trailing
+                            }
+                        },
                     )
                 }
                 entry<SearchRoute>(metadata = nativeScreen(title = "Search", largeTitle = true)) {
