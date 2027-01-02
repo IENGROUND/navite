@@ -57,6 +57,7 @@ import platform.UIKit.childViewControllers
 import platform.UIKit.navigationItem
 import platform.UIKit.toolbarItems
 import platform.UIKit.transitionCoordinator
+import platform.UIKit.traitOverrides
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -110,6 +111,18 @@ class TabsLayoutTest {
     private fun UITabBarController.navigation(index: Int) = assertIs<UINavigationController>(tab(index).viewController)
 
     private val entryProvider: (String) -> NavEntry<String> = { NavEntry(it, metadata = nativeScreen(title = it, largeTitle = true)) {} }
+
+    @Test
+    fun nativeTabsAcceptsTheOriginalPositionalArguments() {
+        val tabs = show {
+            NativeTabs(
+                twoTabs, 0, {}, emptyList(), {}, null, NativeTabBarMinimizeBehavior.Automatic,
+                null, NativeTabSidebar.None, null, NativeProminentTabPlacement.Trailing,
+                emptyList(), entryProvider,
+            ) {}
+        }
+        assertEquals(twoTabs.size, tabs.tabs.size)
+    }
 
     @Test
     fun unselectedTabsLoadNoViewBeforeTheyAreShown() {
@@ -833,6 +846,27 @@ class TabsLayoutTest {
 
     private fun NativeTabBarController.slotHeight(): Double =
         assertNotNull(accessory?.contentView?.superview).bounds.useContents { size.height }
+
+    @Test
+    fun aSystemSizedInlineAccessoryDoesNotFadeTheTabBarWhenItsHeightChanges() {
+        val height = mutableStateOf<NativeAccessoryHeight>(NativeAccessoryHeight.System)
+        val (tabs, _) = showTallAccessory({ height.value })
+        if (!isIos26 || UIAccessibilityIsReduceMotionEnabled()) return
+        val accessoryView = assertNotNull(tabs.accessory).contentView
+        accessoryView.traitOverrides.tabAccessoryEnvironment = UITabAccessoryEnvironment.UITabAccessoryEnvironmentInline
+        spin()
+        assertEquals(NativeAccessoryPlacement.Inline, accessoryView.traitCollection.accessoryPlacement)
+        val restingAlpha = tabs.tabBar.alpha
+        height.value = NativeAccessoryHeight.Fixed(40.dp)
+        Snapshot.sendApplyNotifications()
+        repeat(20) {
+            spin(times = 1)
+            val presentedAlpha = tabs.tabBar.layer.presentationLayer()?.opacity ?: tabs.tabBar.layer.opacity
+            assertEquals(restingAlpha, presentedAlpha.toDouble(), 0.01)
+        }
+        assertEquals(UITabBarMinimizeBehaviorOnScrollDown, tabs.tabBarMinimizeBehavior)
+        assertEquals(0.0, tabs.heightAboveSlot(), 0.5)
+    }
 
     @Test
     fun theAccessorysHeightGrowsUpwardsWithTheScreensSafeArea() {

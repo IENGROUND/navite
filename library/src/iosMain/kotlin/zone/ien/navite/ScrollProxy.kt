@@ -30,15 +30,20 @@ import platform.UIKit.UIControlEventValueChanged
 import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UIRefreshControl
 import platform.UIKit.UIGestureRecognizer
+import platform.UIKit.UIGestureRecognizerDelegateProtocol
 import platform.UIKit.UIPanGestureRecognizer
 import platform.UIKit.UIScrollView
 import platform.UIKit.UIScrollViewContentInsetAdjustmentBehavior
 import platform.UIKit.UIScrollViewDelegateProtocol
+import platform.UIKit.UITouch
+import platform.UIKit.UITouchPhase
 import platform.UIKit.UIView
 import platform.UIKit.systemBackgroundColor
 import platform.darwin.NSObject
 import platform.objc.sel_registerName
+import kotlin.experimental.ExperimentalNativeApi
 import kotlin.math.abs
+import kotlin.native.ref.WeakReference
 
 /**
  * The UIScrollView UIKit tracks as the screen's content scroll view.
@@ -219,12 +224,10 @@ internal class ScrollProxy(
     }
 
     /** False when the pan started inside an area excluded with `Modifier.nativeScrollExclusion()`. */
-    private fun allowsPanAt(pan: UIPanGestureRecognizer): Boolean {
+    private fun allowsPanAt(touch: UITouch): Boolean {
         if (exclusions.isEmpty()) return true
         val composeView = pinnedView ?: return true
-        // Where the touch is as the pan begins, some points from where it started. The translation is
-        // not known yet: UIKit returns the location for it (27.3).
-        val start = pan.locationInView(composeView).useContents { Offset(x.toFloat(), y.toFloat()) }
+        val start = touch.locationInView(composeView).useContents { Offset(x.toFloat(), y.toFloat()) }
         return exclusions.values.none { it.contains(start) }
     }
 
@@ -345,7 +348,13 @@ internal class ScrollProxy(
             followingInsets = false
         }
         val distance = safeAreaBottom - before
-        if (onAdjustedInsetChange() && !(distance > 0.0 && isNearEnd)) bottomInsetAnimation.move(distance)
+        val animates = onAdjustedInsetChange()
+        if (distance == 0.0) return
+        if (animates && !(distance > 0.0 && isNearEnd)) {
+            bottomInsetAnimation.move(distance)
+        } else {
+            bottomInsetAnimation.finish()
+        }
     }
 
     /** Called on layout and when UIKit changes the adjusted content inset. */
@@ -502,12 +511,17 @@ private class BottomInsetAnimation(container: UIView) {
     private fun update() {
         val shown = follower.layer.presentationLayer()?.takeUnless { follower.layer.animationKeys().isNullOrEmpty() }
         if (shown == null) {
-            displayLink?.invalidate()
-            displayLink = null
-            remaining = 0.0
+            finish()
             return
         }
         remaining = shown.frame.useContents { origin.y } - follower.frame.useContents { origin.y }
+    }
+
+    fun finish() {
+        follower.layer.removeAllAnimations()
+        displayLink?.invalidate()
+        displayLink = null
+        remaining = 0.0
     }
 
     private class FrameTarget(private val onFrame: () -> Unit) : NSObject() {
@@ -532,15 +546,43 @@ internal fun Color.toUIColor(): UIColor {
  * Vertical-only: horizontal pans are left to Compose (pagers, carousels, sliders), and so are
  * pans starting in areas excluded with `Modifier.nativeScrollExclusion()`.
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
 private class ProxyScrollView(
-    private val allowsPan: (UIPanGestureRecognizer) -> Boolean,
+    allowsPan: (UITouch) -> Boolean,
 ) : UIScrollView(frame = CGRectZero.readValue()) {
+    private val panStart = PanStartObserver(allowsPan)
+
+    init {
+        addGestureRecognizer(UIGestureRecognizer(target = null, action = null).apply { delegate = panStart })
+    }
+
     override fun gestureRecognizerShouldBegin(gestureRecognizer: UIGestureRecognizer): Boolean {
         if (gestureRecognizer == panGestureRecognizer && gestureRecognizer is UIPanGestureRecognizer) {
             val horizontal = gestureRecognizer.velocityInView(this).useContents { abs(x) > abs(y) }
-            if (horizontal || !allowsPan(gestureRecognizer)) return false
+            if (horizontal || !panStart.allowsPan) return false
         }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+}
+
+/** Records the touch before the pan passes its movement threshold. Never recognizes a gesture. */
+@OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
+private class PanStartObserver(private val acceptsTouch: (UITouch) -> Boolean) :
+    NSObject(), UIGestureRecognizerDelegateProtocol {
+    private var firstTouch: WeakReference<UITouch>? = null
+    private var accepted = true
+
+    val allowsPan: Boolean
+        get() = firstTouch?.get()?.let {
+            accepted || it.phase == UITouchPhase.UITouchPhaseEnded || it.phase == UITouchPhase.UITouchPhaseCancelled
+        } ?: true
+
+    override fun gestureRecognizer(gestureRecognizer: UIGestureRecognizer, shouldReceiveTouch: UITouch): Boolean {
+        val phase = firstTouch?.get()?.phase
+        if (phase == null || phase == UITouchPhase.UITouchPhaseEnded || phase == UITouchPhase.UITouchPhaseCancelled) {
+            firstTouch = WeakReference(shouldReceiveTouch)
+            accepted = acceptsTouch(shouldReceiveTouch)
+        }
+        return false
     }
 }

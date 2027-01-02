@@ -385,6 +385,40 @@ class BottomBarTest {
         assertMovesOverFrames(shrinking, -56f)
     }
 
+    @Test
+    fun reversingTheSafeAreaChangeAtTheEndOfAListClearsTheOldPadding() {
+        var padding = -1f
+        val screen = ComposeScreenViewController {
+            val state = rememberLazyListState()
+            val scroll = rememberNativeScroll(state)
+            padding = scroll.contentPadding.calculateBottomPadding().value
+            LazyColumn(state = state, userScrollEnabled = scroll.userScrollEnabled, contentPadding = scroll.contentPadding) {
+                items(3) { Box(Modifier.fillMaxWidth().height(40.dp)) }
+            }
+        }
+        val expanded = UIEdgeInsetsMake(0.0, 0.0, 56.0, 0.0)
+        screen.additionalSafeAreaInsets = expanded
+        window = UIWindow(frame = UIScreen.mainScreen.bounds).apply {
+            rootViewController = UINavigationController(rootViewController = screen)
+            makeKeyAndVisible()
+        }
+        spin()
+        val resting = padding
+        UIView.animateWithDuration(0.6) {
+            screen.additionalSafeAreaInsets = UIEdgeInsetsMake(0.0, 0.0, 0.0, 0.0)
+        }
+        repeat(30) { if (padding !in (resting - 40)..(resting - 8)) spin(times = 1) }
+        assertTrue(padding in (resting - 40)..(resting - 8), "the inset is shrinking: $padding from $resting")
+
+        UIView.animateWithDuration(0.6) { screen.additionalSafeAreaInsets = expanded }
+        val paddings = List(8) {
+            spin(times = 1)
+            padding
+        }
+        assertEquals(resting, paddings.last(), 0.5f)
+        assertTrue(paddings.all { it <= resting + 0.5f }, "the old animation added extra padding: $paddings")
+    }
+
     /**
      * The keyboard can be followed before the screen's view loads (the screen is created under a
      * modal, say): the bar applies it when it is installed instead of constraining views that are

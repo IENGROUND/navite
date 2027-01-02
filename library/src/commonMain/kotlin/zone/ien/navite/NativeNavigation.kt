@@ -306,7 +306,7 @@ public fun <T : Any> NativeStack(
  *   draw a replacement): UIKit's `bottomAccessory`. It gets [NativeAccessoryPlacement.Inline]
  *   while the tab bar is minimized (and on screens that hide the tab bar, where UIKit keeps it at
  *   the bottom) and [NativeAccessoryPlacement.Expanded] otherwise, so it can draw a compact layout.
- *   UIKit sizes it (48 points high, unless [bottomAccessoryHeight] asks for more); the system glass shows behind it, so it draws no background
+ *   UIKit sizes it (48 points high). The system glass shows behind it, so it draws no background
  *   of its own. It runs in its own composition inside [NativeNavigationFrame]'s `providers`, not
  *   its `frame`: wrap it in the app's theme if it needs one. That composition is created again
  *   when the accessory comes back on screen (after a full-screen cover, or after `null`):
@@ -324,8 +324,36 @@ public fun <T : Any> NativeStack(
  *   later only, on iPhone without a [tabSidebar] or a [NativeSearchTab] (ignored elsewhere): see
  *   [NativeProminentTabPlacement]. Other platforms receive it as
  *   [NativeNavigationScope.prominentTabPlacement].
- * @param bottomAccessoryHeight how high [bottomAccessory] is: the system's height (48 points), its
- *   content's ([NativeAccessoryHeight.Content], e.g. for one the app expands) or a fixed one. iOS 26
+ */
+@Composable
+public fun <T : Any> NativeTabs(
+    tabs: List<NativeTab<T>>,
+    selectedTab: Int,
+    onTabSelected: (Int) -> Unit,
+    sharedBackStack: List<T> = emptyList(),
+    onSharedBack: () -> Unit = { (sharedBackStack as? MutableList<T>)?.removeLastOrNull() },
+    prominentTab: Int? = null,
+    tabBarMinimizeBehavior: NativeTabBarMinimizeBehavior = NativeTabBarMinimizeBehavior.Automatic,
+    bottomAccessory: (@Composable (placement: NativeAccessoryPlacement) -> Unit)? = null,
+    tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
+    sidebar: NativeSidebar? = null,
+    prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
+    entryDecorators: List<NavEntryDecorator<T>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+    entryProvider: (key: T) -> NavEntry<T>,
+    otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,
+) {
+    NativeTabs(
+        tabs, selectedTab, onTabSelected, sharedBackStack, onSharedBack, prominentTab,
+        tabBarMinimizeBehavior, bottomAccessory, tabSidebar, sidebar, prominentTabPlacement,
+        NativeAccessoryHeight.System, entryDecorators, entryProvider, otherPlatforms,
+    )
+}
+
+/**
+ * Shows [NativeTabs] with an explicit height for its bottom accessory.
+ *
+ * @param bottomAccessoryHeight the system's height (48 points), the content's height
+ *   ([NativeAccessoryHeight.Content], e.g. for one the app expands) or a fixed one. iOS 26
  *   and later only (ignored below). The accessory grows upwards from its place above the tab bar and
  *   lays its content out in the new height; a change animates together with the screens' safe area, or applies at once
  *   with Reduce Motion. It is never lower than the system's height nor higher than the safe area.
@@ -348,7 +376,7 @@ public fun <T : Any> NativeTabs(
     tabSidebar: NativeTabSidebar = NativeTabSidebar.None,
     sidebar: NativeSidebar? = null,
     prominentTabPlacement: NativeProminentTabPlacement = NativeProminentTabPlacement.Trailing,
-    bottomAccessoryHeight: NativeAccessoryHeight = NativeAccessoryHeight.System,
+    bottomAccessoryHeight: NativeAccessoryHeight,
     entryDecorators: List<NavEntryDecorator<T>> = listOf(rememberSaveableStateHolderNavEntryDecorator()),
     entryProvider: (key: T) -> NavEntry<T>,
     otherPlatforms: @Composable NativeNavigationScope<T>.() -> Unit,

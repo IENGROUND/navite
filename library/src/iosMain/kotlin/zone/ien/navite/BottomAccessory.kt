@@ -177,7 +177,7 @@ internal class BottomAccessory {
             }
             changingHeight = false
             val slot = contentView.superview
-            val expandsTabBar = animates && wasInline && !tabs.tabBarHidden && slot != null
+            val expandsTabBar = animates && wasInline && tabs.hasTallAccessory && !tabs.tabBarHidden && slot != null
             val tabBarAlpha = tabs.tabBar.alpha
             if (expandsTabBar) {
                 UIView.performWithoutAnimation {
