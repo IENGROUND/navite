@@ -1,5 +1,7 @@
 package zone.ien.navite
 
+import androidx.compose.ui.unit.Dp
+
 /**
  * When [NativeTabs]' tab bar minimizes as the user scrolls. iOS 26 and later only: UIKit's
  * `tabBarMinimizeBehavior`. Below iOS 26 it is ignored, and other platforms receive it as
@@ -15,6 +17,13 @@ public enum class NativeTabBarMinimizeBehavior {
      * for the collapsing large title.
      */
     OnScrollDown,
+
+    /**
+     * The other way around: the tab bar minimizes while the content scrolls up and expands when it
+     * scrolls back down (`.onScrollUp`). For content that starts at its bottom, such as a chat's
+     * messages in a `reverseLayout` list.
+     */
+    OnScrollUp,
 }
 
 /**
@@ -36,8 +45,6 @@ public enum class NativeProminentTabPlacement {
      * ignored with a [NativeSearchTab], whose place in the tab bar UIKit decides, and while the
      * tab bar is vertical (iPhone Duo).
      *
-     * With a `bottomAccessory` the tab bar does not minimize: UIKit would lay the accessory out
-     * past the edge of the screen.
      * UIKit's own list of the tabs is in reverse as well, which assistive technologies may follow.
      */
     Leading,
@@ -85,6 +92,25 @@ public enum class NativeAccessoryPlacement {
      * at the bottom of a screen that hides the tab bar.
      */
     Inline,
+}
+
+/** How high [NativeTabs]' `bottomAccessory` is (iOS 26 and later). */
+public sealed interface NativeAccessoryHeight {
+    /** The system's height (48 points), which the content fills. */
+    public data object System : NativeAccessoryHeight
+
+    /**
+     * The content's own height, and at least the system's: the accessory grows and shrinks with its
+     * content. The content is measured without a maximum height, so it must not fill the height or
+     * scroll vertically without a height of its own.
+     *
+     * It is measured in [NativeAccessoryPlacement.Inline] too, where only its top is visible. Draw the
+     * higher layout there as well while the app wants it: that is what expands a minimized tab bar.
+     */
+    public data object Content : NativeAccessoryHeight
+
+    /** [height], which the content fills; at least the system's. */
+    public data class Fixed(public val height: Dp) : NativeAccessoryHeight
 }
 
 /**

@@ -32,6 +32,48 @@ final class ScrollUITests: ExampleAppTestCase {
         XCTAssertEqual(before.minY, row.frame.minY, accuracy: 1)
     }
 
+    /// `Modifier.nativeScrollExclusion()`을 붙인 서명란에서 시작한 드래그는 화면을 스크롤하지 않고 서명란에 끝까지 전달된다.
+    func testDraggingInAnExcludedAreaDoesNotScrollThePage() {
+        launch()
+        app.buttons["Settings"].firstMatch.tap()
+        tap("서명하기")
+        let pad = element("서명란")
+        XCTAssertTrue(pad.waitForExistence(timeout: 5))
+        pause(1)
+        let restingTop = pad.frame.minY
+        /// 화면이 움직인 거리.
+        func drag(from y: CGFloat) -> CGFloat {
+            let before = pad.frame.minY
+            at(200, y).press(forDuration: 0.05, thenDragTo: at(200, y - 70), withVelocity: 300, thenHoldForDuration: 0.5)
+            pause(1)
+            return pad.frame.minY - before
+        }
+        func checkExcluded(_ phase: String) {
+            XCTAssertEqual(drag(from: pad.frame.midY), 0, accuracy: 1, "\(phase): 화면 고정")
+            XCTAssertTrue(element("마지막 획 높이 70").exists, "\(phase): 서명란이 드래그를 끝까지 받음")
+        }
+        checkExcluded("처음")
+        XCTAssertEqual(drag(from: pad.frame.minY + 3), 0, accuracy: 1, "서명란 위쪽 경계를 넘어도 화면 고정")
+        XCTAssertTrue(element("마지막 획 높이 70").exists, "서명란에서 시작한 획은 경계 밖까지 전달됨")
+        XCTAssertLessThan(drag(from: pad.frame.maxY + 150), -30, "서명란 밖에서는 스크롤")
+        checkExcluded("스크롤한 뒤")
+
+        func returnToTop() {
+            let margin = pad.frame.minX / 2
+            at(margin, 300).press(forDuration: 0.05, thenDragTo: at(margin, 700), withVelocity: 600, thenHoldForDuration: 0.3)
+            let atTop = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in abs(pad.frame.minY - restingTop) < 1 }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [atTop], timeout: 5), .completed, "서명란이 처음 위치로 돌아옴")
+        }
+        returnToTop()
+        XCTAssertLessThan(drag(from: pad.frame.maxY + 3), -30, "서명란 아래쪽 경계 밖에서 시작하면 스크롤")
+
+        // 붙이지 않으면 같은 드래그가 화면을 스크롤한다.
+        returnToTop()
+        tap("스크롤 제외")
+        pause(0.5)
+        XCTAssertLessThan(drag(from: pad.frame.midY), -30, "제외하지 않으면 스크롤")
+    }
+
     func testLandscape() {
         launch()
         XCUIDevice.shared.orientation = .landscapeLeft; pause(1)

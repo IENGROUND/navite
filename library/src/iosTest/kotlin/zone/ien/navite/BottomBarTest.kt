@@ -3,6 +3,9 @@ package zone.ien.navite
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -23,6 +26,7 @@ import platform.Foundation.NSRunLoop
 import platform.Foundation.NSValue
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
+import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UIKeyboardFrameEndUserInfoKey
 import platform.UIKit.UIKeyboardWillChangeFrameNotification
 import platform.UIKit.UINavigationController
@@ -31,6 +35,7 @@ import platform.UIKit.UIScreen
 import platform.UIKit.UIView
 import platform.UIKit.UIVisualEffectView
 import platform.UIKit.UIWindow
+import platform.UIKit.additionalSafeAreaInsets
 import platform.UIKit.valueWithCGRect
 import kotlin.math.abs
 import kotlin.test.AfterTest
@@ -285,6 +290,133 @@ class BottomBarTest {
         assertTrue(above.hidden, "the accessory hides")
         assertTrue(abs(bar.top() - barTop) < 0.5, "the bar keeps its place without the accessory")
         assertTrue(abs(bottomPadding - paddingBefore) < 0.5, "padding $bottomPadding after the accessory left")
+    }
+
+    /**
+     * UIKit changes the safe area in its animation as the tab bar minimizes with an accessory, and
+     * lays the screen out after it: the bar moves in that animation. Without one it moves at once.
+     */
+    @Test
+    fun theBarMovesInTheAnimationThatChangesTheSafeArea() {
+        val screen = ComposeScreenViewController {
+            NativeBottomBar { Box(Modifier.fillMaxWidth().height(40.dp)) }
+        }
+        val window = UIWindow(frame = UIScreen.mainScreen.bounds).apply {
+            rootViewController = UINavigationController(rootViewController = screen)
+            makeKeyAndVisible()
+        }
+        this.window = window
+        spin()
+        val background = assertNotNull(screen.view.visualEffectViews().singleOrNull(), "the bar's background")
+        val bar = assertNotNull(background.superview)
+        fun top() = background.convertRect(background.bounds, toView = null).useContents { origin.y }
+        val restingTop = top()
+        assertTrue(bar.layer.animationKeys().isNullOrEmpty(), "no animation as the bar first shows")
+
+        UIView.animateWithDuration(0.3) {
+            screen.additionalSafeAreaInsets = UIEdgeInsetsMake(0.0, 0.0, 56.0, 0.0)
+        }
+        assertTrue(abs(top() - (restingTop - 56.0)) < 0.5, "the bar above the larger safe area")
+        assertTrue(!bar.layer.animationKeys().isNullOrEmpty(), "the bar moves in the animation")
+        spin()
+        assertTrue(bar.layer.animationKeys().isNullOrEmpty(), "the animation ended")
+
+        screen.additionalSafeAreaInsets = UIEdgeInsetsMake(0.0, 0.0, 0.0, 0.0)
+        screen.view.layoutIfNeeded()
+        assertTrue(abs(top() - restingTop) < 0.5, "the bar back at its place")
+        assertTrue(bar.layer.animationKeys().isNullOrEmpty(), "no animation without one around the change")
+    }
+
+    /** Bottom paddings, every frame, as an animation changes the safe area by [change] and back. */
+    private fun paddingsAsTheSafeAreaChanges(change: Double, content: @Composable ((Float) -> Unit) -> Unit): Pair<List<Float>, List<Float>> {
+        var padding = -1f
+        val screen = ComposeScreenViewController { content { padding = it } }
+        window = UIWindow(frame = UIScreen.mainScreen.bounds).apply {
+            rootViewController = UINavigationController(rootViewController = screen)
+            makeKeyAndVisible()
+        }
+        spin()
+        fun animateTo(bottom: Double): List<Float> {
+            val paddings = mutableListOf(padding)
+            UIView.animateWithDuration(0.3) {
+                screen.additionalSafeAreaInsets = UIEdgeInsetsMake(0.0, 0.0, bottom, 0.0)
+            }
+            repeat(40) {
+                spin(times = 1)
+                paddings += padding
+            }
+            return paddings
+        }
+        return animateTo(change) to animateTo(0.0)
+    }
+
+    private fun assertMovesOverFrames(paddings: List<Float>, change: Float) {
+        assertTrue(abs(paddings.last() - paddings.first() - change) < 0.5, "from ${paddings.first()} to ${paddings.last()}, not by $change")
+        val between = paddings.filter { abs(it - paddings.first()) > 1 && abs(it - paddings.last()) > 1 }
+        assertTrue(between.distinct().size >= 3, "at once: $paddings")
+        val steps = paddings.zipWithNext { a, b -> (b - a) * if (change > 0) 1 else -1 }
+        assertTrue(steps.all { it > -0.5 }, "back and forth: $paddings")
+    }
+
+    /** The content's bottom padding moves with the safe area in UIKit's animation, the first time too. */
+    @Test
+    fun thePaddingFollowsTheAnimationThatChangesTheSafeArea() {
+        val (growing, shrinking) = paddingsAsTheSafeAreaChanges(56.0) { report ->
+            report(nativeContentPadding().calculateBottomPadding().value)
+        }
+        assertMovesOverFrames(growing, 56f)
+        assertMovesOverFrames(shrinking, -56f)
+    }
+
+    /** At the end of a list, more padding does not move the content: it comes at once, less follows the animation. */
+    @Test
+    fun paddingAddedAtTheEndOfAListComesAtOnce() {
+        val (growing, shrinking) = paddingsAsTheSafeAreaChanges(56.0) { report ->
+            val state = rememberLazyListState()
+            val scroll = rememberNativeScroll(state)
+            report(scroll.contentPadding.calculateBottomPadding().value)
+            LazyColumn(state = state, userScrollEnabled = scroll.userScrollEnabled, contentPadding = scroll.contentPadding) {
+                items(3) { Box(Modifier.fillMaxWidth().height(40.dp)) }
+            }
+        }
+        val start = growing.first()
+        assertTrue(growing.all { abs(it - start) < 0.5 || abs(it - start - 56) < 0.5 }, "in steps: $growing")
+        assertTrue(abs(growing.last() - start - 56) < 0.5, "from $start to ${growing.last()}")
+        assertMovesOverFrames(shrinking, -56f)
+    }
+
+    @Test
+    fun reversingTheSafeAreaChangeAtTheEndOfAListClearsTheOldPadding() {
+        var padding = -1f
+        val screen = ComposeScreenViewController {
+            val state = rememberLazyListState()
+            val scroll = rememberNativeScroll(state)
+            padding = scroll.contentPadding.calculateBottomPadding().value
+            LazyColumn(state = state, userScrollEnabled = scroll.userScrollEnabled, contentPadding = scroll.contentPadding) {
+                items(3) { Box(Modifier.fillMaxWidth().height(40.dp)) }
+            }
+        }
+        val expanded = UIEdgeInsetsMake(0.0, 0.0, 56.0, 0.0)
+        screen.additionalSafeAreaInsets = expanded
+        window = UIWindow(frame = UIScreen.mainScreen.bounds).apply {
+            rootViewController = UINavigationController(rootViewController = screen)
+            makeKeyAndVisible()
+        }
+        spin()
+        val resting = padding
+        UIView.animateWithDuration(0.6) {
+            screen.additionalSafeAreaInsets = UIEdgeInsetsMake(0.0, 0.0, 0.0, 0.0)
+        }
+        repeat(30) { if (padding !in (resting - 40)..(resting - 8)) spin(times = 1) }
+        assertTrue(padding in (resting - 40)..(resting - 8), "the inset is shrinking: $padding from $resting")
+
+        UIView.animateWithDuration(0.6) { screen.additionalSafeAreaInsets = expanded }
+        val paddings = List(8) {
+            spin(times = 1)
+            padding
+        }
+        assertEquals(resting, paddings.last(), 0.5f)
+        assertTrue(paddings.all { it <= resting + 0.5f }, "the old animation added extra padding: $paddings")
     }
 
     /**

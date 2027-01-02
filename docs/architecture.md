@@ -68,6 +68,7 @@
   - 도입 접점은 `NativeTabs`, 엔트리의 `nativeScreen` metadata, `NativeNavigationFrame`의 테마·`NativeScrollContent`, 화면의 스크롤·여백 연결이다. `App.kt`의 `추가:` 주석으로 구분한다.
   - Settings 탭에서 메모 시트(`NoteRoute`, 시트 안에서 `RecipientRoute` push, 작성 중 뒤로가기 가드, 하단 툴바)와 소개 전체 화면 커버(`WelcomeRoute`)를 연다. Android·Desktop은 `Modals.kt`의 `NativeSheetSceneStrategy`로 시트를 바텀시트로 띄운다.
   - Settings 탭의 채팅 화면(`ChatRoute`, `Chat.kt`)은 역방향 메시지 목록 아래에 입력창을 둔다. 탭 바와 미니 플레이어를 숨긴다. iOS에서는 입력창을 `NativeBottomBar`로 선언한다(6.5장 화면 아래 입력창). 목록을 누르거나 키보드까지 끌어내리면 키보드가 내려간다. Android·Desktop은 목록 아래에 입력창을 직접 두고 `navigationBarsPadding().imePadding()`을 붙인다. `App.kt`의 `NavDisplay`가 Scaffold 여백을 소비한다.
+  - Settings 탭의 탭 바 실험 화면(`TabBarPlaygroundRoute`, `TabBarPlayground.kt`)은 탭 바를 숨기지 않은 채 역방향·일반 목록을 스크롤하면서 `tabBarMinimizeBehavior`, `prominentTab`, `prominentTabPlacement`, `tabSidebar`, `bottomAccessory`와 `NativeBottomBar`의 `accessory`, `cornerRadius`를 바꾼다. 값은 `App.kt`가 가지므로 화면을 나가도 유지된다(입력창 설정은 화면 상태).
   - Home 탭의 Row 5 상세(`toolbarDetailId`)는 하단 툴바(메모 빼기, 메모 비우기)를 선언하고 탭 바를 숨긴다. 이 화면은 `nativeScreen(hidesBottomAccessory = true)`로 미니 플레이어 액세서리를 빼고(6.7장, 6.12장), Android·Desktop은 `App.kt`의 `Scaffold`가 툴바를 탭 바 위에 그린다.
   - Home 화면의 오른쪽 바 버튼(`NativeBarItems(trailing)`)으로 탭 바 모양을 비교한다. 검색 탭 분리·연결은 `prominentTab`을 2와 `null` 사이에서 바꾼다(iOS 27 이상에서만 모양이 바뀐다). 미니 플레이어 버튼은 미니 플레이어를 끄고 켠다. 앱 상태(`showsMiniPlayer`)로 `bottomAccessory`를 `null`로 넘기거나 되돌리고, iOS 18의 Settings 대체 UI도 함께 따른다. 끄면 탭 묶음이 탭 내용 폭으로 줄어든다(6.12장 **탭 묶음의 폭**). Android·Desktop은 `App.kt`의 `TopAppBar`가 화면의 `trailing`을 텍스트 버튼으로 그린다.
   - MY 탭 첫 화면(`Profile.kt`)은 탭 사이드바 설정(`None`, `Adaptable`, `Preferred`, 처음 값 `Preferred`)을 바꾸고, 접힌 곳 상태와 가림 영역 수를 보인다. 반쯤 접힌 폴더블 iPhone에서 접힌 곳이 콘텐츠 영역 안에 있으면 두 영역으로 나눈다(6.13장). Android·Desktop은 "접힌 곳 정보 없음"을 보이고 `tabSidebar` 값을 쓰지 않는다. 같은 화면에서 앱 사이드바(보관함 목록, `Sidebar.kt`)를 켜고 끈다. "Home 탭을 왼쪽에 분리"를 켜면 검색 탭을 빼고 Home을 강조해 `prominentTabPlacement = Leading`으로 둔다(탭 사이드바 `None`에서만 바뀐다). 켜면 내비게이션 바 왼쪽 버튼과 화면의 보기·숨기기 버튼으로 보이고 숨긴다. Android·Desktop은 `SidebarDrawer`가 Material 3 `ModalNavigationDrawer`로 그린다(6.14장).
@@ -270,7 +271,7 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
   - Compose 뷰(`ComposeUIViewController.view`)는 proxy의 subview로 두고 viewport에 고정한다. 고무줄 overscroll 중에만 가장자리에 붙여 함께 움직인다.
 - **스크롤 처리**
   - 세로 스크롤 제스처와 물리 동작(감속, 바운스, 상태 바 탭)은 proxy가 처리한다. 화면의 주 리스트는 `userScrollEnabled = false`로 두고, proxy offset을 delta로 받아 `dispatchRawDelta`로 따라간다.
-  - `LazyColumn(reverseLayout = true)`에서는 Compose 목록의 시작점을 UIKit의 아래쪽에 대응시킨다. 전체 높이를 재계산하면 아래쪽 경계까지의 거리를 유지해 현재 항목이 밀리지 않게 한다. 상태 바를 탭하면 Compose가 마지막 항목의 위쪽 끝까지 이동하고 proxy가 그 위치를 따라간다.
+  - `LazyColumn(reverseLayout = true)`에서는 Compose 목록의 시작점을 UIKit의 아래쪽에 대응시킨다. 전체 높이를 재계산하면 아래쪽 경계까지의 거리를 유지해 현재 항목이 밀리지 않게 한다. 이때 위치는 `contentOffset`에 대입한다. `setContentOffset(_:animated: false)`는 진행 중인 관성을 멈추고, 관성이 남은 채 다시 잡은 목록을 보정한 만큼 튀게 한다(순수 UIKit도 같음, 27.3 실측). 상태 바를 탭하면 Compose가 마지막 항목의 위쪽 끝까지 이동하고 proxy가 그 위치를 따라간다.
   - Compose 쪽 사용자 스크롤은 반드시 꺼야 한다(`NativeScroll.userScrollEnabled`).
     - 켜 두면 Compose의 드래그 감지가 터치를 가져가 proxy pan이 시작되지 않는다.
     - 그러면 바는 Compose 스크롤을 따라 접히지만(프로그램 이동), 맨 위로 돌아와도 큰 타이틀이 다시 펼쳐지지 않는다. 2026-11-14 Hotpot의 라이선스 목록과 설정 화면에서 발견했다.
@@ -313,10 +314,11 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
 - 실기기, iPad, 성능(접히는 동안 매 프레임 바뀌는 padding으로 인한 재측정)
 - 가로 화면은 회전, push, pop이 동작하는 것만 확인했다(`ScrollUITests.testLandscape`). 노치 쪽 좌우 여백이 맞는지는 눈으로만 보았다.
 - VoiceOver 스크롤과 키보드 포커스 이동
-- 세로 드래그를 쓰는 Compose 제스처(순서 바꾸기, 세로 slider, 그리기 등)는 proxy pan과 충돌한다.
+- 세로 드래그를 따라가면서 포인터 이벤트를 소비하지 않는 Compose 콘텐츠(위치만 읽는 그리기 영역 등)는 proxy pan과 충돌한다.
+  - `detectVerticalDragGestures`나 `detectDragGesturesAfterLongPress`처럼 드래그를 소비하는 제스처는 제외하지 않아도 화면이 스크롤되지 않는다(27.3과 18.5 실측, 2026-12-31).
   - 해당 요소에 `Modifier.nativeScrollExclusion()`을 붙이면, 그 안에서 시작한 pan은 proxy가 시작하지 않고 Compose에 넘긴다.
-  - proxy의 `gestureRecognizerShouldBegin`에서 터치 시작 위치(현재 위치 − 이동량)를 제외 영역과 비교한다.
-  - `GestureUITests`로 확인했다. 패드 안 드래그는 패드 값만 바꾸고 페이지는 그대로이며, 패드 밖 드래그는 페이지가 스크롤된다.
+  - proxy에 붙인 보조 recognizer의 delegate가 첫 터치를 받을 때 Compose 뷰의 좌표로 제외 여부를 기록한다. 보조 recognizer는 터치를 받지 않고, proxy는 팬을 시작할 때 기록한 값을 쓴다. 팬을 인식한 위치로 판정하면 손가락이 인식 거리를 움직이는 동안 제외 영역의 경계를 넘을 수 있다.
+  - 예제 서명 화면(`SignatureRoute`)과 `ScrollUITests.testDraggingInAnExcludedAreaDoesNotScrollThePage`로 확인한다. 서명란 안의 드래그는 획만 긋고 화면은 그대로이며, 서명란 밖이나 제외를 끈 서명란의 드래그는 화면을 스크롤한다.
   - 바텀시트처럼 화면 전체를 덮는 제스처는 아직 확인하지 않았다.
 - 화면당 주 세로 스크롤 하나만 연동한다. 그 안에 중첩된 세로 스크롤은 연동하지 않는다.
 - 소프트웨어 키보드
@@ -349,7 +351,17 @@ iOS에서는 탑바 전체가 시스템 `UINavigationBar`다. Compose는 바 아
     - 이 값은 화면 뷰가 로드되기 전에도 바뀐다. 바의 뷰가 한 계층에 들어간 뒤(`install`)에 제약을 켠다. 먼저 켜면 UIKit이 `NSGenericException`으로 종료한다(18.5 `StackCoordinatorTest`).
   - 내용 높이는 바 composition이 잰다(`onSizeChanged`). 줄이 늘면 다음 프레임에 바가 커진다.
   - 배경 모서리는 `layer.cornerRadius`다. 선언한 `cornerRadius`(pt)를 쓰고, 없으면 24pt를 쓴다. 어느 쪽이든 배경 높이의 절반을 넘지 않는다(기본값은 높이 48pt 이하에서 캡슐). 선언이 바뀔 때와 바가 배치될 때 다시 적용한다. iOS 26의 유리도 이 값을 따른다. 18.x의 블러는 `clipsToBounds`로 모서리를 자른다.
-  - 액세서리(`accessory`, 2026-12-29)는 같은 바 뷰 안에서 입력창 배경보다 8pt 위에 놓인 두 번째 배경이다. 자기 `ComposeUIView`를 가지며, 처음 선언할 때 만들고 빠지면 숨긴다. 바 뷰의 높이가 두 배경을 모두 담으므로 키보드 추적, 콘텐츠 여백, 스크롤 제외 영역은 그대로 바 뷰 기준이다. 모서리는 늘 기본값이다.
+  - 액세서리(`accessory`, 2026-12-29)는 같은 바 뷰 안에서 입력창 배경보다 8pt 위에 놓인 두 번째 배경이다. 자기 `ComposeUIView`를 가지며, 처음 선언할 때 만들고 빠지면 숨긴다. 바 뷰의 높이가 두 배경을 모두 담으므로 키보드 추적, 콘텐츠 여백, 스크롤 제외 영역은 그대로 바 뷰 기준이다. 제외 영역은 바의 크기뿐 아니라 창 위치가 바뀔 때도 갱신한다(`hostLaidOut`). 모서리는 늘 기본값이다.
+  - 탭 바가 액세서리와 함께 줄거나 펼쳐지면 바도 UIKit의 애니메이션 안에서 움직인다(2026-12-30).
+    - UIKit은 안전 영역(27.3: 하단 139pt ↔ 83pt)을 자기 애니메이션 안에서 한 번에 바꾸고, 화면 레이아웃은 그 뒤에 한다. 레이아웃에서만 배치하면 바가 한 프레임에 56pt 튄다. 순수 UIKit에서 `safeAreaLayoutGuide`에 붙인 뷰도 같다(27.3 실측).
+    - 그래서 애니메이션 안에서 불리는 `scrollViewDidChangeAdjustedContentInset`에서 바를 배치한다(`ComposeScreenController.movesWithSafeArea`).
+    - push·pop·회전과 탭 바를 숨긴 화면은 레이아웃에서 배치한다. 탭 바를 숨긴 화면은 pop을 취소할 때 UIKit이 한 프레임 동안 다른 안전 영역을 거치므로 제외한다.
+    - 접힐 때 UIKit이 액세서리를 바보다 늦게, 다른 곡선으로 움직여 입력창 아래쪽과 약 50~100ms 동안 5~13pt 겹친다. 이 곡선은 공개 API로 얻을 수 없다.
+  - 이때 Compose 하단 여백도 같은 애니메이션을 따른다(2026-12-30, `ScrollProxy.kt`의 `BottomInsetAnimation`). 이전에는 한 번에 바뀌어 역방향 목록이 한 프레임에 56pt 옮겨졌다(27.3).
+    - 숨긴 뷰를 UIKit의 애니메이션으로 옮기고, 프레임마다 표시 위치를 읽어 여백에 남은 거리를 더한다. 지속 시간, 곡선, 높이를 가정하지 않는다. 스크롤 범위는 최종 inset을 바로 쓴다.
+    - 일반 목록의 끝이 배치된 상태에서 여백이 늘 때는 콘텐츠가 움직이지 않으므로 한 번에 바꾼다. 매 프레임 바꾸면 당김과 튕김이 끊긴다.
+    - push·pop, 회전과 창 크기 변경(`viewWillTransitionToSize`), 탭 바를 숨긴 화면은 레이아웃에서 한 번에 바꾼다.
+    - 목록 끝을 당기거나 튕기는 중에 여백이 바뀌면 한 프레임 이동이 남는다(27.3: 약 50~123pt, 이전 약 100~121pt).
   - 접근성 좌표: Compose Multiplatform은 접근성 요소의 frame을 semantics 동기화 때 창 좌표로 계산해 둔다. 바가 키보드를 따라 UIKit 레이아웃으로 움직이면 Compose 쪽 변화가 없어 좌표가 이전 자리에 남는다(27.3에서 보내기 버튼이 실제 y 480인데 774로 보고돼 XCUITest가 누르지 못했다).
     - 호스트 뷰의 `layoutSubviews`에서 바의 창 y가 바뀌면 상태 값을 올리고, 바 내용의 semantics 속성(`NaviteBottomBarWindowPosition`)이 그 값을 읽어 Compose가 접근성 트리를 다시 동기화하게 한다.
   - 측정(27.3 녹화, 보내기 버튼과 키보드 윗변)
@@ -741,7 +753,8 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
   - iPad와 `tabSidebar`가 `None`이 아닐 때: 상단 탭 바와 사이드바는 탭 바의 방향을 따르지 않아 역순 목록이 그대로 보인다.
   - `NativeSearchTab`이 있을 때: UIKit이 `UISearchTab`을 배열 끝에 고정해 순서가 어긋나고, 다른 탭이 저절로 선택됐다(27.3 실측).
   - iPhone Duo의 세로 막대: 탭 바의 방향을 따르지 않아 순서만 위아래로 뒤집혔다(27.3 실측). trait `verticalBarEdge`(27.1)로 판단하고, trait이 바뀌면 다시 배치한다(`NativeTabBarController.onTraitsChanged`).
-- 액세서리가 있으면 `tabBarMinimizeBehavior`를 `never`로 둔다. 줄어든 탭 바 옆의 한 줄 액세서리를 UIKit이 화면 오른쪽 밖에 놓았다(27.3 실측). 액세서리가 없을 때의 최소화와, 탭 바를 숨긴 화면의 액세서리는 정상이다.
+- 줄어든 탭 바 옆의 한 줄 액세서리: UIKit은 탭 바와 액세서리를 함께 담은 뷰(`tabBar.superview`)의 방향으로 자리를 계산한다. 탭 바만 뒤집으면 양쪽 원형 버튼의 앞뒤가 바뀌어 폭이 음수가 되고, 액세서리가 화면 오른쪽 밖(x 388pt, 폭 374pt)에 놓였다(27.3 실측). 그래서 레이아웃마다 그 뷰의 `semanticContentAttribute`를 탭 바와 맞춘다(`NativeTabBarController.viewDidLayoutSubviews`). 맞추면 `Trailing`과 같은 폭(222pt)으로 두 버튼 사이에 놓인다.
+  - 방향은 하위 뷰로 전해지지 않으므로 액세서리 내용의 방향은 그대로다. 컨트롤러 뷰나 액세서리 뷰의 방향을 바꾸는 것은 효과가 없었다.
 - 한계: UIKit의 탭 목록이 역순이라 접근성 순서도 역순일 수 있다.
 
 ### 6.11 모달: 시트와 전체 화면 커버 (iOS)
@@ -798,7 +811,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 ### 6.12 탭 바 최소화와 액세서리 (iOS 26 이상)
 
 **API** (commonMain `NativeTabBarAccessory.kt`, `NativeNavigation.kt`)
-- `NativeTabs(tabBarMinimizeBehavior = ...)`: `Automatic`(기본값)과 `OnScrollDown`만 있다. UIKit의 `onScrollUp`과 `never`는 요청이 없어 넣지 않았다.
+- `NativeTabs(tabBarMinimizeBehavior = ...)`: `Automatic`(기본값), `OnScrollDown`, `OnScrollUp`(2026-12-29, 채팅처럼 맨 아래에서 시작하는 콘텐츠용)이 있다. UIKit의 `never`는 요청이 없어 넣지 않았다.
 - `NativeTabs(bottomAccessory = { placement -> ... })`: Compose로 선언하는 액세서리다. 배치는 `NativeAccessoryPlacement`(`Expanded`, `Inline`)로 받는다. `null`이면 액세서리가 없다.
 - `isNativeBottomAccessoryAvailable`: iOS 26 이상에서만 `true`다. 다른 플랫폼은 항상 `false`다.
 - `nativeScreen(hidesBottomAccessory = true)`: 그 화면이 맨 위에 있는 동안 액세서리를 숨긴다(아래 **화면별 숨김**). 1.0.0의 `nativeScreen` 두 오버로드는 그대로 두고, `hidesBottomAccessory`를 필수로 받는 오버로드를 더했다(`hidesNavigationBar`는 `Boolean?`, `null`이면 선언하지 않음). 두 필수 매개변수 오버로드는 JVM 시그니처가 같아질 수 없어 하나로 합쳤다.
@@ -808,6 +821,9 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 **최소화** (`Ios26.kt`의 `setMinimizeBehaviorIfAvailable`)
 - 시스템은 `setContentScrollView`로 등록한 스크롤 뷰를 보고 탭 바를 줄인다. Navite의 스크롤 proxy(6.5장)는 실제 `UIScrollView`라서 순수 UIKit과 결과가 같다(27.3 실측). 빠르게 아래로 끌면 줄고, 위로 끌면 펼쳐진다. 느리고 짧게 끈 뒤 맨 위로 돌아가도 펼쳐지지 않는 것까지 순수 UIKit과 같다.
 - 스크롤하지 않는 화면(`nativeContentPadding`만 쓰는 화면)에서는 줄지 않는다.
+- `OnScrollUp`: 맨 위에서 당기면 UIKit이 그때마다 접힘과 펼침을 번갈아 바꾼다(순수 UIKit도 같음, 27.3 실측). 그래서 맨 위 150pt(짧은 콘텐츠는 절반) 안에서는 `ScrollProxy.updateTabBarScrollView()`가 `setContentScrollView(_:for: .bottom)`에 움직이지 않는 스크롤 뷰를 넣어 탭 바가 지금 상태로 남게 한다. `nil`을 넣으면 UIKit이 화면의 스크롤 뷰를 다시 찾아 막히지 않는다. 바운스를 끄면 러버밴딩이 사라지고, 팬이 시작될 때만 위쪽 여백을 늘리면 되튀는 중에 빠르게 다시 당길 때 막히지 않아 쓰지 않는다. `OnScrollDown`은 맨 아래에서 같은 일이 있지만 시스템 동작 그대로 둔다.
+- `OnScrollUp`: 위로 끌면 줄고, 튕겨서 맨 아래에 닿으면 펼쳐진다. 천천히 끌어 맨 아래에서 멈추면 줄어든 채로 남는다. 순수 UIKit 대조군도 같다(27.3 실측, 2026-12-29).
+- `OnScrollUp`과 다른 값 사이를 바꾸면 `TabsLayout`이 각 화면을 다시 레이아웃해 탭 바가 따를 스크롤 뷰를 바로 정한다. 다음 팬이 시작된 뒤에 바꾸면 UIKit이 그 팬을 무시해, 맨 위에서 `OnScrollDown`으로 바꾼 직후의 첫 스크롤에 탭 바가 줄지 않았다(27.3 실측, 2026-12-30).
 - iPhone(27.3)에서 `Automatic`은 빠르게 아래로 스크롤해도 탭 바를 줄이지 않는다(예제를 잠시 `Automatic`으로 바꿔 XCUITest로 확인). iPad에서는 확인하지 않았다.
 
 **액세서리 구조** (`BottomAccessory.kt`)
@@ -820,7 +836,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - 상태: 호스트 composition의 `rememberSaveableStateHolder`로 감싼다. 그래서 액세서리 안의 `rememberSaveable`은 composition을 다시 만들어도 유지되고, 호스트 상태와 함께 저장된다. `remember`는 초기화되므로 재생 상태 같은 값은 앱이 갖는다.
 - 순환 참조: composition 람다는 상태 객체만 잡는다. 뷰를 잡으면 뷰 → composition → 뷰로 참조가 돌아 둘 다 해제되지 않는다.
 - 테마: `NativeNavigationFrame`의 `providers`만 적용하고 `frame`은 적용하지 않는다(`NativeScreenFrame.Provide`). `frame`은 Scaffold, Surface 같은 화면 UI를 그릴 수 있어 높이 48pt인 액세서리에 맞지 않는다. 앱은 액세서리 안에서 테마를 감싼다.
-- 크기, 터치, 접근성: UIKit이 content view의 크기와 위치를 정한다(iPhone 17, 27.3: 펼침 폭 360pt, 한 줄 222pt, 높이 48pt). 터치와 접근성은 `ComposeUIView`가 처리한다. XCUITest는 액세서리 안 버튼을 접근성 라벨로 찾아 탭한다.
+- 크기, 터치, 접근성: 높이를 선언하지 않으면 UIKit이 content view의 크기와 위치를 정한다(iPhone 17, 27.3: 펼침 폭 360pt, 한 줄 222pt, 높이 48pt). 터치와 접근성은 `ComposeUIView`가 처리한다. XCUITest는 액세서리 안 버튼을 접근성 라벨로 찾아 탭한다.
 
 **탭 바를 숨긴 화면** (`hidesTabBar`, 공유 화면)
 - UIKit은 `hidesBottomBarWhenPushed` 화면에서도 액세서리를 화면 아래에 `Inline`으로 남긴다(순수 UIKit 대조군, 27.3: 하단 안전 영역 76pt). Navite도 액세서리를 그대로 둔다.
@@ -850,6 +866,22 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - 앱 상태 변화(같은 화면의 metadata 변경)는 스택 갱신에서 애니메이션 없이 반영한다.
 - 이전 방식(앱이 백스택의 맨 위를 보고 `null`을 넘김)에서는 pop이 끝난 뒤에 액세서리가 붙었다. 전환 중과 직후의 탭 바가 좁은 모양으로 나왔다가 넓어졌다.
 
+**높이** (`bottomAccessoryHeight`, 7장 2026-12-30)
+- UIKit에는 액세서리의 높이를 정하는 API가 없다. 슬롯은 content view가 요청하는 크기와 상관없이 48pt다(27.3).
+- 선언한 높이가 슬롯보다 크면 `BottomAccessory.place()`가 content view의 frame을 슬롯 위로 늘린다. 시스템 glass는 content view의 frame과 `cornerConfiguration`을 따라온다. 문서에 없는 동작이며 27.3에서 실측했다. 슬롯 크기는 `superview.bounds`로만 읽는다.
+- 높이는 `NativeAccessoryHeight`로 고른다. `System`(기본값, 48pt), `Content`(내용 높이), `Fixed(dp)`가 있다.
+- `Content`: 내용을 최대 높이 없이, 시스템 높이를 최솟값으로 재고(`wrapContentHeight(unbounded = true)`) 위쪽에 맞춘다. 잰 값은 `onSizeChanged`에서 받아 다음 main queue 턴에 적용한다. 높이를 바꾸면 Compose 레이아웃이 다시 돌기 때문이다. 처음 잰 값은 애니메이션하지 않는다.
+  - `Inline`에서도 잰다. 그때는 위쪽 48pt만 보이지만, 앱이 큰 내용을 그려야 탭 바를 펼칠 수 있다. 예제는 보이지 않는 부분을 접근성에서 뺀다.
+  - 기본값으로 하지 않은 이유: 높이를 채우거나 세로로 스크롤하는 기존 내용은 최대 높이가 없으면 모양이 바뀌거나 종료된다.
+- 높이는 시스템 높이와 안전 영역 위쪽 끝 사이로 제한한다. 시스템 높이보다 큰 값을 한 번도 선언하지 않으면 content view에 손대지 않는다.
+- 안전 영역: 늘어난 만큼을 탭 바가 보이는 화면마다 `additionalSafeAreaInsets`에 넣는다. 탭 바 컨트롤러에 넣으면 탭 바도 올라간다. 스택에 넣으면 push와 pop 중에 탭 바를 숨긴 화면이 움직인다.
+- 터치: UIKit의 뷰는 슬롯 밖의 터치를 받지 않는다. 늘어난 동안 탭 바 컨트롤러의 뷰 위에 투명한 `AccessoryTouchView`를 두고 `hitTest`를 content view로 넘긴다. 나머지 터치는 화면으로 간다.
+- 최소화: 늘어난 동안 `never`를 쓰고, 접으면 선언한 값으로 되돌린다. 줄어든 탭 바는 `never`가 되는 즉시 애니메이션 없이 펼쳐진다. 그래서 content view를 이전에 보이던 자리에 다시 놓고 거기서 애니메이션한다. 그 자리에 탭이 나타나므로 탭 바는 0.15초 뒤에 페이드인한다. 접은 뒤에는 다음 스크롤까지 펼친 상태로 남는다.
+  - 새 높이가 시스템 높이 이하라면 최소화 설정과 탭 바의 투명도를 그대로 둔다.
+- 애니메이션: frame, 안전 영역, 입력창, 목록의 하단 여백이 한 스프링(0.4초, bounce 0)으로 움직인다. 줄어든 탭 바가 펼쳐질 때 UIKit은 안전 영역(83→139pt)을 애니메이션 없이 바꾼다. 그 변화는 `followSafeArea`(`ScrollProxy.followInsets`)로 감싸 같은 스프링을 따르게 한다. 이전에는 목록만 첫 프레임에 56pt 튀었다(27.3). 도중에 바꾸면 현재 위치에서 이어진다. Reduce Motion이면 바로 적용한다.
+- 탭 바를 숨긴 화면에서는 시스템 높이로 돌아가고, 돌아오면 선언한 높이가 된다. 전환과 스와이프를 따라 바뀐다.
+- 확인하지 않은 것: 실제 기기, iPad, iPhone Duo, 26.x, RTL, VoiceOver 탐색.
+
 **push와 pop** (탭 바를 숨기는 화면, 7장 2026-12-17)
 - 순수 UIKit `hidesBottomBarWhenPushed`(27.3 대조군, presentation layer 측정)
   - push: 탭 아이콘이 첫 프레임에 사라지고, 빈 glass가 제자리에서 전환 곡선을 따라 약 0.3초 동안 페이드된다. 액세서리는 전환을 따라 내려가며(735pt에서 798pt, 폭 360pt에서 346pt) `Inline`이 된다.
@@ -874,7 +906,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 - 확인하지 않은 것: iPad(사이드바, 상단 탭 바), 가로 모드, 공유 화면의 액세서리(탭 바 숨김 화면과 같은 코드 경로), 상태 복원 뒤 액세서리의 `rememberSaveable`.
 
 **한계**
-- 처음 버전에서 뺀 것: `onScrollUp`·`never` 최소화, 탭별 액세서리 표시(앱이 `null`로 처리한다), iPad 사이드바와 탭 그룹. 화면별 숨김은 `hidesBottomAccessory`로 지원한다.
+- 처음 버전에서 뺀 것: `never` 최소화, 탭별 액세서리 표시(앱이 `null`로 처리한다), iPad 사이드바와 탭 그룹. 화면별 숨김은 `hidesBottomAccessory`로 지원한다.
 
 ### 6.13 탭 사이드바와 접힌 곳 정보 (iOS)
 
@@ -1053,6 +1085,7 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-16 | `ModalCoordinator`의 present·dismiss를 `ModalPresenter`로 분리하고, iosTest는 모달을 자기 창에 띄우는 가짜를 쓴다. | 앱 scene이 없는 테스트 프로세스에서는 UIKit present가 끝나지 않는다(애니메이션 없이도). `UIApplication`이 없어 창을 scene에 붙일 수도 없다(시도하면 크래시). 대안이었던 "iosTest에서 모달을 빼고 XCUITest만"은 멱등성, 전환 중 상태, 탭 전환 규칙을 빠르게 확인할 수 없다. |
 | 2026-12-17 | 탭 바 최소화는 `NativeTabs(tabBarMinimizeBehavior)`로 지정하고, 처음 버전은 `Automatic`과 `OnScrollDown`만 둔다(6.12장). | 스크롤 proxy가 실제 `UIScrollView`라서 시스템 최소화가 그대로 동작한다. 순수 UIKit 대조군과 결과가 같은 것을 27.3에서 확인했다. 요청한 값만 넣고, 다른 값은 enum에 항목을 더해 나중에 추가할 수 있다. |
 | 2026-12-17 | `NativeTabs`의 하위 호환용 숨은 오버로드를 제거한다. 이 결정은 2026-12-16의 오버로드 유지 결정을 대체한다. | 기존 시그니처로 컴파일한 호출부는 다시 빌드해야 한다. `entryDecorators` 이후의 인자를 위치로 넘기던 호출은 현재 순서에 맞추거나 이름 있는 인자를 사용한다. |
+| 2027-01-02 | `bottomAccessoryHeight`를 받는 `NativeTabs` 오버로드를 추가하고 직전 공개 시그니처를 유지한다. | 기존 위치 인수 호출과 JVM 메서드 시그니처를 유지한다. 높이를 생략하면 기존 오버로드가 시스템 높이로 위임한다. |
 | 2026-12-17 | 탭 바 액세서리는 `NativeTabs(bottomAccessory: (@Composable (NativeAccessoryPlacement) -> Unit)?)`로 선언한다. 액세서리 객체와 content view는 탭이 있는 동안 하나씩 재사용하고, composition에는 `NativeNavigationFrame.providers`만 적용한다. 액세서리 안의 `rememberSaveable`은 호스트의 `SaveableStateHolder`로 유지한다. | UIKit은 content view를 하나만 쓰고 배치를 trait으로 알린다(SDK 헤더와 27.3 실측). 그래서 람다 하나가 배치를 인자로 받는다. CMP는 창에서 나간 `ComposeUIView`의 composition을 바로 dispose하므로(전체 화면 커버, `null`) 상태는 앱이나 `rememberSaveable`에 둔다. `frame`은 화면 UI를 그릴 수 있어 48pt 액세서리에 맞지 않는다. 검토한 대안: 배치마다 다른 람다(expanded, inline)는 UIKit의 뷰 하나 구조와 맞지 않는다. `null`일 때 액세서리를 버리고 새로 만드는 방식은 상태 유지가 어렵다. |
 | 2026-12-17 | 18.2보다 나중에 나온 클래스는 Kotlin에서 클래스로 참조하지 않는다. `UITabAccessory`는 Objective-C 런타임(`NSClassFromString`, `objc_msgSend`)으로 만든다(6.4장). | `UITabAccessory(contentView)`를 Kotlin에서 부르면 그 분기를 실행하지 않아도 iOS 18.5에서 앱이 실행 즉시 종료됐다(dyld `Symbol not found: _OBJC_CLASS_$_UITabAccessory`). Kotlin/Native는 클래스 기호를 강하게 링크하고, 라이브러리는 앱의 링크 옵션을 정할 수 없다. 런타임으로 만들자 `nm -u`에서 기호가 사라졌고, 18.5에서 실행되고 27.3에서 같은 객체가 동작했다. 메서드와 속성 호출은 셀렉터 호출이라 기존 버전 확인으로 충분하다. |
 | 2026-12-17 | 탭 바를 숨긴 화면에서도 액세서리를 화면 아래에 둔다. 이 화면의 하단 여백은 액세서리가 있으면 스택의 하단 안전 영역을 쓴다. | 순수 UIKit `hidesBottomBarWhenPushed`가 같은 동작이다(27.3: 액세서리가 아래에 `Inline`으로 남고 하단 안전 영역 76pt). 창의 값(34pt)을 그대로 쓰면 FAB가 액세서리에 겹쳤다(스크린샷 확인). 검토한 대안: 탭 바와 함께 액세서리를 숨기면 UIKit과 다르고, composition이 다시 만들어져 돌아올 때 잠깐 비어 보인다. |
@@ -1078,8 +1111,10 @@ ViewModel은 저장하지 않는다(Android도 프로세스가 죽으면 잃는�
 | 2026-12-19 | 오른쪽 열의 계층은 사이드바 밑으로 이어지지 않고 사이드바 옆에만 놓는다(열의 안전 영역 중 사이드바 몫만큼 프레임을 줄임). | iOS 26부터 열이 사이드바 밑까지 이어지는데, `UITabBarController`의 탭 바와 바텀 액세서리는 가로 안전 영역을 따르지 않아 사이드바 밑에 깔렸다(27.3 실측: iPhone Air 가로 탭 바, iPad 미니 플레이어). 검토한 대안: 이어지게 두고 탭 바만 옮기는 방법은 UIKit이 탭 바와 액세서리를 직접 배치해서 공개 API로 할 수 없다. 대가는 유리 사이드바 너머로 콘텐츠가 흐리게 보이는 iOS 26 모양이 없는 것이다. |
 | 2026-12-20 | 좁은 창(가로 크기 등급 compact)에는 앱 사이드바를 두지 않는다. split을 떼고 계층을 루트에 두며, `NativeSidebarState.isAvailable`(false)로 앱에 알린다. 앱은 사이드바 버튼을 빼고 내용을 다른 곳에 둔다. `showsAsSheet`(2026-12-19)와 `showsAsDrawer`(같은 날)는 `isAvailable`로 바꾼다(6.14장). | UIKit에는 좁은 창에서 내비게이션 옆에 두는 사이드바가 없다(split은 접힌다). 시트를 만들었다가 사용자가 사이드바답지 않다고 해서, 라이브러리가 UIKit 뷰로 만든 서랍(화면 전체가 밀림)으로 바꿨다. 서랍은 27.3과 18.5 UI 테스트를 통과했지만 시스템 구성 요소가 아니어서 Liquid Glass와 이후 OS 디자인을 따라가지 않는다. 사용자가 iPhone에서 시스템이 쓰지 않는 사이드바는 하지 말자고 했다. AGENTS.md의 "라이브러리가 대체 모양을 그리지 않는다"와도 맞는다. 검토한 대안: UIKit 접힘 그대로(사이드바가 내비게이션의 첫 페이지가 되고, 탭이 있으면 탭 바 전체가 그 다음 단계로 들어간다), 서랍을 앱이 켜는 선택 사항으로 남기기(대체 모양을 그리는 경로가 남는다). 서랍을 만들며 확인한 안전 영역과 Compose 접근성 위치 문제는 6.14장에 남긴다. 배포 전이라 이름을 바로 바꾼다. |
 | 2026-12-21 | 콘텐츠 열에서 실제 사이드바 프레임과 겹치는 부분을 뺀다(6.14장). | iOS 26.5의 CI에서 안전 영역을 기준으로 둔 탭 바가 사이드바 옆으로 이동하지 않았다. 두 열의 프레임을 같은 좌표계에서 비교하면 UIKit이 콘텐츠 열을 이미 옆으로 옮겼을 때도 여백을 중복 적용하지 않는다. |
-| 2026-12-29 | 강조 탭의 위치는 `NativeTabs(prominentTabPlacement)`로 지정한다. `Leading`은 탭 바의 방향과 UIKit에 넘기는 탭 순서를 뒤집는다(6.10장 **강조 탭 왼쪽 배치**). | 떨어진 탭을 왼쪽에 두려는 앱이 있는데 UIKit은 뒤쪽 끝만 지원한다. 앱이 직접 뒤집으면 탭 인덱스, 선택 알림, OS·기기 예외를 앱마다 다뤄야 한다. 뒤집은 배치가 깨지는 구성(검색 탭, 사이드바, iPad, 세로 막대)에서는 무시하고, 액세서리가 있으면 최소화를 끈다. 비용: 접근성 탭 순서가 역순일 수 있다. |
+| 2026-12-29 | 강조 탭의 위치는 `NativeTabs(prominentTabPlacement)`로 지정한다. `Leading`은 탭 바의 방향과 UIKit에 넘기는 탭 순서를 뒤집는다(6.10장 **강조 탭 왼쪽 배치**). | 떨어진 탭을 왼쪽에 두려는 앱이 있는데 UIKit은 뒤쪽 끝만 지원한다. 앱이 직접 뒤집으면 탭 인덱스, 선택 알림, OS·기기 예외를 앱마다 다뤄야 한다. 뒤집은 배치가 깨지는 구성(검색 탭, 사이드바, iPad, 세로 막대)에서는 무시한다. 비용: 접근성 탭 순서가 역순일 수 있다. |
 | 2026-12-29 | 입력창과 떨어진 막대는 `NativeBottomBar(accessory)`로 받는다(6.5장 화면 아래 입력창). | 바의 배경은 하나라서 내용 안에서 간격을 띄워도 한 덩어리로 보인다. 앱이 화면 콘텐츠에 직접 그리면 유리를 쓸 수 없고 키보드를 내릴 때 입력창과 어긋난다. 비용: 액세서리를 쓰는 화면은 Compose 뷰가 하나 더 생긴다. |
+| 2026-12-29 | 강조 탭을 왼쪽에 둘 때도 액세서리와 함께 탭 바를 최소화한다. 탭 바를 담은 뷰의 방향을 탭 바와 맞춘다(6.10장 **강조 탭 왼쪽 배치**). 처음에는 액세서리가 있으면 최소화를 껐다. | 액세서리가 화면 밖으로 나간 원인이 두 뷰의 방향 차이였다. 공개 API(`semanticContentAttribute`)만으로 바로잡힌다. 비용: `tabBar.superview`가 두 뷰를 함께 담는다는 UIKit 구조에 기댄다. 구조가 바뀌면 `testTheProminentTabMovesToTheLeadingEnd`가 실패한다. |
+| 2026-12-30 | 탭 바 액세서리의 높이는 `NativeTabs(bottomAccessoryHeight)`로 선언하고(`System`, `Content`, `Fixed`), 액세서리가 제자리에서 위로 늘어난다(6.12장 **높이**). Inline인 채로 커진 모양은 지원하지 않는다. | 사용자가 시트 대신 제자리 확장을 골랐다. UIKit에 높이 API가 없어(27.3 실측: 슬롯 48pt 고정) 시스템 glass가 content view의 frame을 따라오는, 문서에 없는 동작에 기댄다. 이 기능에 한해 허용한다. 비용: OS 업데이트로 glass 모양이 어긋날 수 있고, 안전 영역과 터치를 라이브러리가 직접 맞춘다. |
 
 ## 9. Git과 배포
 

@@ -3,6 +3,7 @@ package zone.ien.navite.example
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -134,6 +135,8 @@ fun SettingsScreen(
     onOpenNote: () -> Unit,
     onOpenWelcome: () -> Unit,
     onOpenChat: () -> Unit = {},
+    onOpenTabBarPlayground: () -> Unit = {},
+    onOpenSignature: () -> Unit = {},
     miniPlayer: (@Composable () -> Unit)? = null,
 ) {
     NativeBarItems(
@@ -156,7 +159,11 @@ fun SettingsScreen(
         Button(onClick = onOpenPreview) { Text(text = "미리보기 열기") }
         Button(onClick = onOpenNote) { Text(text = "메모 작성") }
         Button(onClick = onOpenWelcome) { Text(text = "소개 보기") }
-        Button(onClick = onOpenChat) { Text(text = "채팅 열기") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onOpenChat) { Text(text = "채팅 열기") }
+            Button(onClick = onOpenTabBarPlayground) { Text(text = "탭 바 실험") }
+            Button(onClick = onOpenSignature) { Text(text = "서명하기") }
+        }
         Text(text = "새 업데이트 ${pendingUpdates}건")
         Button(onClick = onClearUpdates, enabled = pendingUpdates > 0) {
             Text(text = "업데이트 모두 확인")

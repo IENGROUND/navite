@@ -26,6 +26,7 @@ import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
 import platform.UIKit.UIControlEventValueChanged
 import platform.UIKit.UIScreen
+import platform.UIKit.UIScrollView
 import platform.UIKit.UIView
 import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
@@ -135,6 +136,46 @@ class ScrollProxyTest {
                 proxy.scrollView.bounds.useContents { size.height }
             assertEquals(maximum, proxy.scrollView.contentOffset.useContents { y }, 1.0)
         }
+    }
+
+    /**
+     * 위로 스크롤할 때 줄어드는 탭 바는 맨 위에서 당길 때마다 접혔다 펴지지 않아야 하므로, 맨 위 근처에서는 이 스크롤 뷰를
+     * 따르지 않는다. 바운스는 끄지 않는다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theTabBarDoesNotFollowNearTheTopWhileItExpandsAtTheBottom() = runComposeUiTest {
+        var expandsAtBottom = true
+        var followed: UIScrollView? = null
+        val proxy = ScrollProxy(tabBarExpandsAtBottom = { expandsAtBottom }, setTabBarScrollView = { followed = it })
+        proxy.pinnedView = UIView()
+        val state = LazyListState()
+        runOnUiThread { proxy.scrollView.setFrame(CGRectMake(0.0, 0.0, 320.0, 300.0)) }
+        setContent {
+            CompositionLocalProvider(LocalNativeScrollHost provides proxy) {
+                val scroll = rememberNativeScroll(state)
+                LazyColumn(
+                    modifier = Modifier.size(320.dp, 300.dp),
+                    state = state,
+                    reverseLayout = true,
+                    userScrollEnabled = scroll.userScrollEnabled,
+                ) {
+                    items(50, key = { it }) { Box(Modifier.height(48.dp)) }
+                }
+            }
+        }
+        fun followsAt(y: Double): Boolean = runOnIdle {
+            proxy.scrollView.setContentOffset(CGPointMake(0.0, y), animated = false)
+            assertTrue(proxy.scrollView.bounces)
+            followed == null || followed == proxy.scrollView
+        }
+        val bottom = runOnIdle { proxy.scrollView.contentOffset.useContents { y } }
+        assertTrue(followsAt(bottom - 24.0), "맨 아래 근처")
+        assertFalse(followsAt(100.0), "맨 위 근처")
+        assertFalse(followsAt(-40.0), "맨 위에서 당김")
+        assertTrue(followsAt(bottom), "맨 아래로 돌아옴")
+        expandsAtBottom = false
+        assertTrue(followsAt(100.0), "다른 최소화 방식")
     }
 
     /**

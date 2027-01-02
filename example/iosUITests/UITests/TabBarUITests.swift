@@ -177,12 +177,19 @@ final class TabBarUITests: ExampleAppTestCase {
             tab(title).tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "\(title) 탭으로 이동")
         }
-        // 줄어든 탭 바 옆에서는 액세서리가 화면 밖으로 밀리므로, 액세서리가 있는 동안에는 줄지 않는다.
+        // 줄어든 탭 바에서는 액세서리가 왼쪽 Home 버튼과 화면 끝 사이에 한 줄로 들어간다.
         drag(fromY: 700, toY: 300)
-        assertLeading("scrolled with the accessory")
-        XCTAssertTrue(isExpanded, "펼친 배치 유지")
-        XCTAssertLessThanOrEqual(element("다음 곡").frame.maxX, app.frame.maxX, "액세서리가 화면 안")
+        report("minimized with the accessory")
+        XCTAssertFalse(isExpanded, "한 줄 배치")
+        let play = element("재생").frame
+        log("CHECK inline accessory: play \(play)")
+        XCTAssertGreaterThan(play.minX, 76, "왼쪽 원형 버튼 뒤")
+        XCTAssertLessThanOrEqual(play.maxX, app.frame.maxX - 76, "오른쪽 원형 버튼 앞")
+        tap("재생")
+        expectText("일시정지", "한 줄 배치에서 탭")
         drag(fromY: 300, toY: 750)
+        assertLeading("expanded again with the accessory")
+        XCTAssertTrue(isExpanded, "다시 펼친 배치")
         app.navigationBars.buttons["미니 플레이어 끄기"].tap()
         pause(1)
         drag(fromY: 700, toY: 300)
@@ -202,6 +209,132 @@ final class TabBarUITests: ExampleAppTestCase {
         report("with a tab sidebar")
         XCTAssertGreaterThan(tab("Home").frame.maxY + tab("Home").frame.maxX, tab("MY").frame.maxX, "끝으로 돌아감")
         XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    private func attachScreenshot(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private func openPlayground() {
+        launch()
+        app.buttons["Settings"].firstMatch.tap()
+        tap("탭 바 실험")
+        XCTAssertTrue(app.navigationBars["탭 바 실험"].waitForExistence(timeout: 5))
+        pause(1)
+    }
+
+    /// 탭 바 실험 화면: 맨 아래에서 시작하는 역방향 목록에서 OnScrollUp은 위로 스크롤할 때 줄고, 맨 아래로 돌아오면 펼친다.
+    /// 일반 방향의 OnScrollDown은 그 반대다.
+    func testThePlaygroundMinimizesTheTabBarInBothListDirections() throws {
+        try requireAccessory()
+        openPlayground()
+        expectText("메시지 60", "역방향은 최신 메시지에서 시작")
+        tap("OnScrollUp")
+        attachScreenshot("reversed")
+        XCTAssertTrue(isExpanded, "처음에는 펼친 배치")
+        drag(fromY: 300, toY: 600)
+        report("reversed, scrolled up")
+        attachScreenshot("reversed scrolled up")
+        XCTAssertFalse(isExpanded, "위로 스크롤하면 줄어듦")
+        for _ in 0..<2 { app.swipeUp(velocity: .fast) }
+        pause(1.5)
+        report("reversed, back at the bottom")
+        XCTAssertTrue(isExpanded, "맨 아래로 돌아오면 펼침")
+
+        tap("일반")
+        expectText("메시지 1", "일반 방향은 첫 메시지에서 시작")
+        tap("OnScrollDown")
+        attachScreenshot("normal")
+        drag(fromY: 650, toY: 300)
+        report("normal, scrolled down")
+        XCTAssertFalse(isExpanded, "아래로 스크롤하면 줄어듦")
+        drag(fromY: 300, toY: 700)
+        XCTAssertTrue(isExpanded, "위로 스크롤하면 펼침")
+    }
+
+    /// 입력창과 상태 줄은 줄어든 탭 바의 한 줄 액세서리 위로 내려오고, 펼치면 처음 자리로 돌아온다. 그 자리에서 터치도 받는다.
+    func testTheComposerFollowsTheMinimizedTabBar() throws {
+        try requireAccessory()
+        openPlayground()
+        tap("OnScrollUp")
+        tap("입력창")
+        XCTAssertTrue(element("보내기").waitForExistence(timeout: 5), "입력창")
+        tap("상태 줄")
+        expectText("상대방이 입력하고 있습니다", "상태 줄")
+        pause(1)
+        func check(_ phase: String) -> CGRect {
+            let send = element("보내기").frame
+            let status = element("상대방이 입력하고 있습니다").frame
+            let play = (element("재생").exists ? element("재생") : element("일시정지")).frame
+            log("CHECK \(phase): send \(send) status \(status) play \(play)")
+            attachScreenshot(phase)
+            XCTAssertLessThan(status.maxY, send.minY, "\(phase): 상태 줄이 입력창 위")
+            XCTAssertLessThan(send.maxY, play.minY, "\(phase): 입력창이 미니 플레이어 위")
+            return send
+        }
+        let expanded = check("composer expanded")
+        drag(fromY: 300, toY: 550)
+        XCTAssertFalse(isExpanded, "위로 스크롤하면 줄어듦")
+        let minimized = check("composer minimized")
+        XCTAssertGreaterThan(minimized.minY, expanded.minY + 30, "탭 바가 줄면 내려옴")
+        at(minimized.minX - 80, minimized.midY).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "내려온 입력창에서 탭")
+        pause(1)
+        drag(fromY: 300, toY: 850)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "끌어내려 키보드를 닫음")
+        XCTAssertEqual(check("composer after the keyboard").minY, minimized.minY, accuracy: 1, "줄어든 탭 바 위로 돌아옴")
+        for _ in 0..<2 { app.swipeUp(velocity: .fast) }
+        pause(1.5)
+        XCTAssertTrue(isExpanded, "맨 아래로 돌아오면 펼침")
+        XCTAssertEqual(check("composer expanded again").minY, expanded.minY, accuracy: 1, "처음 자리로 돌아옴")
+    }
+
+    /// 탭 바 실험 화면의 값이 탭 바와 입력창에 적용되고, 바꾸는 동안 화면이 유지된다.
+    func testThePlaygroundAppliesItsOptions() {
+        openPlayground()
+        tap("입력창")
+        XCTAssertTrue(element("보내기").waitForExistence(timeout: 5), "입력창")
+        tap("상태 줄")
+        expectText("상대방이 입력하고 있습니다", "입력창 액세서리")
+        tap("12.dp")
+        pause(1)
+        attachScreenshot("composer")
+        let send = element("보내기").frame
+        log("CHECK composer: send \(send) settings \(app.buttons["Settings"].firstMatch.frame)")
+        XCTAssertLessThanOrEqual(send.maxY, app.buttons["Settings"].firstMatch.frame.minY, "입력창이 탭 바 위")
+        XCTAssertLessThan(element("상대방이 입력하고 있습니다").frame.maxY, send.minY, "상태 줄이 입력창 위")
+        tap("입력창")
+        XCTAssertTrue(element("보내기").waitForNonExistence(timeout: 5), "입력창 제거")
+
+        // 기본값(검색 탭 강조, 사이드바 Preferred)에서 Leading만 눌러도 검색 탭이 왼쪽에 떨어진다.
+        tap("Leading")
+        pause(1)
+        attachScreenshot("leading search")
+        func tabFrame(_ title: String) -> CGRect { app.buttons[title].firstMatch.frame }
+        log("CHECK leading search: \(["Search", "Home", "Settings", "MY"].map(tabFrame))")
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {
+            let positions = ["Search", "Home", "Settings", "MY"].map { tabFrame($0).midX }
+            XCTAssertEqual(positions, positions.sorted(), "검색이 왼쪽, 나머지는 앱의 순서")
+        }
+        app.buttons["Search"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 5), "검색 탭으로 이동")
+        expectText("Result 1", "검색 화면")
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["탭 바 실험"].waitForExistence(timeout: 5), "실험 화면 유지")
+        tap("Home 탭")
+        XCTAssertTrue(app.buttons["Search"].firstMatch.waitForNonExistence(timeout: 5), "Home을 강조하면 검색 탭 제거")
+        pause(1)
+        attachScreenshot("leading")
+        let home = app.buttons["Home"].firstMatch.frame
+        let settings = app.buttons["Settings"].firstMatch.frame
+        log("CHECK leading: home \(home) settings \(settings)")
+        XCTAssertLessThan(home.midX, settings.midX)
+        tap("검색 탭")
+        XCTAssertTrue(app.buttons["Search"].firstMatch.waitForExistence(timeout: 5), "검색 탭 복귀")
+        XCTAssertTrue(app.navigationBars["탭 바 실험"].exists, "화면 유지")
     }
 
     /// iPhone Duo의 세로 막대는 탭 바의 방향을 따르지 않는다. 강조 탭은 UIKit처럼 끝에 있고, 나머지는 앱의 순서다.

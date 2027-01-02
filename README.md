@@ -555,7 +555,6 @@ NativeTabs(
 - `prominentTabPlacement = NativeProminentTabPlacement.Leading` shows the prominent tab before the other tabs (on the left in a left-to-right app). The default, `Trailing`, shows it after them. The order and indices of `tabs` stay the same.
   - It applies on iPhone with iOS 27+ only. It is ignored with a `NativeSearchTab`, when `tabSidebar` is not `None`, and while the tab bar is vertical (iPhone Duo).
   - UIKit has no API for this placement, so the library reverses the tab bar's direction and the tab order it hands UIKit. Assistive technologies may therefore read the tabs in reverse.
-  - While there is a `bottomAccessory`, `tabBarMinimizeBehavior` is ignored and the tab bar does not minimize: UIKit would place the accessory off the screen.
 - `NativeSearchTab(search, automaticallyActivatesSearch = true)` activates the search field as soon as the tab is selected on iOS 26+. Closing the search returns UIKit to the previous tab and calls `onTabSelected`. With `prominentTab = null`, iOS 27+ then emphasizes this search tab. It is ignored below iOS 26.
 - On Android, Desktop, and Web, the app draws it from `NativeNavigationScope.tabs` (`role` is `NativeTabRole.Search`) and `prominentTab`.
 
@@ -586,8 +585,9 @@ NativeTabs(
 ) { MaterialChrome() }
 ```
 
-- `tabBarMinimizeBehavior` is UIKit's `tabBarMinimizeBehavior`: `Automatic` (the default, the system behavior) or `OnScrollDown` (minimizes when scrolling down, expands when scrolling up). The tab bar follows the scroll of screens connected with `rememberNativeScroll`.
+- `tabBarMinimizeBehavior` is UIKit's `tabBarMinimizeBehavior`: `Automatic` (the default, the system behavior), `OnScrollDown` (minimizes when scrolling down, expands when scrolling up), or `OnScrollUp` (the other way around, for content that starts at its bottom, such as a chat). It applies to all tabs, so change it with the shown screen if they differ. The tab bar follows the scroll of screens connected with `rememberNativeScroll`.
 - `bottomAccessory` is UIKit's `bottomAccessory`. `null` removes the accessory; a lambda again brings the same accessory back, animated.
+- `bottomAccessoryHeight` is the accessory's height (iOS 26 and later). The default, `NativeAccessoryHeight.System`, is the system's height (48 pt). `Content` follows the content's own height as it changes, and `Fixed(160.dp)` is a height you choose. With `Content`, the content is measured without a maximum height: it must not fill the height, or scroll vertically without a height of its own. It is measured in the `Inline` placement too, so draw the higher layout there as well while you want it: that is what expands a minimized tab bar. Above the system's height, the accessory grows upwards from its place above the tab bar, and the screens' safe area grows with it. Values below the system's height or beyond the safe area are limited to that range. The tab bar does not minimize meanwhile, and a minimized one expands first. Screens that hide the tab bar show the accessory at the system's height. Align the content to the top so it does not jump while the height changes. UIKit has no API for the height: this relies on the system glass following the view's size (checked on iOS 27.3). Other platforms receive it as `NativeNavigationScope.bottomAccessoryHeight`.
   - It gets `NativeAccessoryPlacement.Inline` while the tab bar is minimized and `Expanded` otherwise. The inline placement is narrow, so draw fewer controls.
   - UIKit sizes it (48pt high). The system glass draws its background, so the accessory draws none.
   - The accessory is not a screen: it runs inside `NativeNavigationFrame`'s `providers`, not its `frame` (theme, Scaffold). Wrap it in the theme it needs.
@@ -851,7 +851,7 @@ Column(
 - On iOS, disable the container's user scrolling with the returned flag. Otherwise Compose captures the drag and the large title may fail to expand again. Containers that cannot disable their own scrolling need to be replaced or configured with a controllable outer container.
 - Outside native screens, the flag is `true` and padding is zero. Your existing Scaffold still supplies its usual insets.
 - `background` fills the area exposed by overscroll; omitting it uses iOS `systemBackgroundColor`.
-- Connect one vertical container per screen. Leave horizontal lists/grids unconnected. Use `Modifier.nativeScrollExclusion()` on vertical sliders or reorder handles so drags starting there go to Compose.
+- Connect one vertical container per screen. Leave horizontal lists/grids unconnected. Use `Modifier.nativeScrollExclusion()` on content that follows vertical drags without consuming pointer events, such as a drawing area, so drags starting there go to Compose. Gestures that consume the drag, such as `detectVerticalDragGestures`, do not need it.
 - A non-scrolling screen uses `Modifier.padding(nativeContentPadding())`. Native bar insets are already included; avoid duplicate `WindowInsets` or native-screen `imePadding()`.
 - Programmatic Compose scrolling, such as `animateScrollToItem` or `bringIntoView`, is synchronized back to the native bar.
 

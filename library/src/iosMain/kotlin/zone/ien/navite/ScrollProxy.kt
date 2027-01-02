@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCAction
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.Job
@@ -19,20 +21,29 @@ import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
 import platform.CoreGraphics.CGSizeMake
+import platform.Foundation.NSRunLoop
+import platform.Foundation.NSRunLoopCommonModes
+import platform.QuartzCore.CADisplayLink
 import platform.UIKit.UIAction
 import platform.UIKit.UIColor
 import platform.UIKit.UIControlEventValueChanged
 import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UIRefreshControl
 import platform.UIKit.UIGestureRecognizer
+import platform.UIKit.UIGestureRecognizerDelegateProtocol
 import platform.UIKit.UIPanGestureRecognizer
 import platform.UIKit.UIScrollView
 import platform.UIKit.UIScrollViewContentInsetAdjustmentBehavior
 import platform.UIKit.UIScrollViewDelegateProtocol
+import platform.UIKit.UITouch
+import platform.UIKit.UITouchPhase
 import platform.UIKit.UIView
 import platform.UIKit.systemBackgroundColor
 import platform.darwin.NSObject
+import platform.objc.sel_registerName
+import kotlin.experimental.ExperimentalNativeApi
 import kotlin.math.abs
+import kotlin.native.ref.WeakReference
 
 /**
  * The UIScrollView UIKit tracks as the screen's content scroll view.
@@ -44,7 +55,19 @@ import kotlin.math.abs
  * See AGENTS.md 6.5.
  */
 @OptIn(ExperimentalForeignApi::class)
-internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = { it }) : NativeScrollHost {
+internal class ScrollProxy(
+    /** The tab bar minimizes when scrolling up and expands at the bottom ([updateTabBarScrollView]). */
+    private val tabBarExpandsAtBottom: () -> Boolean = { false },
+    /** Sets the scroll view the tab bar follows. */
+    private val setTabBarScrollView: (UIScrollView) -> Unit = {},
+    /**
+     * UIKit changed the adjusted content inset: the safe area, or the scroll view's own inset.
+     * Returns whether the content's bottom padding follows the safe area in the running UIKit
+     * animation ([bottomInsetAnimation]) instead of changing at once.
+     */
+    private val onAdjustedInsetChange: () -> Boolean = { false },
+    private val screenBottomInset: (Double) -> Double = { it },
+) : NativeScrollHost {
 
     /** Areas (dp == pt, in the Compose view's coordinates) where the pan must not start. */
     private val exclusions = mutableMapOf<Any, Rect>()
@@ -59,6 +82,15 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         contentInsetAdjustmentBehavior =
             UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentAlways
     }
+
+    /** Never scrolls. The tab bar follows it to stay as it is. */
+    private val idleScrollView by lazy {
+        UIScrollView(frame = scrollView.bounds).also {
+            it.hidden = true
+            scrollView.addSubview(it)
+        }
+    }
+    private var tabBarFollows = true
 
     private val refreshActions = linkedMapOf<Any, () -> Unit>()
     private var previousRefreshControl: UIRefreshControl? = null
@@ -116,8 +148,11 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = insetLeft.dp
         override fun calculateTopPadding(): Dp = insetTop.dp
         override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = insetRight.dp
-        override fun calculateBottomPadding(): Dp = screenBottomInset(insetBottom).dp
+        override fun calculateBottomPadding(): Dp = screenBottomInset(insetBottom + bottomInsetAnimation.remaining).dp
     }
+
+    /** The safe area's part of the bottom inset, on its way to the value [insetBottom] already has. */
+    private val bottomInsetAnimation = BottomInsetAnimation(scrollView)
 
     private val sync = ScrollSync()
     private var scrollContent: ((Double) -> Double)? = null
@@ -154,7 +189,7 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         }
 
         override fun scrollViewDidChangeAdjustedContentInset(scrollView: UIScrollView) {
-            updateInsets()
+            if (followingInsets) updateInsets() else followInsets(::updateInsets)
         }
 
         override fun scrollViewWillBeginDragging(scrollView: UIScrollView) {
@@ -189,13 +224,10 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
     }
 
     /** False when the pan started inside an area excluded with `Modifier.nativeScrollExclusion()`. */
-    private fun allowsPanAt(pan: UIPanGestureRecognizer): Boolean {
+    private fun allowsPanAt(touch: UITouch): Boolean {
         if (exclusions.isEmpty()) return true
         val composeView = pinnedView ?: return true
-        // Where the touch started: current location minus the translation so far.
-        val (x, y) = pan.locationInView(composeView).useContents { x to y }
-        val (dx, dy) = pan.translationInView(composeView).useContents { x to y }
-        val start = Offset((x - dx).toFloat(), (y - dy).toFloat())
+        val start = touch.locationInView(composeView).useContents { Offset(x.toFloat(), y.toFloat()) }
         return exclusions.values.none { it.contains(start) }
     }
 
@@ -291,6 +323,40 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         }
     }
 
+    /**
+     * The end of a list that is not reversed is laid out. More bottom padding does not move such a
+     * list, only its end: added at once, a pull or bounce there goes on as it is.
+     */
+    private val isNearEnd: Boolean get() = attachment?.reverseLayout == false && sync.remaining != null
+
+    /** The adjusted bottom inset without the scroll view's own ([setBottomContentInset]), as of [updateInsets]. */
+    private var safeAreaBottom = 0.0
+
+    /** Set while [followInsets] runs: it moves the padding by the whole change at its end. */
+    private var followingInsets = false
+
+    /**
+     * Runs [change], which changes the safe area. The content's bottom padding follows it in the
+     * UIKit animation this is called in, if any, also when UIKit makes the change without one.
+     */
+    fun followInsets(change: () -> Unit) {
+        val before = safeAreaBottom
+        followingInsets = true
+        try {
+            change()
+        } finally {
+            followingInsets = false
+        }
+        val distance = safeAreaBottom - before
+        val animates = onAdjustedInsetChange()
+        if (distance == 0.0) return
+        if (animates && !(distance > 0.0 && isNearEnd)) {
+            bottomInsetAnimation.move(distance)
+        } else {
+            bottomInsetAnimation.finish()
+        }
+    }
+
     /** Called on layout and when UIKit changes the adjusted content inset. */
     fun updateInsets() {
         scrollView.adjustedContentInset.useContents {
@@ -298,6 +364,7 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
             insetBottom = bottom
             insetLeft = left
             insetRight = right
+            safeAreaBottom = bottom - scrollView.contentInset.useContents { this.bottom }
         }
         updateContentSize()
         pinToViewport()
@@ -340,9 +407,13 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
         sync.onDispatched(delta)
     }
 
-    private fun setNativeOffset(y: Double) {
+    /** [keepsDeceleration]: `setContentOffset(_:animated:)` stops a running deceleration, the property does not. */
+    private fun setNativeOffset(y: Double, keepsDeceleration: Boolean = false) {
         if (abs(y - nativeOffsetY) <= OFFSET_TOLERANCE) return
-        whileAdjusting { scrollView.setContentOffset(CGPointMake(0.0, y), animated = false) }
+        whileAdjusting {
+            val offset = CGPointMake(0.0, y)
+            if (keepsDeceleration) scrollView.setContentOffset(offset) else scrollView.setContentOffset(offset, animated = false)
+        }
     }
 
     private fun updateContentSize(logicalOffset: Double? = null) {
@@ -368,15 +439,30 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
             val maxY = ScrollSync.maxOffsetY(contentHeight, viewport, insetTop, insetBottom)
             reverseMaxOffsetY = maxY
             if (logicalOffset != null || oldMaxY != maxY || sizeChanged) {
-                setNativeOffset(maxY - distanceFromBottom)
+                // Without a new position from Compose only the coordinates move, not the content.
+                setNativeOffset(maxY - distanceFromBottom, keepsDeceleration = logicalOffset == null)
             }
         }
+    }
+
+    /**
+     * Keeps the tab bar from following this scroll view near the top while it minimizes on scroll up.
+     * UIKit toggles such a tab bar on every pull that starts at the top, though it should expand only
+     * at the bottom. The bounce stays UIKit's own.
+     */
+    private fun updateTabBarScrollView(maxOffsetY: Double) {
+        val follows = attachment == null || !tabBarExpandsAtBottom() ||
+            nativeOffsetY + insetTop >= minOf(TOP_WITHOUT_TAB_BAR, (maxOffsetY + insetTop) / 2)
+        if (follows == tabBarFollows) return
+        tabBarFollows = follows
+        setTabBarScrollView(if (follows) scrollView else idleScrollView)
     }
 
     private fun pinToViewport() {
         val view = pinnedView ?: return
         val maxOffsetY = ScrollSync.maxOffsetY(contentHeight, viewportHeight, insetTop, insetBottom)
         overscrollOffset = ScrollSync.overscrollOffsetY(nativeOffsetY, insetTop, maxOffsetY)
+        updateTabBarScrollView(maxOffsetY)
         scrollView.bounds.useContents {
             val frame = CGRectMake(origin.x, origin.y, size.width, size.height)
             view.setFrame(frame)
@@ -386,6 +472,62 @@ internal class ScrollProxy(private val screenBottomInset: (Double) -> Double = {
 
     private companion object {
         const val OFFSET_TOLERANCE = 0.5
+
+        /** The part at the top, in points, where [updateTabBarScrollView] stops the tab bar. */
+        const val TOP_WITHOUT_TAB_BAR = 150.0
+    }
+}
+
+/**
+ * How far the content's bottom padding still is from a new safe area while UIKit animates the
+ * change. A hidden view in [container] moves in UIKit's animation, whatever its duration and curve,
+ * and [remaining] reads it every frame: Compose lays the content out along with the UIKit views.
+ */
+@OptIn(ExperimentalForeignApi::class)
+private class BottomInsetAnimation(container: UIView) {
+    /** In pt, 0 when no animation runs. */
+    var remaining by mutableDoubleStateOf(0.0)
+        private set
+
+    /** Added up front: a view added in an animation does not move in it. */
+    private val follower = UIView(frame = CGRectZero.readValue()).also {
+        it.hidden = true
+        container.addSubview(it)
+    }
+    private var displayLink: CADisplayLink? = null
+
+    /** The inset changed by [distance] in the UIKit animation this is called in, also during another one. */
+    fun move(distance: Double) {
+        if (distance == 0.0) return
+        val y = follower.frame.useContents { origin.y }
+        follower.setFrame(CGRectMake(0.0, y + distance, 0.0, 0.0))
+        remaining -= distance
+        if (displayLink != null) return
+        displayLink = CADisplayLink.displayLinkWithTarget(FrameTarget(::update), sel_registerName("onFrame")).also {
+            it.addToRunLoop(NSRunLoop.mainRunLoop, NSRunLoopCommonModes)
+        }
+    }
+
+    private fun update() {
+        val shown = follower.layer.presentationLayer()?.takeUnless { follower.layer.animationKeys().isNullOrEmpty() }
+        if (shown == null) {
+            finish()
+            return
+        }
+        remaining = shown.frame.useContents { origin.y } - follower.frame.useContents { origin.y }
+    }
+
+    fun finish() {
+        follower.layer.removeAllAnimations()
+        displayLink?.invalidate()
+        displayLink = null
+        remaining = 0.0
+    }
+
+    private class FrameTarget(private val onFrame: () -> Unit) : NSObject() {
+        @OptIn(BetaInteropApi::class)
+        @ObjCAction
+        fun onFrame() = onFrame.invoke()
     }
 }
 
@@ -404,15 +546,43 @@ internal fun Color.toUIColor(): UIColor {
  * Vertical-only: horizontal pans are left to Compose (pagers, carousels, sliders), and so are
  * pans starting in areas excluded with `Modifier.nativeScrollExclusion()`.
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
 private class ProxyScrollView(
-    private val allowsPan: (UIPanGestureRecognizer) -> Boolean,
+    allowsPan: (UITouch) -> Boolean,
 ) : UIScrollView(frame = CGRectZero.readValue()) {
+    private val panStart = PanStartObserver(allowsPan)
+
+    init {
+        addGestureRecognizer(UIGestureRecognizer(target = null, action = null).apply { delegate = panStart })
+    }
+
     override fun gestureRecognizerShouldBegin(gestureRecognizer: UIGestureRecognizer): Boolean {
         if (gestureRecognizer == panGestureRecognizer && gestureRecognizer is UIPanGestureRecognizer) {
             val horizontal = gestureRecognizer.velocityInView(this).useContents { abs(x) > abs(y) }
-            if (horizontal || !allowsPan(gestureRecognizer)) return false
+            if (horizontal || !panStart.allowsPan) return false
         }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+}
+
+/** Records the touch before the pan passes its movement threshold. Never recognizes a gesture. */
+@OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
+private class PanStartObserver(private val acceptsTouch: (UITouch) -> Boolean) :
+    NSObject(), UIGestureRecognizerDelegateProtocol {
+    private var firstTouch: WeakReference<UITouch>? = null
+    private var accepted = true
+
+    val allowsPan: Boolean
+        get() = firstTouch?.get()?.let {
+            accepted || it.phase == UITouchPhase.UITouchPhaseEnded || it.phase == UITouchPhase.UITouchPhaseCancelled
+        } ?: true
+
+    override fun gestureRecognizer(gestureRecognizer: UIGestureRecognizer, shouldReceiveTouch: UITouch): Boolean {
+        val phase = firstTouch?.get()?.phase
+        if (phase == null || phase == UITouchPhase.UITouchPhaseEnded || phase == UITouchPhase.UITouchPhaseCancelled) {
+            firstTouch = WeakReference(shouldReceiveTouch)
+            accepted = acceptsTouch(shouldReceiveTouch)
+        }
+        return false
     }
 }

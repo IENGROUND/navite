@@ -213,7 +213,10 @@ private fun rememberNativeScroll(
 /**
  * Excludes this element from the native vertical scroll gesture: on iOS, a vertical drag that
  * starts inside it is not taken by the screen's native scroll view and reaches Compose instead.
- * Use it for content that drags vertically itself (vertical sliders, reorder handles, drawing).
+ * Use it for content that follows a vertical drag without consuming its pointer events, such as a
+ * drawing area that only reads positions. Gestures that consume the drag, such as
+ * `detectVerticalDragGestures` and `detectDragGesturesAfterLongPress`, already keep the screen from
+ * scrolling and do not need it.
  * Elsewhere it does nothing.
  */
 public fun Modifier.nativeScrollExclusion(): Modifier = composed {
